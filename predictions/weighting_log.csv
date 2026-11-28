@@ -41,3 +41,9 @@ made_at_utc,target_date,lead_days,setting,xc_avg_of_models,acro_avg_of_models,xc
 2026-11-28T02:58Z,2026-12-01,3,equal,77,72,96,96,80,80,gfs_seamless+ecmwf_ifs025+icon_seamless
 2026-11-28T02:58Z,2026-12-02,4,equal,2,0,0,0,0,0,gfs_seamless+ecmwf_ifs025+icon_seamless
 2026-11-28T02:58Z,2026-12-03,5,equal,7,4,5,1,4,1,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-11-29,0,equal,1,3,2,2,2,2,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-11-30,1,equal,49,49,80,80,40,40,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-12-01,2,equal,73,68,96,75,81,75,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-12-02,3,equal,18,6,10,3,0,0,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-12-03,4,equal,1,0,0,0,0,0,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-11-28T17:16Z,2026-12-04,5,equal,33,20,0,0,0,0,gfs_seamless+ecmwf_ifs025+icon_seamless
