@@ -82,10 +82,17 @@ def bootstrap_diff(truth, score_a, score_b, n=1000, seed=1):
     return spearman_fast(a, truth) - spearman_fast(b, truth), float(np.percentile(d, 2.5)), float(np.percentile(d, 97.5))
 
 
+class MissingFeatureError(ValueError):
+    """The model wants a feature the input does not have at all (a renamed or dropped column). Not the same as a feature that is present with no value (None/NaN)."""
+
+
 def feature_row(day_feats, names, target_date):
-    """One model input row in the order the trained model wants (`booster.feature_name()`). Missing features are NaN (LightGBM handles them).
+    """One model input row in the order the trained model wants (`booster.feature_name()`). A feature present with no value (None/NaN) becomes NaN (LightGBM handles it);
+    a feature missing as a KEY raises MissingFeatureError naming every one missing.
     The free-day flag is always 1 (Creo rates the weather, not the crowd); day of year comes from the target date."""
     d = dict(day_feats); d["free"] = 1; d["doy"] = dt.date.fromisoformat(target_date).timetuple().tm_yday
+    missing = [n for n in names if n not in d]
+    if missing: raise MissingFeatureError("Creo input is missing feature(s): " + ", ".join(missing))
     return [float("nan") if d.get(n) is None else float(d[n]) for n in names]
 
 

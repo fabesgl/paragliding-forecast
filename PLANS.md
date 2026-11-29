@@ -29,6 +29,7 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 **What exists now**
 - **Forecasts, past:** about 2.7 million hourly rows in a local database, from 2017 for ECMWF (the European model) and from 2021–2024 for the others. Two kinds: "short lead" (what the model said a few hours before; looks good but is a bit too good) and "1 and 2 days ahead" (the honest kind, but fewer variables). Up to 2026-11-23.
 - **Forecasts, live:** since 2026-11-25 the daily job saves every raw forecast it fetches (42 files so far). This is the honest record Creo will learn from later. It is only four days old.
+- **Creo input guard (2026-11-29):** the daily prediction now stops with a clear error if the model wants a feature the input lacks (a renamed column), and the job skips Creo for that day instead of feeding it blank.
 - **Flights:** 4,734 Mystic flights from saved XContest pages (2022 to Nov 2026; six months are incomplete) and 1,140 flights from pilots' tracks (two pilots). Chat messages gave 447 weak labels.
 - **Weather "truth":** BARRA-C2 (BOM's 4.4 km re-analysis, 2008 to July 2026) is downloaded. ERA5 (global, 2008 on) is being downloaded right now and has just started (1 of 453 files verified when this was written).
 - **Observations:** BOM station readings, saved every run since 2026-11-22. The Mystic weather station (FreeFlightWx) is saved daily since 2026-10-27.

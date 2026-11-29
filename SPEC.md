@@ -348,6 +348,7 @@ Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % 
 | Target | `log1p(best_km)`; weights = comp distance weight | `creo_test.py:70, 79` |
 | Hard limit | XC % ≤ 0 → 0 km | `creo.py` `hard_limit` |
 | Free-day flag at prediction | always 1 | `creo.py` `feature_row`; `creo_test.py:81` |
+| Missing feature at prediction | `creo.MissingFeatureError` naming every feature the model has that the input lacks as a key (present with None/NaN is fine: NaN). The daily job skips Creo for that day and carries on | `creo.py` `feature_row`; `daily_forecast.py` step 3b |
 | Walk-forward | start 2025-12-01, weekly, min 300 training days | `creo_walkforward.py:25` |
 | Review thresholds | 30 days for a range, 50 for bands | `creo_review.py:21` |
 | Single Runs / Previous Runs missing variables for Part B | `BLANK_B` | `creo_walkforward.py:29` |

@@ -221,7 +221,8 @@ try:
     for d in out_days:
         fs = creo_feats.get(d["date"])
         if not fs: continue
-        p_ = creo.predict_day(booster, fs, d["date"], d["xc"])
+        try: p_ = creo.predict_day(booster, fs, d["date"], d["xc"])
+        except creo.MissingFeatureError as e: print("Creo skipped for", d["date"], "-", e); continue          # a renamed or dropped feature: no Creo prediction for this day, the rest of the job carries on
         try:                                                  # the dashboard panel: a rating word and up to four short lines (templates, no km)
             key = d.get("key"); word = creo.rating(p_["creo_km"], cuts)
             aloft = creo.wind_at_height(d.get("winds"), (key or {}).get("ceiling_asl_m"))            # wind aloft is described at the top of the day's climbs; the model still sees 850 and 700 hPa

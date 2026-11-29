@@ -131,3 +131,30 @@ class Shadow(unittest.TestCase):
         pm = [{"xc_pct": 60, "wind10_speed": 8.0, "wind10_u": 1.0, "wind10_v": 1.0}, {"xc_pct": 50, "wind10_speed": 6.0, "wind10_u": 1.0, "wind10_v": 1.0}]
         p = creo.predict_day(b, pm, "2026-12-01", published_xc=55); self.assertFalse(p["no_go"]); self.assertEqual(p["creo_km"], p["creo_raw_km"]); self.assertEqual(p["xc_feature"], 55)
         z = creo.predict_day(b, pm, "2026-12-01", published_xc=0); self.assertTrue(z["no_go"]); self.assertEqual(z["creo_km"], 0.0); self.assertGreaterEqual(z["creo_raw_km"], 0.0)
+
+
+class MissingFeature(unittest.TestCase):
+    NAMES = ["wind10_speed", "xc_pct", "doy", "free"]
+
+    def test_missing_key_raises_and_names_every_missing_feature(self):
+        with self.assertRaises(creo.MissingFeatureError) as c: creo.feature_row({"wind10_speed": 7.0}, self.NAMES, "2026-12-01")
+        self.assertIn("xc_pct", str(c.exception)); self.assertNotIn("wind10_speed", str(c.exception))
+        with self.assertRaises(creo.MissingFeatureError) as c: creo.feature_row({}, self.NAMES, "2026-12-01")
+        self.assertIn("wind10_speed", str(c.exception)); self.assertIn("xc_pct", str(c.exception))
+
+    def test_present_as_none_or_nan_is_not_an_error(self):
+        row = creo.feature_row({"wind10_speed": None, "xc_pct": float("nan")}, self.NAMES, "2026-12-01")
+        self.assertTrue(all(np.isnan(row[:2]))); self.assertEqual(row[3], 1.0)
+
+    def test_committed_model_prediction_is_unchanged(self):
+        try: import lightgbm as lgb
+        except ImportError: self.skipTest("lightgbm not installed")
+        b = lgb.Booster(model_file=str(ROOT / "sites" / "bright" / "creo_model.txt"))
+        base = dict(wind10_u=-3., wind10_v=2., wind850_u=-6., wind850_v=4., wind700_u=-8., wind700_v=1., wind10_speed=3., wind850_speed=7., wind700_speed=8., gust=25., temp=24., dew_point=8.,
+                    cloud_base_asl=2800., cape=600., rain=0., cloud_low=20., cloud_mid=10., cloud_high=5., xc_pct=70., rule_wind=.8, rule_gust=.7)
+        for k in ("rule_" + r for r in creo.XC_RULES):
+            base.setdefault(k, None)                                                    # present with no value: NaN, as before the guard
+        p = creo.predict_day(b, [dict(base), dict(base)], "2026-12-05", 70)
+        self.assertEqual(p["creo_raw_km"], 9.411248817913823)
+        del base["rule_direction"]
+        with self.assertRaises(creo.MissingFeatureError): creo.predict_day(b, [dict(base), dict(base)], "2026-12-05", 70)
