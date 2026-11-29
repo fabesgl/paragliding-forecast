@@ -9,7 +9,7 @@ import numpy as np, pandas as pd
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import forecast_error as FE
+from pgforecast import forecast_error as FE, sourcetables as ST
 OUT = ROOT / "data" / "forecast_error"; DWO = ROOT / "data" / "bom_dwo"
 HOUR = int(sys.argv[sys.argv.index("--hour") + 1]) if "--hour" in sys.argv else 15
 TZ = "Australia/Melbourne"
@@ -45,10 +45,8 @@ def day_values(df, tcol="time_utc"):
 
 def main():
     el = json.loads((OUT / "elevations.json").read_text())
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite", timeout=60)
     pts = [p for _, p in STATIONS.values()]
-    q = f"SELECT source, lead_days, point_key, model, time_utc, wind_speed_10m, wind_gusts_10m, temperature_2m, dew_point_2m FROM fc WHERE point_key IN ({','.join('?' * len(pts))})"
-    fc = pd.read_sql(q, db, params=pts); fc["time_utc"] = pd.to_datetime(fc["time_utc"])
+    fc = ST.legacy(ST.forecast_all(["wind_speed_10m", "wind_gusts_10m", "temperature_2m", "dew_point_2m"], point_keys=pts))        # source tables (raw copies of fc)
     fc["lead"] = [("hist" if s == "hist" else f"d{l}") for s, l in zip(fc["source"], fc["lead_days"])]
     bm = pd.read_pickle(OUT / "barra_points.pkl"); bm = bm[bm["point_key"].isin(pts)].copy()
     cfg = yaml.safe_load((ROOT / "sites" / "bright.yaml").read_text())

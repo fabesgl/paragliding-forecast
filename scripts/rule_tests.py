@@ -68,9 +68,8 @@ def day_pct(recs, **kw):
 
 def load_records():
     """Per day: A = list of per-model records (forecast, each model scored then averaged, as the dashboard's 'equal' method); B = one record from BARRA-C2."""
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite")
-    raw = pd.read_sql(f"SELECT model, time_utc, {','.join(M.VARS)} FROM fc WHERE source='hist' AND lead_days=0 AND point_key='mystic_launch' AND model IN ({','.join('?' * len(M.MODELS))})", db, params=M.MODELS)
-    raw["time_utc"] = pd.to_datetime(raw["time_utc"]); raw = M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
+    from pgforecast import sourcetables as ST
+    raw = ST.legacy(ST.forecast_hist("mystic_launch", M.MODELS, M.VARS)); raw = M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
     A = {}
     for date, g in raw.groupby("date"):
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in M.MODELS if (g["model"] == m).any()}; recs = []

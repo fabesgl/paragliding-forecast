@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 args = sys.argv[1:]                       # read before creo_test is imported (it rewrites sys.argv for the scoreboard script)
 spec = importlib.util.spec_from_file_location("creo_test_script", ROOT / "scripts" / "creo_test.py"); CT = importlib.util.module_from_spec(spec); spec.loader.exec_module(CT)
 import lightgbm as lgb
-from pgforecast import creo, scoreboard as SB
+from pgforecast import creo, scoreboard as SB, sourcetables as ST
 M = CT.M
 opt = lambda n, d: args[args.index(n) + 1] if n in args else d
 START = "2025-12-01"; MIN_TRAIN_DAYS = 300; EMBARGO = int(opt("--embargo-days", "0")); OUTNAME = opt("--out", "walkforward")
@@ -30,22 +30,22 @@ BLANK_B = ["wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "w
 
 
 def single_run_frames():
-    """{lead: raw table} from data/single_runs/<run date>.json: the run of day R gives lead 1 for R+1 and lead 2 for R+2 (flying-window hours only)."""
-    out = {1: [], 2: []}
-    for f in sorted(glob.glob(str(ROOT / "data" / "single_runs" / "*.json"))):
-        j = json.loads(Path(f).read_text()); h = j["hourly"]; t = pd.to_datetime(h["time"]); run = pd.Timestamp(j["run"]).normalize()
+    """{lead: raw table} from the source table src_forecast_single (the 00 UTC run of each day): the run of day R gives lead 1 for R+1 and lead 2 for R+2 (flying-window hours only)."""
+    s = ST.forecast_single(SR_MODELS, COLS); s["run"] = pd.to_datetime(s["issue_time_utc"].dt.strftime("%Y-%m-%dT%H:%M")).dt.normalize()
+    s["time_utc"] = ST.naive(s); s = s[["issue_time_utc", "run", "model", "time_utc"] + COLS]          # a model whose run is missing for a day has no rows that day
+    out = {lead: [] for lead in (1, 2)}
+    for _, day in s.groupby("issue_time_utc", sort=True):
         for m in SR_MODELS:
-            if f"wind_speed_10m_{m}" not in h: continue                    # this model's run is missing from the archive for that day (recorded as `missing` in the file)
-            df = pd.DataFrame({"model": m, "time_utc": t, **{v: h.get(f"{v}_{m}", [None] * len(t)) for v in COLS}})
-            for lead in (1, 2): out[lead].append(df[df["time_utc"].dt.normalize() == run + pd.Timedelta(days=lead)])
+            df = day[day["model"] == m][["model", "time_utc"] + COLS]
+            if df.empty: continue
+            for lead in (1, 2): out[lead].append(df[df["time_utc"].dt.normalize() == day["run"].iloc[0] + pd.Timedelta(days=lead)])
     return {lead: M.window(pd.concat(parts, ignore_index=True)) for lead, parts in out.items() if parts}
 
 
 def previous_run_frames():
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite"); out = {}
+    out = {}
     for lead in (1, 2):
-        raw = pd.read_sql(f"SELECT model, time_utc, {','.join(COLS)} FROM fc WHERE source='prev' AND lead_days=? AND point_key='mystic_launch' AND time_utc>=? AND model IN ({','.join('?' * len(M.MODELS))})", db, params=[lead, "2025-11-28"] + M.MODELS)
-        raw["time_utc"] = pd.to_datetime(raw["time_utc"]); out[lead] = M.window(raw)
+        raw = ST.legacy(ST.forecast_prev(lead, "mystic_launch", M.MODELS, COLS, since="2025-11-28")); out[lead] = M.window(raw)       # source table src_forecast_prev (raw copy of fc)
     return out
 
 

@@ -7,7 +7,7 @@ Only days in complete months are scored (same days as the Creo tests): in an inc
 Read-only on all data. Writes report.md and days.csv (report_d1.md / days_d1.csv for --lead d1) into --out (default data/scoreboard/latest/), so a run never overwrites the saved reports in data/scoreboard/; local only.
 Usage: python scripts/scoreboard.py [site_id] [--from 2022-01-01] [--lead hist|d1|d2] [--launch mystic] [--out DIR] [--rebuild-barra]
   --lead: which archived forecast: hist (default, short lead, all four models) or d1/d2 (1 or 2 days ahead; GFS, ECMWF, ACCESS-G only).
-Needs data/xcontest_flights.sqlite, data/igc_flights.sqlite (optional), data/forecast.sqlite, data/barra2/ (optional), data/chat_labels.sqlite (optional)."""
+Needs data/source_tables.sqlite (run scripts/build_source_tables.py first and again whenever an original changes; it stops with a message if a table is behind), data/xcontest_flights.sqlite (month/day status), data/chat_labels.sqlite (optional)."""
 import datetime as dt, json, sqlite3, sys, yaml
 import numpy as np, pandas as pd
 from pathlib import Path
@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from pgforecast.rules import score_day
 from pgforecast.rules_config import load_rules
-from pgforecast import forecast_error as FE, scoreboard as SB
+from pgforecast import forecast_error as FE, scoreboard as SB, sourcetables as ST
 
 args = sys.argv[1:]
 def opt(name, default):
@@ -57,10 +57,8 @@ def weakest(factors_list):
 # ---------- A: archived forecasts ----------
 def score_forecasts():
     src, lead = ("hist", 0) if LEAD == "hist" else ("prev", int(LEAD[1:]))
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite", timeout=60)
-    df = pd.read_sql(f"SELECT model, time_utc, {','.join(VARS)} FROM fc WHERE source=? AND lead_days=? AND point_key='mystic_launch' AND time_utc>=? AND model IN ({','.join('?' * len(MODELS))})",
-                     db, params=[src, lead, FIRST] + MODELS)
-    df["time_utc"] = pd.to_datetime(df["time_utc"]); df = window(df); out = {}
+    df = ST.legacy(ST.forecast_hist("mystic_launch", MODELS, VARS, since=FIRST) if src == "hist" else ST.forecast_prev(lead, "mystic_launch", MODELS, VARS, since=FIRST))     # source tables (raw copies of fc)
+    df = window(df); out = {}
     for date, g in df.groupby("date"):
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in MODELS if (g["model"] == m).any()}
         per = []
@@ -85,21 +83,18 @@ BARRA_VARS = ["uas", "vas", "wsgs", "ua850", "va850", "ua700", "va700", "tas", "
 
 def barra_mystic():
     """BARRA-C2 interpolated to Mystic, one row per UTC hour, in the rules' variable names. Cached in data/scoreboard/barra_mystic.pkl (rebuilt when more files arrive)."""
-    import xarray as xr
-    p = cfg["points"]["mystic_launch"]; folder = ROOT / "data" / "barra2"
-    files = sorted(folder.glob("bright_area__*__*.nc")) if folder.exists() else []
+    p = cfg["points"]["mystic_launch"]
+    files = ST.barra_index(box="bright_area")                    # index of the BARRA-C2 files (source table; the NetCDF files stay the source of record)
     cache, stamp = CACHE / "barra_mystic.pkl", CACHE / "barra_mystic.stamp"
     if cache.exists() and stamp.exists() and stamp.read_text() == str(len(files)) and "--rebuild-barra" not in args: return pd.read_pickle(cache)
-    if not files: return None
+    if len(files) == 0: return None
     cols = {}
     for v in BARRA_VARS:
         parts = []
-        for f in files:
-            if f.name.split("__")[1] != v: continue
-            with xr.open_dataset(f) as ds:
-                da = ds[v].load(); t = pd.to_datetime(da["time"].values)
-                if (t.minute == 30).all(): t = t + pd.Timedelta(minutes=30)          # hourly means are stamped mid-hour: label them with the hour they end (like the forecasts)
-                parts.append(pd.Series(FE.bilinear(da["lat"].values, da["lon"].values, da.values, p["lat"], p["lon"]), index=t))
+        for _ym, da in ST.barra_months("bright_area", v):
+            t = pd.to_datetime(da["time"].values)
+            if (t.minute == 30).all(): t = t + pd.Timedelta(minutes=30)          # hourly means are stamped mid-hour: label them with the hour they end (like the forecasts)
+            parts.append(pd.Series(FE.bilinear(da["lat"].values, da["lon"].values, da.values, p["lat"], p["lon"]), index=t))
         if parts: cols[v] = pd.concat(parts)
     if any(v not in cols for v in BARRA_VARS): print("BARRA-C2 variables missing:", [v for v in BARRA_VARS if v not in cols]); return None
     d = pd.DataFrame(cols).sort_index(); d = d[~d.index.duplicated()]
@@ -131,14 +126,11 @@ def score_barra():
 
 # ---------- labels ----------
 def labels():
-    x = sqlite3.connect(ROOT / "data" / "xcontest_flights.sqlite")
-    flights = x.execute("SELECT date, glider_class, distance_km FROM xc_flight WHERE site=? AND date>=?", (LAUNCH_ID, FIRST)).fetchall()
-    status = dict(x.execute("SELECT date, status FROM xc_day_status WHERE site=?", (LAUNCH_ID,)).fetchall())
-    complete = {m for (m,) in x.execute("SELECT month FROM xc_month_status WHERE site=? AND complete=1", (LAUNCH_ID,))}
+    flights = ST.xcontest_rows("SELECT date, glider_class, distance_km FROM src_flight_xcontest WHERE site=? AND date>=?", (LAUNCH_ID, FIRST))
+    status, complete = ST.xcontest_status(LAUNCH_ID)
     igc = []
-    if (ROOT / "data" / "igc_flights.sqlite").exists():
-        g = sqlite3.connect(ROOT / "data" / "igc_flights.sqlite")
-        igc = [d for (d,) in g.execute("SELECT DISTINCT date FROM igc_flight WHERE launch_site=? AND date>=?", (LAUNCH_ID, FIRST))]
+    if ST.igc_exists():
+        igc = [d for (d,) in ST.igc_rows("SELECT DISTINCT date FROM src_flight_igc WHERE launch_site=? AND date>=?", (LAUNCH_ID, FIRST))]
     last = max(status) if status else FIRST
     return SB.build_day_labels(flights, igc, status, complete, FIRST, last, EVENTS, cal.get("comp_distance_weight", SB.COMP_DISTANCE_WEIGHT), {str(m) for m in cal.get("unknown_months", [])}), len(status), sum(1 for d in status if d >= FIRST and status[d] == "unknown")
 

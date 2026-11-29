@@ -12,6 +12,8 @@ from collections import defaultdict
 from pathlib import Path
 import numpy as np, pandas as pd, sqlite3, xarray as xr
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+from pgforecast import sourcetables as ST          # time-stamped source tables (flights, thermals, BARRA index)
 LAT0, LON0 = -36.75855, 146.96575                    # Mystic launch (sites/bright.yaml)
 VARS = ["uas", "vas", "ua850", "va850", "ta850", "tas", "rsds", "cll", "clm", "clh", "CAPE", "zmla"]
 KMH = 3.6
@@ -58,7 +60,7 @@ def sector(deg): return SECT[int(((deg + 22.5) % 360) // 45)]
 
 
 def bilinear(ds, v):
-    """Value of variable v at the launch point: weighted mean of the 4 surrounding BARRA grid cells (no scipy needed)."""
+    """Value of variable v at the launch point: weighted mean of the 4 surrounding BARRA grid cells (no scipy needed). `ds` can be a Dataset or the variable's DataArray."""
     la, lo = ds["lat"].values, ds["lon"].values
     i = int(np.searchsorted(la, LAT0)) - 1; j = int(np.searchsorted(lo, LON0)) - 1
     fy = (LAT0 - la[i]) / (la[i + 1] - la[i]); fx = (LON0 - lo[j]) / (lo[j + 1] - lo[j]); a = ds[v].values
@@ -72,9 +74,7 @@ def load_weather(months):
     for ym in sorted(months):
         cols = {}
         for v in VARS:
-            f = ROOT / "data" / "barra2" / f"bright_area__{v}__{ym}.nc"
-            if not f.exists(): continue
-            with xr.open_dataset(f) as ds: cols[v] = bilinear(ds, v)
+            for _m, da in ST.barra_months("bright_area", v, ym, ym): cols[v] = bilinear(da.to_dataset(name=v), v)      # file chosen through the source-table index
         if cols: out[ym] = pd.DataFrame(cols)
     return out
 
@@ -94,10 +94,9 @@ def weather_at(frames, t_utc):
 
 
 def build(minutes, radius, split="ew", pilot="pilot1"):
-    db = sqlite3.connect(ROOT / "data" / "igc_flights.sqlite")
-    rows = db.execute("""SELECT t.src_file, f.date, f.launch_time, f.utc_offset, t.local_time, t.lat, t.lon, t.climb_ms, t.gain_m, t.duration_s, t.turns, t.direction
-        FROM igc_thermal t JOIN igc_flight_unique f USING(src_file) WHERE f.launch_site='mystic' AND t.kind='climb'
-        AND COALESCE(f.low_rate, 0) = 0 AND (? = 'all' OR f.pilot_folder = ?)""", (pilot, pilot)).fetchall()
+    rows = ST.igc_rows("""SELECT t.src_file, f.date, f.launch_time, f.utc_offset, t.local_time, t.lat, t.lon, t.climb_ms, t.gain_m, t.duration_s, t.turns, t.direction
+        FROM src_thermal_igc t JOIN src_flight_igc_unique f USING(src_file) WHERE f.launch_site='mystic' AND t.kind='climb'
+        AND COALESCE(f.low_rate, 0) = 0 AND (? = 'all' OR f.pilot_folder = ?)""", (pilot, pilot))
     recs = []
     for sf, date, lt, off, tm, la, lo, clm, gain, dur, turns, dr in rows:
         e, n = offsets(la, lo); sec = lambda s: int(s[:2]) * 3600 + int(s[3:5]) * 60 + (int(s[6:8]) if len(s) > 5 else 0)

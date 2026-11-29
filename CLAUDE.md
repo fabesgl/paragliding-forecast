@@ -17,11 +17,11 @@ Owner: Fabian. Plain, short explanations; he is technical but not a data scienti
 - **Creo (beta)**: each daily run predicts the best distance for every forecast day with `sites/bright/creo_model.txt`, appends it to `predictions/creo_log.csv` next to the rules' XC % (the shadow log that `creo_review.py` scores) and puts the rating word and the why on the dashboard (no km). It never changes a score, and any failure there is skipped (the panel is left out) (the job installs LightGBM in its own non-blocking step). Retrain with `scripts/creo_train.py` (writes the model and `creo_model.json`, which records each version's training cut-off), commit, and the job picks it up.
 - **Laptop (by hand)**: everything that isn't the daily job runs here today: downloaders (`fetch_barra2.py`), importers (`import_xcontest.py`, and `import_chats.py` using Haiku via the API, key from `ANTHROPIC_API_KEY`, cost-capped). Weekly jobs are **planned, not built**.
 - **Home desktop (later)**: heavy downloads and local AI (e.g. a local model for the chat importer). Not in use yet.
-- **Where data lives**: the daily job commits only `observations/ forecast_archive/ predictions/ model_runs/ corrections/ docs/`. Everything else is local and git-ignored: `data/` (SQLite: forecasts, chat labels, XContest flights, BARRA-C2 in `data/barra2/`, the hashing salt `data/chat_salt`), `xcontest_pages/`, `chat_exports/`, `igc_files/<pilot>/` (pilots' IGC/GPX tracks, shared with permission; folder = pilot identity).
+- **Where data lives**: the daily job commits only `observations/ forecast_archive/ predictions/ model_runs/ corrections/ docs/`. Everything else is local and git-ignored: `data/` (SQLite: forecasts, chat labels, XContest flights, BARRA-C2 in `data/barra2/`, the time-stamped copies in `data/source_tables.sqlite`, the hashing salt `data/chat_salt`), `xcontest_pages/`, `chat_exports/`, `igc_files/<pilot>/` (pilots' IGC/GPX tracks, shared with permission; folder = pilot identity).
 
 ## Layout
 - `sites/` — one config per site (`bright.yaml`) and a folder with `rules.yaml` + `notes.md`.
-- `src/pgforecast/` — the code. `rules.py`/`rules_config.py` scoring; `summary.py` plain-English text; `render.py` dashboard; `fronts.py` cold/warm fronts; `valley.py` valley wind; `corrections.py` bias correction; `ai_opinion.py`; `xcontest.py` saved-page parser; `forecast_error.py` error vs BARRA-C2 maths; `igc.py` IGC/GPX track parser/thermal finder; `tzlookup.py` timezone from coordinates; `chatlog/` chat importer; `scoreboard.py` scoreboard maths; `ffwx.py` station CSV to 10-minute averages; `creo.py` Creo test helpers.
+- `src/pgforecast/` — the code. `rules.py`/`rules_config.py` scoring; `summary.py` plain-English text; `render.py` dashboard; `fronts.py` cold/warm fronts; `valley.py` valley wind; `corrections.py` bias correction; `ai_opinion.py`; `xcontest.py` saved-page parser; `forecast_error.py` error vs BARRA-C2 maths; `igc.py` IGC/GPX track parser/thermal finder; `tzlookup.py` timezone from coordinates; `chatlog/` chat importer; `scoreboard.py` scoreboard maths; `ffwx.py` station CSV to 10-minute averages; `creo.py` Creo test helpers; `sourcetables.py` the time-stamped source tables (builders, freshness check, the loaders every reader uses).
 - `scripts/` — entry points (below). `scripts/commit.sh` = pull --rebase then push.
 - `tests/` — `unittest` tests, one file per module.
 - `docs/` — the published dashboard (GitHub Pages). Written by the daily job only.
@@ -40,6 +40,7 @@ Owner: Fabian. Plain, short explanations; he is technical but not a data scienti
 ## Run the main scripts (from the project root, `.venv` active)
 - `python scripts/daily_forecast.py bright` — fetch, score, rebuild `docs/` (normally run by GitHub).
 - `python scripts/fetch_forecasts.py bright [--until YYYY-MM-DD]` — fetch/archive forecasts.
+- `python scripts/build_source_tables.py [--only …] [--rebuild] [--verify]` — build/update `data/source_tables.sqlite` from the original files (incremental, ~2 min from scratch; `--verify` prints rows, date ranges and the checks).
 - `python scripts/collect_bom.py bright` — append BOM station observations (the GitHub job writes `observations/`; on the laptop it writes `data/local_out/observations/`).
 - `python scripts/update_corrections.py bright` — bias corrections from forecasts vs observations.
 - `python scripts/calibrate_valley_wind.py bright` — valley-wind check (reports only).
@@ -81,6 +82,9 @@ Owner: Fabian. Plain, short explanations; he is technical but not a data scienti
 - Do only what the prompt asks. Don't suggest extra features, improvements or follow-up ideas.
 - Do report bugs, wrong results, data problems or risks, briefly.
 - TODO.md only holds real actions with a clear result. No ideas or nice-to-haves.
+
+## Source tables (stage 1, 2026-11-29)
+`data/source_tables.sqlite` = time-stamped **copies** of the raw data (`src_forecast_hist/prev/archive/single`, `src_reanalysis_barra_index` (index only; the NetCDF files stay the source), `src_obs_bom`, `src_obs_ffwx`, `src_flight_xcontest`, `src_flight_igc`, `src_thermal_igc`): `valid_time_utc` on every row, `issue_time_utc` only where the source carries the model run (never estimated; none for hist/prev), `retrieved_at_utc` where known. The collectors still write to the original files. **After anything changes an original (daily job pull, `fetch_forecasts.py`, the ffwx timer, an importer) run `python scripts/build_source_tables.py`**; until then the readers (scoreboard, Creo scripts, forecast-error scripts, `thermal_zones.py`) stop with `StaleSourceError` instead of reading old data. Not in them yet: chat labels, BOM DWO, ERA5. The GitHub job and its scripts are unchanged. Details: SPEC.md §1.4.
 
 ## Status (2026-11-28)
 - Daily forecast live twice a day: 6 days, XC and acro %, hourly windows, fronts, plain-English summary, Creo (beta) rating.

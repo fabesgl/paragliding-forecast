@@ -9,7 +9,7 @@ Status words: **Built** (works and is in use), **Partly built** (some of it work
 | Part | Status |
 |---|---|
 | 1. Raw data | Partly built |
-| 2. Source tables (time-stamped) | **PLANNED, NOT BUILT** (today: separate local databases, not time-stamped to this definition) |
+| 2. Source tables (time-stamped) | **Partly built** (the tables exist since 2026-11-29; the time gate is not built) |
 | 3. Receta | **PLANNED, NOT BUILT** |
 | 4. Correction | Built, but switched off for now |
 | 5. Rules | Built |
@@ -39,15 +39,17 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
-## 2. Source tables (time-stamped) — PLANNED, NOT BUILT
+## 2. Source tables (time-stamped) — Partly built
 
 **Definition.** One raw table per data source: forecasts, ERA5, BARRA, stations, flights. Every row is stamped with when it happened. Forecast rows carry two stamps: **made-time** (when the forecast was issued) and **valid-time** (the moment it is about).
 
 **Time gate (part of the plan).** Each script only sees rows stamped before the time it is predicting for. For a forecast made at time T, a script may read rows with made-time and event time before T and nothing later. This is what removes the leaks listed in `SPEC.md` section 5.2.
 
-**What exists today instead.** Separate local databases made for particular jobs: a forecast table (`fc`, valid-time only, and "short lead" rows have no true made-time), flights from XContest and from pilots' tracks, chat labels, and raw ERA5/BARRA/station files. A per-day table is rebuilt each time the scoreboard runs. None of it has the stamps or the gate described above.
+**What exists now (built 2026-11-29).** One local file, `data/source_tables.sqlite`, with a copy of each raw source and a time stamp on every row: forecasts (past short-lead, past 1 and 2 days ahead, the live archive, Single Runs), BOM station readings, the Mystic station, XContest flights, pilots' flights and thermals, and an index of the BARRA-C2 files (the weather files themselves stay where they are). Every row says when it happened; a forecast row also says which model run it came from **where the source tells us**. It does not for the 2.67 million past forecast rows (they come from services that don't name the run), only partly for the live archive, and fully for Single Runs. Nothing is guessed. The scoreboard, the Creo tests and the forecast-error scripts now read through one shared loader, which refuses to give old data if a source has changed since the tables were built (run `scripts/build_source_tables.py` to catch up). No result changed.
 
-**Reads (planned):** raw data. **Writes (planned):** one table per source.
+**Not built yet.** The time gate (each script seeing only rows stamped before the time it predicts for). Chat labels, the BOM daily observations and ERA5 are not in the tables yet.
+
+**Reads:** the raw data. **Writes:** one table per source in `data/source_tables.sqlite`.
 
 ---
 

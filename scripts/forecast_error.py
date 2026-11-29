@@ -4,13 +4,13 @@ For every point, model and lead time, compare the archived forecasts in data/for
   error = forecast - BARRA-C2.  Wind direction sectors use the model's own 10 m wind direction (what the correction layer knows).
 Usage: python scripts/forecast_error.py [site_id] [--rebuild-barra] [--no-height-correction]
 Needs data/forecast_error/elevations.json (scripts/barra_terrain.py).
-Needs data/barra2/ (scripts/fetch_barra2.py) and data/forecast.sqlite (scripts/fetch_forecasts.py)."""
+Needs data/barra2/ (scripts/fetch_barra2.py) and data/forecast.sqlite (scripts/fetch_forecasts.py), both read through data/source_tables.sqlite (scripts/build_source_tables.py)."""
 import datetime as dt, json, sqlite3, sys, yaml
 import numpy as np, pandas as pd, xarray as xr
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import forecast_error as FE
+from pgforecast import forecast_error as FE, sourcetables as ST
 
 site = next((a for a in sys.argv[1:] if not a.startswith("-")), "bright")
 cfg = yaml.safe_load((ROOT / "sites" / f"{site}.yaml").read_text())
@@ -30,11 +30,9 @@ def months():
 
 
 def load_box(box, var):
-    parts = []
-    for ym in months():
-        f = BARRA_DIR / f"{box}__{var}__{ym}.nc"
-        if f.exists():
-            with xr.open_dataset(f) as ds: parts.append(ds[var].load())
+    """One BARRA-C2 variable for one box, every month in the range, joined along time. Files come through the source-table index (src_reanalysis_barra_index)."""
+    first, last = f"{FIRST_MONTH[0]}{FIRST_MONTH[1]:02d}", f"{LAST_MONTH[0]}{LAST_MONTH[1]:02d}"
+    parts = [da for _ym, da in ST.barra_months(box, var, first, last)]
     return xr.concat(parts, dim="time")
 
 
@@ -69,10 +67,8 @@ def barra_at_points():
 
 
 def load_forecasts():
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite", timeout=60)
     cols = [c for c in FE.VARIABLES if c != "cloud_base_agl"]
-    df = pd.read_sql(f"SELECT source, lead_days, point_key, model, time_utc, {','.join(cols)} FROM fc", db)
-    df["time_utc"] = pd.to_datetime(df["time_utc"])
+    df = ST.legacy(ST.forecast_all(cols))                       # source tables src_forecast_hist + src_forecast_prev (raw copies of fc)
     return FE.add_derived(df)
 
 

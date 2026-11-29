@@ -5,7 +5,7 @@ LightGBM predicts a day's best flown distance (log scale) from the forecast-side
   - Prediction: the free-day flag is set to 1 on every day, so Creo rates the weather, not the crowd. A day where the rules say no-go (XC % = 0) predicts 0.
   - Test: leave-one-year-out. Creo and the rules are compared on the same days with the scoreboard's rank correlation (XC % or predicted km vs best km, nobody flew = 0).
 Shallow trees, strong regularisation, settings fixed in advance (not tuned on the test years).
-Usage: python scripts/creo_test.py      Writes data/creo/report.md. Needs data/forecast.sqlite, xcontest/igc databases, """
+Usage: python scripts/creo_test.py      Writes data/creo/report.md. Needs data/source_tables.sqlite (scripts/build_source_tables.py), the xcontest database, """
 import importlib.util, sqlite3, sys
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -14,7 +14,7 @@ sys.argv = ["scoreboard", "--from", "2022-01-01"]
 sys.path.insert(0, str(ROOT / "src"))
 spec = importlib.util.spec_from_file_location("scoreboard_script", ROOT / "scripts" / "scoreboard.py"); M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M)
 import lightgbm as lgb
-from pgforecast import creo, scoreboard as SB
+from pgforecast import creo, scoreboard as SB, sourcetables as ST
 from pgforecast.rules import score_day
 
 OUT = ROOT / "data" / "creo"; OUT.mkdir(parents=True, exist_ok=True)
@@ -28,9 +28,9 @@ FEATURES = WEATHER + [f"rule_{k}" for k in creo.XC_RULES] + ["xc_pct", "doy", "f
 
 def load_hist_raw():
     """The short-lead archive (Historical Forecast API) for Mystic, flying-window hours only."""
-    db = sqlite3.connect(ROOT / "data" / "forecast.sqlite"); cols = list(dict.fromkeys(M.VARS + EXTRA))
-    raw = pd.read_sql(f"SELECT model, time_utc, {','.join(cols)} FROM fc WHERE source='hist' AND lead_days=0 AND point_key='mystic_launch' AND model IN ({','.join('?' * len(M.MODELS))})", db, params=M.MODELS)
-    raw["time_utc"] = pd.to_datetime(raw["time_utc"]); return M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
+    cols = list(dict.fromkeys(M.VARS + EXTRA))
+    raw = ST.legacy(ST.forecast_hist("mystic_launch", M.MODELS, cols))                       # source table src_forecast_hist (raw copy of fc)
+    return M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
 
 
 def features_from_raw(raw, blank=()):

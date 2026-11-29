@@ -1,10 +1,10 @@
-# SPEC.md — technical description of the project as it is on 2026-11-28
+# SPEC.md — technical description of the project as it is on 2026-11-29
 
-For Claude Code. Describes what the code and data are **now** (baseline tag `baseline-2026-11-28`), not what is planned. Plain-English version: `PLANS.md`. Reproducible results: `BASELINE.md`. Working rules: `CLAUDE.md`.
+For Claude Code. Describes what the code and data are **now** (baseline tag `baseline-2026-11-28-v2`; plus the time-stamped source tables of 2026-11-29, §1.4, tag `source-tables-v1`), not what is planned. Plain-English version: `PLANS.md`. Reproducible results: `BASELINE.md`. Working rules: `CLAUDE.md`.
 
 Conventions in this file: `path:line` points into the repo at the baseline commit. "Committed" = in git (the daily job or a human commits it). "Local" = git-ignored, exists only on Fabian's laptop. Units are km/h, metres, degrees (wind direction = direction the wind comes FROM), °C, hPa, mm, W/m². "Window" = the flying window 11:00–16:00 Victorian local time unless said otherwise.
 
-Contents: 1 Data stores · 2 Scripts and modules · 3 Data-flow table · 4 Hard-coded definitions · 5 Time handling and suspected leaks · 6 External services and secrets · 7 Known inconsistencies.
+Contents: 1 Data stores (1.4 Source tables) · 2 Scripts and modules · 3 Data-flow table · 4 Hard-coded definitions · 5 Time handling and suspected leaks · 6 External services and secrets · 7 Known inconsistencies.
 
 ---
 
@@ -84,6 +84,49 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 
 `data/scoreboard/days.csv` columns: `date, flown, n_flights, best_km, median_km, source (xcontest/igc/none), flyable, month_complete, comp, count_weight, distance_weight, xc_a, n_models, limit_a, xc_b, limit_b, season, free, bright_open, weekday`. One row = one local day that could be judged; `xc_a` = rules' XC % from the archived (hist) forecast, `xc_b` = from BARRA-C2.
 
+### 1.4 Source tables (time-stamped copies of the raw data; built 2026-11-29)
+
+`data/source_tables.sqlite` (local, git-ignored, ~470 MB; same SQLite engine as the other databases). **Stage 1** of the plan *raw data → source tables → Receta → …*: one table per raw source, every row stamped. The collectors still write to the original files; each `src_` table is a **copy** of its original, re-shaped only by adding time stamps. Raw stays raw: no daily aggregation, no flying-window filtering, no scores, no bias correction. Built and kept current by `scripts/build_source_tables.py` (`src/pgforecast/sourcetables.py`): incremental (a source whose original is unchanged is skipped; a changed one copies only what is new, or for the flight tables is recopied whole), safe to rerun, `--rebuild` copies again from scratch, `--verify` reports only. `src_meta` records, per table, the fingerprint of the original it was built from.
+
+**Time stamps** (ISO text `YYYY-MM-DDTHH:MM:SSZ`, always UTC; the loaders return them as timezone-aware UTC):
+- `valid_time_utc`: when the weather / observation / flight happened. Every row; NOT NULL. BARRA keeps the stamp as received (hourly means at HH:30).
+- `issue_time_utc` (forecast tables only): the model run time **as the source carries it**. Never estimated; NULL where the source does not carry it.
+- `retrieved_at_utc`: when we fetched or stored it, where the data says so; otherwise NULL.
+
+**Loader and staleness check.** All readers go through `pgforecast.sourcetables`. Before returning rows the loader checks that the table it reads is up to date with its original (a fingerprint of the original is compared with the one stored at the last build; checked once per table per process). If the table is missing or behind, it raises `StaleSourceError` ("run `python scripts/build_source_tables.py`"); stale data is never returned silently. Only the tables a call reads are checked. Anything that changes an original (the daily job's `observations/`, `fetch_forecasts.py`, `fetch_ffwx.py`'s daily run, an importer) makes the matching table stale until the build script is run again.
+
+Tiers: **regional** = forecast tables and BARRA; **micro** = BOM observations, FreeFlightWx, flights, thermals; **macro** = none yet (ERA5 comes later; `data/raw/era5/` untouched).
+
+| Table (tier) | Columns (units as in the original) | Unique key | Original, and who writes the copy | Read by (through the loader) |
+|---|---|---|---|---|
+| `src_forecast_hist` (regional) | `point_key, model, valid_time_utc, issue_time_utc` (always NULL), `retrieved_at_utc`, then the 21 `fc` weather columns (§1.3) | `(point_key, model, valid_time_utc)` | `fc` `source='hist'`, lead 0. `retrieved_at_utc` = download time of the 90-day chunk (`fetch_log`) the row came from. | `scoreboard.py`, `creo_test.py` (and `creo_train.py`), `rule_tests.py`, `forecast_error.py`, `forecast_error_stations.py` |
+| `src_forecast_prev` (regional) | same, plus `lead_days` (1, 2) | `(lead_days, point_key, model, valid_time_utc)` | `fc` `source='prev'` | `scoreboard.py --lead d1/d2`, `creo_walkforward.py` (part B), `forecast_error.py`, `forecast_error_stations.py` |
+| `src_forecast_archive` (regional) | `archive_file, point_key, model, valid_time_utc, issue_time_utc, retrieved_at_utc`, then every hourly variable in the files (`wind_speed_10m` … `geopotential_height_700hPa`; km/h, °C, %, m, W/m², mm, hPa) | `(archive_file, point_key, model, valid_time_utc)` | `forecast_archive/*.json.gz` (raw, before bias correction; written by the daily job). Local hour strings converted to UTC (`local_hours_to_utc`). `retrieved_at_utc` = the file's `fetched_utc`. A model that sent nothing for an hour gets no row (ACCESS-G has no rows at all: Open-Meteo returns none for it). | nothing yet (the three job scripts that use the archive keep reading the files) |
+| `src_forecast_single` (regional) | `issue_time_utc, point_key` (always `mystic_launch`), `model, valid_time_utc, retrieved_at_utc` (NULL), then the Single Runs variables | `(issue_time_utc, point_key, model, valid_time_utc)` | `data/single_runs/*.json` | `creo_walkforward.py` (part A) |
+| `src_reanalysis_barra_index` (regional) | `box, variable, month, file, size_bytes, mtime_ns, valid_time_utc` (first stamp in the file), `valid_time_end_utc` (last), `n_times, retrieved_at_utc` (the file's modification time) | `(box, variable, month)` | **index only**: the NetCDF files in `data/barra2/` stay the source of record; choosing cells is Receta's job. The loader opens files only through this index: `barra_months()` gives the DataArray per month, `barra_rows()` gives long rows `valid_time_utc, retrieved_at_utc, box, variable, lat, lon, value`. | `scoreboard.py`, `forecast_error.py`, `thermal_zones.py` |
+| `src_obs_bom` (micro) | `station_id, valid_time_utc, retrieved_at_utc` (NULL), `air_temp, apparent_t, dewpt` °C, `rel_hum` %, `wind_spd_kmh, gust_kmh`, `press_qnh, press_msl` hPa, `vis_km` (REAL; BOM's `-` or empty becomes NULL), `wind_dir, rain_trace, cloud` (text as BOM gave them). `local_time` is not copied (same instant). | `(station_id, valid_time_utc)` | `observations/<station>.csv` (written by the daily job) | nothing yet (job scripts keep reading the CSV) |
+| `src_obs_ffwx` (micro) | `valid_time_utc, retrieved_at_utc` (NULL), `time_local, resolution` (full/thinned)`, n_readings, wind_min_kmh, wind_avg_kmh, wind_max_kmh, wind_dir_deg, temp_c, dew_point_c, pressure_hpa` | `valid_time_utc` | `data/ffwx/mystic.csv` (the daily timer). **Gusts of `thinned` rows understate**; the column is kept. | nothing yet |
+| `src_flight_xcontest` (micro) | the `xc_flight` fields unchanged (`flight_id … pilot_hash … distance_km … glider_class …`) + `valid_time_utc` (take-off = local `date` + `start_time` minus the row's own `utc_offset`), `retrieved_at_utc` (NULL) | `flight_id` | `xc_flight` in `data/xcontest_flights.sqlite` (`import_xcontest.py`). Pilot names never stored (hash only). | `scoreboard.py` and so Creo, `rule_tests.py` |
+| `src_flight_igc` + view `src_flight_igc_unique` (micro) | the `igc_flight` fields unchanged + `valid_time_utc` (take-off), `retrieved_at_utc` (= `imported_utc`) | `src_file` | `igc_flight` in `data/igc_flights.sqlite` (`import_igc.py`; a re-import re-tags launch sites, so this table is recopied whole when the original changes) | `scoreboard.py`, `thermal_zones.py` |
+| `src_thermal_igc` (micro) | the `igc_thermal` fields unchanged + `valid_time_utc` (the flight's local date + the thermal's `local_time`, next day if the clock passed midnight after launch), `retrieved_at_utc` (= the flight's) | `(src_file, n)` | `igc_thermal` | `thermal_zones.py` |
+
+**Not in the source tables (yet).** Chat labels (`chat_labels.sqlite`: only a day is stored, never a time; nothing downstream uses them). BOM Daily Weather Observations (`data/bom_dwo/`: daily by nature; still read from the original files by `forecast_error_stations.py`). XContest `xc_month_status` / `xc_day_status` (derived by the importer from page totals; still read from the original file, which is covered by the freshness check on `src_flight_xcontest`). ERA5. The three job scripts (`update_corrections.py`, `weighting_review.py`, `calibrate_valley_wind.py`) and `check_observations.py` still read `forecast_archive/` and `observations/` directly, because the GitHub job has no `data/` folder; `daily.yml` is unchanged.
+
+**Which forecast sources carry an issue time (state 2026-11-29):**
+
+| Source | Issue time | Rows (all NULL / total) |
+|---|---|---|
+| `src_forecast_hist` | **none** (stitched first hours of each run; neither the run nor its hour is stored) | 1,465,631 / 1,465,631 |
+| `src_forecast_prev` | **none** (only "N days earlier"; computing `valid − N×24 h` would be an estimate) | 1,208,907 / 1,208,907 |
+| `src_forecast_archive` | **partly**: the run recorded in the file's `model_runs` for ECMWF 0.25° (27 of 42 files), GFS and ICON (28 of 42); none for the 14 older files without `model_runs` | 50,568 / 148,176 |
+| `src_forecast_single` | **yes**, the 00 UTC run, every row | 0 / 51,120 |
+
+Archive caveat: `model_runs[...].run_init_utc` is the newest run `wait_for_models.py` saw, and Open-Meteo's series starts at local midnight of the fetch day, so the first hours of a series (up to 17 h) are *before* that run and cannot have come from it. **3,556 archive rows (in 25 of the 42 files) therefore have `issue_time_utc` later than `valid_time_utc`.** They are kept and counted by the verification report, not dropped; for those rows the true run is an earlier one that the file does not name. A new run could also appear between the run check and the fetch, so a stored run can be one behind the one served.
+
+Counts and ranges at the first build (`python scripts/build_source_tables.py --verify` prints them): hist 1,465,631 rows 2017-01-03 → 2026-11-23; prev 1,208,907 rows 2021-03-27 → 2026-11-23; archive 148,176 rows (valid 2026-11-24T13:00Z → 2026-12-04T12:00Z; 42 files fetched 2026-11-25 → 2026-11-28); single 51,120 rows (237 runs 2026-04-02 → 2026-11-26); BARRA index 13,380 files (2008-01-01T00:00Z → 2026-07-01T00:30Z); BOM obs 1,899 rows (6 stations, 2026-11-22 → 2026-11-28); FreeFlightWx 4,631 rows (2026-10-27 → 2026-11-29); XContest flights 4,734 (2022-01-01 → 2026-11-25); IGC flights 1,140 (2017-04-23 → 2026-04-05); IGC thermals 10,284.
+
+**Tests** (`tests/test_sourcetables.py`, on a made-up project in a temp folder): every row has a well-formed `valid_time_utc` and the loader returns it as timezone-aware UTC; no duplicate unique keys; where an issue time is present it is checked against the valid time and violations are reported, not dropped; rebuilding twice (and `--rebuild`) gives identical tables; a made-up hourly series crossing both Melbourne daylight-saving changes (April: repeated 02:00; October: missing 02:00) converts to the right UTC hours and a non-consecutive series is refused; the loader refuses stale and missing tables.
+
 ---
 
 ## 2. Scripts and modules
@@ -126,6 +169,7 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 | `ffwx.py` | FreeFlightWx CSV → 10-minute averages | `fetch_ffwx.py` |
 | `chatlog/` (`parsers, extract, llm, store, batch`) | WhatsApp/Telegram parsing, message → label via a local or Anthropic model, hashing | `import_chats.py` |
 | `ai_opinion.py` | AI second opinion (Anthropic Messages API). **Retired from the job; kept unused.** | tests only |
+| `sourcetables.py` | Time-stamped source tables: builders for `data/source_tables.sqlite`, the freshness check (`StaleSourceError`), the loaders every reader uses, `verify()`, UTC/DST helpers (§1.4) | `build_source_tables.py`, scoreboard, Creo scripts, forecast-error scripts, `thermal_zones.py` |
 | `schema.sql` | Table definitions for `forecast.sqlite` | `fetch_forecasts.py`, `init_db.py` |
 
 ### 2.3 Manual scripts, grouped
@@ -137,6 +181,7 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 | `fetch_forecasts.py [site] [--until D]` | Open-Meteo Historical Forecast and Previous Runs APIs → `fc`, `fetch_log`. Resumable; stops cleanly at the daily limit. |
 | `fetch_single_runs.py [--workers 3]` | Open-Meteo Single Runs API → `data/single_runs/`. ~30 s per request; stops on any error. Generic user-agent. |
 | `fetch_barra2.py [site]` | NCI THREDDS OPeNDAP → `data/barra2/`. Resumable. |
+| `build_source_tables.py [--only …] [--rebuild] [--verify]` | The originals in §1.4 → `data/source_tables.sqlite` (time-stamped copies). Incremental, safe to rerun, ~2 min from scratch. **Run it after anything that changes an original**, or the readers stop with `StaleSourceError`. |
 | `fetch_era5.py` | Copernicus CDS → `data/raw/era5/` (see CLAUDE.md for the request rules). **Running as `era5.service`; do not touch.** |
 | `fetch_bom_dwo.py [yyyymm] [ids]` | BOM climate pages → `data/bom_dwo/` |
 | `fetch_ffwx.py` | FreeFlightWx table → `data/ffwx/mystic.csv`. systemd user timer `ffwx.timer` 12:00, `Persistent=true`. |
@@ -191,24 +236,25 @@ Which script reads and writes what. `Committed` stores are marked (c); everythin
 | `fetch_single_runs.py` | Open-Meteo Single Runs API | `data/single_runs/` |
 | `fetch_barra2.py` | NCI THREDDS | `data/barra2/` |
 | `barra_terrain.py` | NCI orography file; Open-Meteo elevation | `data/forecast_error/{orog.nc,elevations.json}` |
-| `forecast_error.py` | `forecast.sqlite`, `barra2/`, `elevations.json`, `sites/bright.yaml` | `data/forecast_error/{barra_points.pkl,error_summary.csv,pairs.sqlite,priors.json}`; `data/forecast_error/priors_slim.json` |
+| `forecast_error.py` | `source_tables.sqlite` (`src_forecast_hist/prev`, `src_reanalysis_barra_index` → the `barra2/` files), `elevations.json`, `sites/bright.yaml` | `data/forecast_error/{barra_points.pkl,error_summary.csv,pairs.sqlite,priors.json}`; `data/forecast_error/priors_slim.json` |
 | `forecast_error_report.py` | `error_summary.csv`, `pairs.sqlite` | `data/forecast_error/report.md` |
 | `fetch_bom_dwo.py` | BOM climate pages | `data/bom_dwo/` |
-| `forecast_error_stations.py` | `forecast.sqlite`, `barra_points.pkl`, `data/bom_dwo/` | `data/forecast_error/{station_pairs.pkl,station_summary.csv,station_vs_barra.csv,barra_vs_station.csv}` |
+| `forecast_error_stations.py` | `source_tables.sqlite` (`src_forecast_hist/prev`), `barra_points.pkl`, `data/bom_dwo/` (original files) | `data/forecast_error/{station_pairs.pkl,station_summary.csv,station_vs_barra.csv,barra_vs_station.csv}` |
 | `model_weights.py` | `station_pairs.pkl`, `pairs.sqlite` | `data/forecast_error/model_weights.json`; with `--publish` **`sites/bright/model_weights.json` (c)** |
 | `validate_corrections.py` | `pairs.sqlite`, `station_pairs.pkl` | `data/forecast_error/correction_validation.csv` |
-| `import_xcontest.py` | `xcontest_pages/*/`; `data/chat_salt` | `data/xcontest_flights.sqlite` |
-| `import_igc.py` | `igc_files/<pilot>/`; `sites/launches.yaml`, `timezones.yaml`; `data/chat_salt` | `data/igc_flights.sqlite` |
+| `import_xcontest.py` | `xcontest_pages/*/`; `data/chat_salt` | `data/xcontest_flights.sqlite` (then run `build_source_tables.py`) |
+| `import_igc.py` | `igc_files/<pilot>/`; `sites/launches.yaml`, `timezones.yaml`; `data/chat_salt` | `data/igc_flights.sqlite` (then run `build_source_tables.py`) |
 | `import_chats.py` | chat exports; `sites/bright.yaml`; local or Anthropic model; `data/chat_salt` | `data/chat_labels.sqlite` |
-| `scoreboard.py` | `forecast.sqlite` (`fc`), `xcontest_flights.sqlite`, `igc_flights.sqlite`, `chat_labels.sqlite` (columns only), `barra2/`, `elevations.json`, `sites/bright.yaml`, `rules.yaml`, `calendar.yaml` | `<--out>/{report,days}[_d1].md/csv`, `barra_mystic.pkl/.stamp` |
-| `rule_tests.py` | `data/scoreboard/latest/days.csv`, `forecast.sqlite`, `rules.yaml` | `data/scoreboard/latest/rule_tests*.md` |
-| `creo_test.py` | as `scoreboard.py` (runs its code with `--from 2022-01-01`) | `data/creo/report.md` |
+| `scoreboard.py` | `source_tables.sqlite` (`src_forecast_hist/prev`, `src_flight_xcontest`, `src_flight_igc`, `src_reanalysis_barra_index` → `barra2/`), `xcontest_flights.sqlite` (month/day status only), `chat_labels.sqlite` (columns only), `elevations.json`, `sites/bright.yaml`, `rules.yaml`, `calendar.yaml` | `<--out>/{report,days}[_d1].md/csv`, `barra_mystic.pkl/.stamp` |
+| `rule_tests.py` | `data/scoreboard/latest/days.csv`, `source_tables.sqlite` (`src_forecast_hist`), `rules.yaml` | `data/scoreboard/latest/rule_tests*.md` |
+| `creo_test.py` | as `scoreboard.py` (runs its code with `--from 2022-01-01`; hist forecasts through `src_forecast_hist`) | `data/creo/report.md` |
 | `creo_train.py` | as `creo_test.py` | `sites/bright/creo_model.txt`, `creo_model.json` (c) |
 | `creo_review.py` | `predictions/creo_log.csv`, `creo_model.json`, labels (as scoreboard) | `data/creo/review.md` |
-| `creo_walkforward.py` | as `creo_test.py` + `data/single_runs/` + `fc` Previous Runs rows | `data/creo/<name>.md` |
-| `thermal_zones.py` | `igc_flights.sqlite`, `barra2/` | `data/thermal_zones/` |
-| `fetch_ffwx.py` | FreeFlightWx | `data/ffwx/mystic.csv` |
+| `creo_walkforward.py` | as `creo_test.py` + `source_tables.sqlite` (`src_forecast_single`, `src_forecast_prev`) | `data/creo/<name>.md` |
+| `thermal_zones.py` | `source_tables.sqlite` (`src_flight_igc_unique`, `src_thermal_igc`, `src_reanalysis_barra_index` → `barra2/`) | `data/thermal_zones/` |
+| `fetch_ffwx.py` | FreeFlightWx | `data/ffwx/mystic.csv` (the daily run makes `src_obs_ffwx` stale until `build_source_tables.py` runs) |
 | `fetch_era5.py` | Copernicus CDS | `data/raw/era5/` |
+| `build_source_tables.py` | `forecast.sqlite`, `single_runs/`, `forecast_archive/`, `observations/`, `ffwx/mystic.csv`, `xcontest_flights.sqlite`, `igc_flights.sqlite`, `barra2/` (names, sizes, time axes only) | `data/source_tables.sqlite` |
 | `make_icons.py` | — | `pwa/icons/` (c) |
 
 Chain for the live product: `collect_bom` → `update_corrections` → `daily_forecast` (reads corrections, writes archive/predictions/docs) → GitHub Pages. Chain for Creo: `import_xcontest` + `import_igc` + `fetch_forecasts` → `creo_test` (check) → `creo_train` (writes the model the job loads) → `daily_forecast` (logs `creo_log.csv`) → `creo_review`.
@@ -360,7 +406,7 @@ Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % 
 
 | # | Suspected leak | Where | Why it matters |
 |---|---|---|---|
-| L1 | **Training inputs are near-analysis, serving inputs are day-ahead.** Creo, the scoreboard (A) and the model weights are built from the Historical Forecast API (`source='hist'`: the first hours of each model run, stitched). For the 11:00–16:00 window those hours are 0–12 h after the run starts, so they contain the day's actual weather almost as analysed. The live job feeds Creo forecasts 0–5 days ahead. `PHASE3_NOTES.md` and `forecast_error_report.py` already call this "near-analysis, slightly optimistic". | `creo_test.py:29-33`, `creo_train.py`, `scoreboard.py:58-80`, `creo_walkforward.py` training pool | Leave-one-year-out numbers (diff +0.083) are probably optimistic about real day-ahead use; the walk-forward test (day-ahead test inputs, same training) gives +0.044 (A) and +0.032 (B). |
+| L1 | **Training inputs are near-analysis, serving inputs are day-ahead.** *(Finding 2026-11-29: 2,674,538 rows (1,465,631 hist + 1,208,907 prev), i.e. every historical training row, have no issue time in the source tables (`issue_time_utc` NULL: neither API says which run a row came from), so a time gate on made-time has nothing to gate on for them and L1 cannot be closed by time stamps alone. Not acted on.)* Creo, the scoreboard (A) and the model weights are built from the Historical Forecast API (`source='hist'`: the first hours of each model run, stitched). For the 11:00–16:00 window those hours are 0–12 h after the run starts, so they contain the day's actual weather almost as analysed. The live job feeds Creo forecasts 0–5 days ahead. `PHASE3_NOTES.md` and `forecast_error_report.py` already call this "near-analysis, slightly optimistic". | `creo_test.py:29-33`, `creo_train.py`, `scoreboard.py:58-80`, `creo_walkforward.py` training pool | Leave-one-year-out numbers (diff +0.083) are probably optimistic about real day-ahead use; the walk-forward test (day-ahead test inputs, same training) gives +0.044 (A) and +0.032 (B). |
 | L2 | **Leave-one-year-out trains on later years to predict earlier ones** (e.g. test 2022 with a model trained on 2023–2026). | `creo_test.py:74-84` | Not a real forecasting order; the walk-forward test is the honest one. |
 | L3 | **Rules were adjusted after seeing the flights they are scored on.** The XC thresholds, the westerly rule (tried 2026-11-26/27 and reverted), `unknown_months`, the comp weight and the model weights were chosen with 2024–2026 flights and BARRA/BOM errors in view; `xc_pct` and the eight rule factors are also Creo's top features (24 % + ~20 % of gain). | `rules.yaml`, `rule_tests.py`, `creo_test.py:26` | "Rules vs flights" and "Creo vs rules" are in-sample for the rules. `creo_walkforward.py --old-westerly` was a partial check. |
 | L4 | **Lead-0 log rows can be made after the weather happened.** The log has runs at 01–06 UTC (12:00–17:00 local) and 09–10 UTC; `daily_forecast.py` scores every day from today on and writes `lead_days=0` for today even when the window is over (Open-Meteo returns analysis-like values for past hours of today). `creo_review.py` keeps "the LATEST row per (date, lead)" and the dashboard's last-14-days table keeps "the last prediction made for each past day". | `predictions/log.csv` (lead 0 at 12–17 h local), `creo_review.py:31`, `daily_forecast.py:249-254` | Lead-0 scores and the dashboard's track record can include forecasts made during or after the flying window. Lead ≥ 1 rows are safe. |
@@ -420,3 +466,4 @@ Still open:
 3. The duplicated 35 / 65 % cut-offs: `rules.yaml:115-116` and `creo.py:286`.
 4. `data/xcontest_flights.before_2022_23.sqlite` and `creo_model.json` versions `8a7f80f5`, `cef1315c` are stale but still present.
 5. `data/scoreboard/report.md`, `days.csv` and `report_2024on.md` are saved older reports (before the complete-months-only change); `data/creo/walkforward.md` and `wf_*.md` predate the unknown-months change.
+6. **Source tables (2026-11-29):** 3,556 `src_forecast_archive` rows have `issue_time_utc` later than `valid_time_utc` (the run recorded for a file is the newest at check time; the first hours of a series are older than it; §1.4). `src_obs_ffwx` and the other copies go stale whenever their original changes (the ffwx timer runs daily), so the readers stop with `StaleSourceError` until `scripts/build_source_tables.py` is run; nothing runs it automatically.

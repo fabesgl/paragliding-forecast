@@ -1,0 +1,193 @@
+"""Run: PYTHONPATH=src .venv/bin/python -m unittest tests.test_sourcetables -v
+Builds the source tables from a small made-up project in a temp folder (never the real data)."""
+import csv, gzip, json, shutil, sqlite3, sys, tempfile, unittest
+from pathlib import Path
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+import pandas as pd
+from pgforecast import sourcetables as ST
+
+HOURS = [f"2026-11-25T{h:02d}:00" for h in range(0, 6)]       # local (AEDT, UTC+11) strings
+
+
+def make_project(root):
+    d = root / "data"; (d / "single_runs").mkdir(parents=True); (d / "ffwx").mkdir(); (root / "forecast_archive").mkdir(); (root / "observations").mkdir()
+    # forecast.sqlite: two hist chunks (one fetched later and overlapping a day), one prev chunk
+    db = sqlite3.connect(d / "forecast.sqlite"); db.executescript((ROOT / "src" / "pgforecast" / "schema.sql").read_text())
+    def fc(source, lead, point, model, times, ws):
+        for t in times: db.execute("INSERT INTO fc (source, lead_days, point_key, model, time_utc, wind_speed_10m, temperature_2m) VALUES (?,?,?,?,?,?,?)", (source, lead, point, model, t, ws, ws / 2))
+    day = lambda n: [f"2024-03-0{n}T{h:02d}:00" for h in range(24)]
+    fc("hist", 0, "mystic_launch", "gfs_seamless", day(1) + day(2), 10.0)
+    fc("hist", 0, "mystic_launch", "ecmwf_ifs025", day(1), 12.0)
+    fc("prev", 1, "mystic_launch", "gfs_seamless", day(2), 14.0)
+    for row in [("hist", 0, "mystic_launch", "gfs_seamless", "2024-03-01", "2024-03-02", "2026-11-25T00:54:31.034108+00:00", 48), ("hist", 0, "mystic_launch", "ecmwf_ifs025", "2024-03-01", "2024-03-01", "2026-11-25T01:00:00+00:00", 24),
+                ("prev", 1, "mystic_launch", "gfs_seamless", "2024-03-02", "2024-03-02", "2026-11-25T02:00:00+00:00", 24)]:
+        db.execute("INSERT INTO fetch_log VALUES (?,?,?,?,?,?,?,?)", row)
+    db.commit(); db.close()
+    # forecast_archive: file 1 has model_runs (newest run 18:00 UTC the day before: later than the first local hours), file 2 has none
+    def arch(name, fetched, runs):
+        h = {"time": HOURS, "wind_speed_10m_gfs_seamless": [5.0, 6, 7, 8, 9, 10], "wind_speed_10m_bom_access_global": [None] * 6, "temperature_2m_gfs_seamless": [20.0] * 6}
+        d_ = {"fetched_utc": fetched, "points": ["mystic_launch"], "response": [{"hourly": h}]}
+        if runs is not None: d_["model_runs"] = runs
+        (root / "forecast_archive" / name).write_bytes(gzip.compress(json.dumps(d_).encode()))
+    arch("2026-11-25T0241Z.json.gz", "2026-11-25T02:41:00.123456+00:00", {"ncep_gfs025": {"run_init_utc": "2026-11-24T18:00Z", "available_utc": "2026-11-25T00:12Z", "status": "newest"}})
+    arch("2026-11-25T0110Z.json.gz", "2026-11-25T01:10:05+00:00", None)
+    # single run
+    (d / "single_runs" / "2026-04-02.json").write_text(json.dumps({"run": "2026-04-02T00:00", "hourly": {"time": ["2026-04-02T00:00", "2026-04-02T01:00"], "wind_speed_10m_gfs_seamless": [3.0, 4.0], "wind_speed_10m_icon_seamless": [None, 5.0]}}))
+    # observations and ffwx
+    with open(root / "observations" / "94889.csv", "w", newline="") as f:
+        w = csv.writer(f); w.writerow(["obs_time_utc", "local_time", "air_temp", "apparent_t", "dewpt", "rel_hum", "wind_dir", "wind_spd_kmh", "gust_kmh", "press_qnh", "press_msl", "rain_trace", "cloud", "vis_km"])
+        w.writerow(["2026-11-22T00:30:00Z", "20261122113000", "28.9", "28.7", "18.4", "53", "N", "17", "26", "1011.5", "1011.2", "0.0", "-", "10"]); w.writerow(["2026-11-22T01:00:00Z", "20261122120000", "29.0", "", "18.0", "50", "NNE", "15", "-", "1011.0", "1010.7", "0.0", "-", "10"])
+    (d / "ffwx" / "mystic.csv").write_text("time_utc,time_local,resolution,n_readings,wind_min_kmh,wind_avg_kmh,wind_max_kmh,wind_dir_deg,temp_c,dew_point_c,pressure_hpa\n2026-10-27T22:20Z,2026-10-28 09:20,thinned,3,0.0,3.5,8.0,353.0,12.0,2.8,1020.2\n")
+    # xcontest and igc
+    x = sqlite3.connect(d / "xcontest_flights.sqlite")
+    x.execute("CREATE TABLE xc_flight (flight_id TEXT PRIMARY KEY, site TEXT, date TEXT, start_time TEXT, utc_offset TEXT, launch TEXT, pilot_hash TEXT, distance_km REAL, glider_class TEXT)")
+    x.execute("CREATE TABLE xc_day_status (site TEXT, date TEXT, status TEXT, n_flights INTEGER)"); x.execute("CREATE TABLE xc_month_status (site TEXT, month TEXT, xc_total INTEGER, saved INTEGER, complete INTEGER)")
+    x.execute("INSERT INTO xc_flight VALUES ('a','mystic','2024-01-05','11:16','UTC+11:00','Mystic','h1',42.0,'A')"); x.execute("INSERT INTO xc_flight VALUES ('b','mystic','2024-06-05','00:30','UTC+10:00','Mystic','h2',3.0,'T')")
+    x.execute("INSERT INTO xc_day_status VALUES ('mystic','2024-01-05','flew',1)"); x.execute("INSERT INTO xc_month_status VALUES ('mystic','2024-01',1,1,1)"); x.commit(); x.close()
+    g = sqlite3.connect(d / "igc_flights.sqlite")
+    g.execute("CREATE TABLE igc_flight (src_file TEXT PRIMARY KEY, pilot_hash TEXT, pilot_folder TEXT, date TEXT, launch_time TEXT, landing_time TEXT, utc_offset TEXT, launch_site TEXT, duration_min REAL, low_rate INTEGER, imported_utc TEXT)")
+    g.execute("CREATE TABLE igc_thermal (src_file TEXT, n INTEGER, local_time TEXT, kind TEXT, climb_ms REAL, PRIMARY KEY (src_file, n))")
+    g.execute("INSERT INTO igc_flight VALUES ('pilot1/a.igc','h1','pilot1','2024-01-05','23:50','00:40','+1100','mystic',50.0,0,'2026-11-26T01:02:03+00:00')")
+    g.execute("INSERT INTO igc_thermal VALUES ('pilot1/a.igc',1,'23:55:10','climb',2.0)"); g.execute("INSERT INTO igc_thermal VALUES ('pilot1/a.igc',2,'00:10:00','climb',1.5)"); g.commit(); g.close()
+    # BARRA: one tiny file, hourly means stamped HH:30
+    try:
+        import numpy as np, xarray as xr
+        (d / "barra2").mkdir(); t = pd.date_range("2024-03-01 00:30", periods=3, freq="h")
+        xr.DataArray(np.arange(12, dtype=float).reshape(3, 2, 2), coords={"time": t, "lat": [-37.0, -36.9], "lon": [146.9, 147.0]}, dims=["time", "lat", "lon"], name="uas").to_dataset().to_netcdf(d / "barra2" / "bright_area__uas__202403.nc")
+    except Exception: pass
+
+
+class T(unittest.TestCase):
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); ST.forget_freshness(); self.log = []; ST.build(self.dir, log=self.log.append)
+    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+
+    def dump(self):
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); out = {}
+        for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'src_%' AND name NOT IN ('src_meta')").fetchall():
+            n = len(list(c.execute(f"PRAGMA table_info({t})"))); out[t] = c.execute(f"SELECT * FROM {t} ORDER BY {','.join(str(i) for i in range(1, n + 1))}").fetchall()
+        return out
+
+    # ---- the four requirements
+    def test_every_row_has_valid_time_in_utc(self):
+        v = ST.verify(self.dir); self.assertTrue(v)
+        for t, r in v.items(): self.assertGreater(r["rows"], 0, t); self.assertEqual(r["null_valid"], 0, t); self.assertEqual(r["bad_format"], 0, t)
+        for df in (ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir), ST.forecast_single(["gfs_seamless"], ["wind_speed_10m"], root=self.dir)):
+            self.assertEqual(str(df["valid_time_utc"].dt.tz), "UTC")
+
+    def test_no_duplicate_keys(self):
+        for t, r in ST.verify(self.dir).items(): self.assertEqual(r["duplicates"], 0, t)
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)       # the overlapping hist chunks (gfs 2024-03-01 appears once) leave one row per hour
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_hist WHERE model='gfs_seamless'").fetchone()[0], 48)
+
+    def test_issue_not_after_valid_reported_not_dropped(self):
+        v = ST.verify(self.dir)
+        a = v["src_forecast_archive"]; self.assertEqual(a["rows"], 12)                    # 2 files x 6 hours x (gfs only; ACCESS-G sent nothing so it has no rows)
+        self.assertEqual(a["issue_null"], 6)                                              # file 1 has a run for GFS (6 rows with an issue time), file 2 has no model_runs (6 null)
+        # run 2026-11-24T18:00Z vs local hours 00:00..05:00 AEDT = 2026-11-24T13:00Z..18:00Z: hours 13..17 are before the run (5 violations), 18:00 is equal (fine)
+        self.assertEqual(a["issue_after_valid"], 5)
+        self.assertEqual(a["rows"], 12)                                                   # still there
+        for t in ("src_forecast_hist", "src_forecast_prev"): self.assertEqual(v[t]["issue_null"], v[t]["rows"], t)
+        self.assertEqual(v["src_forecast_single"]["issue_after_valid"], 0)
+
+    def test_rebuild_twice_identical(self):
+        first = self.dump(); ST.build(self.dir, log=lambda s: None); self.assertEqual(self.dump(), first)           # nothing changed: nothing changes
+        ST.build(self.dir, rebuild=True, log=lambda s: None); self.assertEqual(self.dump(), first)                  # from scratch: same rows
+        ST.build(self.dir, rebuild=True, log=lambda s: None); self.assertEqual(self.dump(), first)
+
+    # ---- time stamps
+    def test_dst_series_crosses_both_changes(self):
+        zone = "Australia/Melbourne"
+        # April 2027: 03:00 AEDT -> 02:00 AEST (02:00 occurs twice). October 2027: 02:00 AEST -> 03:00 AEDT (02:00 does not exist).
+        apr = ["2027-04-04T01:00", "2027-04-04T02:00", "2027-04-04T02:00", "2027-04-04T03:00"]; octo = ["2027-10-03T01:00", "2027-10-03T03:00", "2027-10-03T04:00"]
+        ua, uo = ST.local_hours_to_utc(apr, zone), ST.local_hours_to_utc(octo, zone)
+        self.assertEqual(ua, ["2027-04-03T14:00:00Z", "2027-04-03T15:00:00Z", "2027-04-03T16:00:00Z", "2027-04-03T17:00:00Z"])
+        self.assertEqual(uo, ["2027-10-02T15:00:00Z", "2027-10-02T16:00:00Z", "2027-10-02T17:00:00Z"])            # 01:00 AEST = 15:00Z; the next real hour is 03:00 AEDT = 16:00Z
+        # a five-day series round the April change, built from real hours
+        start = pd.Timestamp("2027-04-02 15:00", tz="UTC"); hours = [start + pd.Timedelta(hours=i) for i in range(5 * 24)]
+        local = [h.tz_convert(zone).strftime("%Y-%m-%dT%H:%M") for h in hours]; self.assertEqual(len(local) - len(set(local)), 1)       # exactly one repeated local stamp
+        got = ST.local_hours_to_utc(local, zone); self.assertEqual(got, [h.strftime("%Y-%m-%dT%H:%M:%SZ") for h in hours]); self.assertEqual(len(set(got)), len(got))
+        start = pd.Timestamp("2027-10-02 10:00", tz="UTC"); hours = [start + pd.Timedelta(hours=i) for i in range(3 * 24)]
+        local = [h.tz_convert(zone).strftime("%Y-%m-%dT%H:%M") for h in hours]; self.assertNotIn("2027-10-03T02:00", local)                 # the missing hour
+        self.assertEqual(ST.local_hours_to_utc(local, zone), [h.strftime("%Y-%m-%dT%H:%M:%SZ") for h in hours])
+        with self.assertRaises(ValueError): ST.local_hours_to_utc(["2026-11-25T00:00", "2026-11-25T02:00"], zone)    # not consecutive: never a silent mis-stamp
+
+    def test_issue_times_only_where_the_source_has_them(self):
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND issue_time_utc='2026-11-24T18:00:00Z'").fetchone()[0], 6)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0110Z.json.gz' AND issue_time_utc IS NOT NULL").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT DISTINCT issue_time_utc FROM src_forecast_single").fetchall(), [("2026-04-02T00:00:00Z",)])
+        self.assertEqual(c.execute("SELECT retrieved_at_utc FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' LIMIT 1").fetchone()[0], "2026-11-25T02:41:00Z")
+        self.assertEqual(c.execute("SELECT DISTINCT retrieved_at_utc FROM src_forecast_hist WHERE model='ecmwf_ifs025'").fetchall(), [("2026-11-25T01:00:00Z",)])      # chunk's own download time
+        # the later hist chunk (gfs 2024-03-01..02, fetched 00:54:31) owns its rows
+        self.assertEqual(c.execute("SELECT DISTINCT retrieved_at_utc FROM src_forecast_hist WHERE model='gfs_seamless'").fetchall(), [("2026-11-25T00:54:31Z",)])
+
+    def test_values_are_copied_unchanged(self):
+        h = ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m", "temperature_2m"], since="2024-03-02", root=self.dir)
+        self.assertEqual(len(h), 24); self.assertTrue((h["wind_speed_10m"] == 10.0).all()); self.assertTrue((h["temperature_2m"] == 5.0).all())
+        self.assertEqual(ST.naive(h).iloc[0], pd.Timestamp("2024-03-02 00:00"))
+        o = ST.read_frame(["src_obs_bom"], "SELECT * FROM src_obs_bom ORDER BY valid_time_utc", root=self.dir)
+        self.assertEqual(o["valid_time_utc"].iloc[0], pd.Timestamp("2026-11-22 00:30", tz="UTC")); self.assertTrue(pd.isna(o["gust_kmh"].iloc[1])); self.assertEqual(o["cloud"].iloc[0], "-")
+
+    def test_flight_times(self):
+        self.assertEqual(ST.local_to_utc("2024-01-05", "11:16", "UTC+11:00"), "2024-01-05T00:16:00Z")
+        self.assertEqual(ST.local_to_utc("2024-06-05", "00:30", "UTC+10:00"), "2024-06-04T14:30:00Z")         # previous UTC day
+        self.assertEqual(ST.local_to_utc("2024-01-05", "23:50", "+1100"), "2024-01-05T12:50:00Z"); self.assertEqual(ST.local_to_utc("x", None, "+1100"), None)
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        self.assertEqual(c.execute("SELECT valid_time_utc FROM src_flight_xcontest ORDER BY flight_id").fetchall(), [("2024-01-05T00:16:00Z",), ("2024-06-04T14:30:00Z",)])
+        self.assertEqual(c.execute("SELECT valid_time_utc, retrieved_at_utc FROM src_flight_igc").fetchone(), ("2024-01-05T12:50:00Z", "2026-11-26T01:02:03Z"))
+        # thermal 2 happened after local midnight (00:10 on the next local day): 2024-01-06 00:10 +11 = 2024-01-05 13:10Z
+        self.assertEqual(c.execute("SELECT valid_time_utc FROM src_thermal_igc ORDER BY n").fetchall(), [("2024-01-05T12:55:10Z",), ("2024-01-05T13:10:00Z",)])
+        self.assertEqual(ST.local_hours_to_utc(["2026-11-25T00:00"])[0], "2026-11-24T13:00:00Z")
+        with self.assertRaises(ValueError): ST.offset_minutes("eleven")
+
+    def test_flight_fields_same_as_original(self):
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); o = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite")
+        names = [r[1] for r in o.execute("PRAGMA table_info(xc_flight)")]
+        self.assertEqual(c.execute(f"SELECT {','.join(names)} FROM src_flight_xcontest ORDER BY rowid").fetchall(), o.execute(f"SELECT {','.join(names)} FROM xc_flight ORDER BY rowid").fetchall())
+        self.assertEqual(ST.xcontest_rows("SELECT date, glider_class, distance_km FROM src_flight_xcontest WHERE site=? AND date>=?", ("mystic", "2024-01-01"), root=self.dir), [("2024-01-05", "A", 42.0), ("2024-06-05", "T", 3.0)])
+        self.assertEqual(ST.xcontest_status("mystic", root=self.dir), ({"2024-01-05": "flew"}, {"2024-01"}))
+        self.assertEqual(ST.igc_rows("SELECT date FROM src_flight_igc_unique", root=self.dir), [("2024-01-05",)])
+
+    def test_barra_index_keeps_stamps_as_received(self):
+        try: import xarray  # noqa
+        except Exception: self.skipTest("xarray not installed")
+        idx = ST.barra_index(self.dir); self.assertEqual(len(idx), 1)
+        self.assertEqual(idx["valid_time_utc"].iloc[0], pd.Timestamp("2024-03-01 00:30", tz="UTC")); self.assertEqual(idx["valid_time_end_utc"].iloc[0], pd.Timestamp("2024-03-01 02:30", tz="UTC")); self.assertEqual(int(idx["n_times"].iloc[0]), 3)
+        rows = ST.barra_rows("bright_area", "uas", "202403", root=self.dir)
+        self.assertEqual(list(rows.columns), ["valid_time_utc", "retrieved_at_utc", "box", "variable", "lat", "lon", "value"]); self.assertEqual(len(rows), 12); self.assertEqual(rows["valid_time_utc"].dt.minute.unique().tolist(), [30])
+        self.assertEqual([m for m, _ in ST.barra_months("bright_area", "uas", root=self.dir)], ["202403"])
+
+    # ---- staying current
+    def test_loader_stops_when_an_original_is_ahead(self):
+        ST.forget_freshness(); ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir)          # fresh: fine
+        with open(self.dir / "observations" / "94889.csv", "a") as f: f.write("2026-11-22T02:00:00Z,20261122130000,30.0,,17.0,48,N,12,20,1010.0,1009.7,0.0,-,10\n")      # the GitHub job adds an observation
+        ST.forget_freshness()
+        with self.assertRaises(ST.StaleSourceError) as cm: ST.read_rows(["src_obs_bom"], "SELECT count(*) FROM src_obs_bom", root=self.dir)
+        self.assertIn("build_source_tables.py", str(cm.exception)); self.assertIn("src_obs_bom", str(cm.exception))
+        ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir)                                   # the forecast tables are still fine: only the table asked for is checked
+        ST.build(self.dir, log=lambda s: None); ST.forget_freshness(); self.assertEqual(ST.read_rows(["src_obs_bom"], "SELECT count(*) FROM src_obs_bom", root=self.dir), [(3,)])
+
+    def test_loader_stops_when_forecast_original_gets_new_chunk_and_missing_db(self):
+        db = sqlite3.connect(self.dir / "data" / "forecast.sqlite"); db.execute("INSERT INTO fc (source, lead_days, point_key, model, time_utc, wind_speed_10m) VALUES ('hist',0,'mystic_launch','gfs_seamless','2024-03-03T00:00',9.0)")
+        db.execute("INSERT INTO fetch_log VALUES ('hist',0,'mystic_launch','gfs_seamless','2024-03-03','2024-03-03','2026-11-29T00:00:00+00:00',1)"); db.commit(); db.close(); ST.forget_freshness()
+        with self.assertRaises(ST.StaleSourceError): ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir)
+        self.log.clear(); ST.build(self.dir, log=self.log.append); ST.forget_freshness()
+        self.assertEqual(len(ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir)), 49)
+        self.assertTrue(any("archive: up to date" in l for l in self.log) and any("forecast_db: building" in l for l in self.log))      # only the changed source was rebuilt
+        empty = Path(tempfile.mkdtemp())
+        try:
+            with self.assertRaises(ST.StaleSourceError): ST.read_rows(["src_obs_bom"], "SELECT 1", root=empty)
+        finally: shutil.rmtree(empty)
+
+    def test_incremental_archive_only_reads_new_files(self):
+        before = self.dump()["src_forecast_archive"]
+        src = self.dir / "forecast_archive" / "2026-11-25T0110Z.json.gz"; d = json.loads(gzip.open(src).read()); d["fetched_utc"] = "2026-11-25T07:00:00+00:00"
+        (self.dir / "forecast_archive" / "2026-11-25T0700Z.json.gz").write_bytes(gzip.compress(json.dumps(d).encode()))
+        ST.build(self.dir, log=lambda s: None); after = self.dump()["src_forecast_archive"]
+        self.assertEqual(len(after), len(before) + 6); self.assertTrue(set(before) <= set(after))
+
+
+if __name__ == "__main__":
+    unittest.main()
