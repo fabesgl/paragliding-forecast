@@ -1,101 +1,101 @@
 {
- "updated": "2026-11-28T22:30Z",
+ "updated": "2026-11-29T01:41Z",
  "min_days": 30,
- "n_days": 3,
+ "n_days": 4,
  "ready": false,
  "variables": {
   "dew_point_2m": {
    "1-2 days": {
-    "n_days": 3,
+    "n_days": 4,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -1.6,
-    "p_weighted_better": 0.08,
+    "mean_improvement_pct": 0.2,
+    "p_weighted_better": 0.57,
     "verdict": "not enough data"
    },
    "3-5 days": {
-    "n_days": 1,
+    "n_days": 2,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -5.1,
+    "mean_improvement_pct": -6.1,
     "p_weighted_better": 0.0,
     "verdict": "not enough data"
    }
   },
   "temperature_2m": {
    "1-2 days": {
-    "n_days": 3,
+    "n_days": 4,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.1,
-    "p_weighted_better": 0.21,
+    "mean_improvement_pct": 0.2,
+    "p_weighted_better": 0.34,
     "verdict": "not enough data"
    },
    "3-5 days": {
-    "n_days": 1,
+    "n_days": 2,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -1.0,
+    "mean_improvement_pct": -4.7,
     "p_weighted_better": 0.0,
     "verdict": "not enough data"
    }
   },
   "wind_gusts_10m": {
    "1-2 days": {
-    "n_days": 3,
+    "n_days": 4,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.6,
-    "p_weighted_better": 0.82,
+    "mean_improvement_pct": -0.9,
+    "p_weighted_better": 0.58,
     "verdict": "not enough data"
    },
    "3-5 days": {
-    "n_days": 1,
+    "n_days": 2,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 2.8,
-    "p_weighted_better": 1.0,
+    "mean_improvement_pct": 3.8,
+    "p_weighted_better": 0.77,
     "verdict": "not enough data"
    }
   },
   "wind_speed_10m": {
    "1-2 days": {
-    "n_days": 3,
+    "n_days": 4,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.4,
-    "p_weighted_better": 0.73,
+    "mean_improvement_pct": 0.8,
+    "p_weighted_better": 0.96,
     "verdict": "not enough data"
    },
    "3-5 days": {
-    "n_days": 1,
+    "n_days": 2,
     "stations": [
      "falls_creek",
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.2,
+    "mean_improvement_pct": -0.1,
     "p_weighted_better": 0.0,
     "verdict": "not enough data"
    }
@@ -103,9 +103,9 @@
  },
  "score_differences": {
   "n": 18,
-  "mean_abs_xc_diff_avg_vs_weighted": 7.4,
-  "mean_abs_xc_diff_equal_blend_vs_weighted": 5.8,
-  "mean_abs_xc_diff_avg_vs_equal_blend": 10.6
+  "mean_abs_xc_diff_avg_vs_weighted": 7.5,
+  "mean_abs_xc_diff_equal_blend_vs_weighted": 5.1,
+  "mean_abs_xc_diff_avg_vs_equal_blend": 11.4
  },
  "notified": false
 }
