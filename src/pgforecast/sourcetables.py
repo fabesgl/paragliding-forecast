@@ -253,7 +253,8 @@ def build_forecast_archive(con, p, rebuild=False):
         if rows:
             con.executemany(f"INSERT INTO src_forecast_archive (archive_file, point_key, model, valid_time_utc, issue_time_utc, issue_time_source, retrieved_at_utc, {', '.join(cols)}) VALUES (?,?,?,?,?,?,?,{', '.join('?' * len(cols))})",
                             [(f.name, pt, m, v, iss, "model_runs" if iss else None, retrieved, *[r.get(c) for c in cols]) for pt, m, v, iss, r in rows])
-        con.execute("INSERT OR REPLACE INTO src_file_done VALUES ('src_forecast_archive', ?, ?)", (f.name, size)); con.execute("COMMIT")
+        if not unknown: con.execute("INSERT OR REPLACE INTO src_file_done VALUES ('src_forecast_archive', ?, ?)", (f.name, size))      # a file with unrecognised keys is not 'done': it is read again (and fails again) until fixed
+        con.execute("COMMIT")
     return bad
 
 
@@ -399,7 +400,9 @@ BUILDERS = [("forecast_db", ["src_forecast_hist", "src_forecast_prev"], build_fo
 
 
 def build(root=None, only=None, rebuild=False, log=print):
-    """Bring every src_ table up to date with its original. Returns {group: problems}. A group whose original is unchanged since the last build is skipped (unless rebuild)."""
+    """Bring every src_ table up to date with its original. Returns {group: problems}. A group whose original is unchanged since the last build is skipped (unless rebuild).
+    A group that returns any problem (unreadable file, unrecognised keys, a flight or thermal with no computable valid time, a BARRA file with a wrong name) fails: its src_meta rows are removed, so the readers raise StaleSourceError.
+    Callers must treat a non-empty problem list as a failure (build_source_tables.py exits non-zero and lists every item)."""
     p = Paths(root); con = open_db(p); _meta_init(con); problems = {}
     try:
         for group, tables, fn in BUILDERS:
@@ -407,9 +410,12 @@ def build(root=None, only=None, rebuild=False, log=print):
             fp = {t: FINGERPRINTS[t](p) for t in tables}; cur = {r[0]: r[1] for r in con.execute("SELECT table_name, fingerprint FROM src_meta")}
             if not rebuild and all(cur.get(t) == fp[t] for t in tables): log(f"  {group}: up to date"); continue
             log(f"  {group}: building ...")
-            res = fn(con, p, rebuild=rebuild); problems[group] = res if res else []
+            res = fn(con, p, rebuild=rebuild); res = res if isinstance(res, list) else []; problems[group] = res
+            if res:      # any problem fails the group: its fingerprint is removed, so readers stop with StaleSourceError until a later build finds none
+                con.execute(f"DELETE FROM src_meta WHERE table_name IN ({','.join('?' * len(tables))})", tables); con.commit()
+                log(f"  {group}: FAILED ({len(res)} problems)"); continue
             for t in tables: _set_meta(con, t, fp[t], "valid_time_utc")
-            log(f"  {group}: done" + (f" ({len(res)} noted)" if isinstance(res, list) and res else ""))
+            log(f"  {group}: done")
     finally: con.close()
     return problems
 

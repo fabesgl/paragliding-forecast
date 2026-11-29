@@ -198,5 +198,78 @@ class T(unittest.TestCase):
         self.assertEqual(len(after), len(before) + 6); self.assertTrue(set(before) <= set(after))
 
 
+class Failures(unittest.TestCase):
+    """Every problem a builder finds fails the build: the problem is returned, the group's fingerprint is removed (readers stop), the script exits non-zero. Small made-up data in a temp folder."""
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); ST.forget_freshness(); ST.build(self.dir, log=lambda s: None)
+    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+
+    def rebuild_expecting(self, group, tables, item_part):
+        ST.forget_freshness(); problems = ST.build(self.dir, log=lambda s: None)
+        self.assertTrue(problems[group], problems); self.assertTrue(any(item_part in str(i) for i in problems[group]), problems[group])
+        self.assertEqual([g for g, r in problems.items() if r], [group])                                   # only the broken group fails
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        for t in tables:
+            self.assertIsNone(c.execute("SELECT 1 FROM src_meta WHERE table_name=?", (t,)).fetchone(), t)  # fingerprint not kept
+            ST.forget_freshness()
+            with self.assertRaises(ST.StaleSourceError): ST.require_fresh(t, root=self.dir)
+        return problems
+
+    def recovers(self, group, tables):
+        ST.forget_freshness(); problems = ST.build(self.dir, log=lambda s: None); self.assertEqual(problems.get(group), []); self.assertFalse(any(problems.values()))
+        ST.forget_freshness(); ST.require_fresh(*tables, root=self.dir)
+
+    def test_unreadable_archive_file_fails(self):
+        f = self.dir / "forecast_archive" / "2026-11-26T0000Z.json.gz"; f.write_bytes(b"not gzip")
+        self.rebuild_expecting("archive", ["src_forecast_archive"], "2026-11-26T0000Z.json.gz"); f.unlink(); self.recovers("archive", ["src_forecast_archive"])
+
+    def test_unrecognised_archive_keys_fail_and_keep_failing_until_fixed(self):
+        f = self.dir / "forecast_archive" / "2026-11-26T0000Z.json.gz"
+        d = {"fetched_utc": "2026-11-26T00:00:00+00:00", "points": ["mystic_launch"], "response": [{"hourly": {"time": HOURS, "wind_speed_10m_gfs_seamless": [5.0] * 6, "wind_speed_10m_newmodel": [1.0] * 6}}]}
+        f.write_bytes(gzip.compress(json.dumps(d).encode()))
+        self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")
+        self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")                    # the same file is read again, not remembered as done
+        n = sqlite3.connect(self.dir / "data" / ST.DB_NAME).execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-26T0000Z.json.gz'").fetchone()[0]; self.assertEqual(n, 6)   # good data still stored
+        f.unlink(); self.recovers("archive", ["src_forecast_archive"])
+
+    def test_unreadable_single_runs_file_fails(self):
+        f = self.dir / "data" / "single_runs" / "2026-04-03.json"; f.write_text("{broken")
+        self.rebuild_expecting("single", ["src_forecast_single"], "2026-04-03.json"); f.unlink(); self.recovers("single", ["src_forecast_single"])
+
+    def test_unreadable_or_misnamed_barra_file_fails(self):
+        try: import xarray  # noqa
+        except Exception: self.skipTest("xarray not installed")
+        b = self.dir / "data" / "barra2"; (b / "bright_area__uas__202404.nc").write_bytes(b"not netcdf")
+        self.rebuild_expecting("barra", ["src_reanalysis_barra_index"], "bright_area__uas__202404.nc"); (b / "bright_area__uas__202404.nc").unlink(); self.recovers("barra", ["src_reanalysis_barra_index"])
+        (b / "odd_name.nc").write_bytes(b"x")
+        self.rebuild_expecting("barra", ["src_reanalysis_barra_index"], "odd_name.nc"); (b / "odd_name.nc").unlink(); self.recovers("barra", ["src_reanalysis_barra_index"])
+
+    def test_xcontest_flight_without_valid_time_fails(self):
+        x = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time=NULL WHERE flight_id='b'"); x.commit(); x.close()
+        self.rebuild_expecting("xcontest", ["src_flight_xcontest"], "b")
+        x = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time='00:30' WHERE flight_id='b'"); x.commit(); x.close(); self.recovers("xcontest", ["src_flight_xcontest"])
+
+    def test_igc_flight_and_thermal_without_valid_time_fail(self):
+        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time=NULL WHERE n=2"); g.commit(); g.close()
+        self.rebuild_expecting("igc", ["src_flight_igc", "src_thermal_igc"], "pilot1/a.igc")
+        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time='00:10:00' WHERE n=2"); g.execute("UPDATE igc_flight SET launch_time=NULL"); g.commit(); g.close()
+        self.rebuild_expecting("igc", ["src_flight_igc", "src_thermal_igc"], "pilot1/a.igc")
+        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_flight SET launch_time='23:50'"); g.commit(); g.close(); self.recovers("igc", ["src_flight_igc", "src_thermal_igc"])
+
+    def test_failed_rebuild_with_unchanged_original_still_stops_readers(self):
+        f = self.dir / "forecast_archive" / "2026-11-26T0000Z.json.gz"; f.write_bytes(b"not gzip"); f.unlink()            # original is the same as at the last good build
+        ST.forget_freshness(); ST.require_fresh("src_forecast_archive", root=self.dir)
+        f.write_bytes(b"not gzip"); ST.forget_freshness(); problems = ST.build(self.dir, only=["archive"], rebuild=True, log=lambda s: None); self.assertTrue(problems["archive"])
+        ST.forget_freshness()
+        with self.assertRaises(ST.StaleSourceError): ST.require_fresh("src_forecast_archive", root=self.dir)
+
+    def test_script_exits_nonzero_and_lists_every_item(self):
+        import subprocess
+        (self.dir / "forecast_archive" / "bad1.json.gz").write_bytes(b"x"); (self.dir / "data" / "single_runs" / "bad2.json").write_text("{")
+        r = subprocess.run([sys.executable, str(ROOT / "scripts" / "build_source_tables.py"), "--root", str(self.dir)], capture_output=True, text=True)
+        self.assertNotEqual(r.returncode, 0); self.assertIn("BUILD FAILED. 2 problem(s)", r.stdout); self.assertIn("bad1.json.gz", r.stdout); self.assertIn("bad2.json", r.stdout)
+        ok = subprocess.run([sys.executable, str(ROOT / "scripts" / "build_source_tables.py"), "--root", str(self.dir), "--verify"], capture_output=True, text=True); self.assertEqual(ok.returncode, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

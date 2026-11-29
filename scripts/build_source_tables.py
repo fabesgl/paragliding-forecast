@@ -35,6 +35,10 @@ def report():
 if "--verify" not in args:
     print("Building source tables ...")
     problems = ST.build(root, only or None, rebuild="--rebuild" in args)
-    for g, res in problems.items():
-        for item in (res if isinstance(res, list) else []): print(f"  note [{g}]: {item}")
+    failed = {g: res for g, res in problems.items() if res}
+    if failed:
+        print(f"\nBUILD FAILED. {sum(map(len, failed.values()))} problem(s); the affected tables are marked not built, so readers stop until this is fixed and the build is run again:")
+        for g, res in failed.items():
+            for item in res: print(f"  [{g}]: {item}")
+        sys.exit(1)
 report()
