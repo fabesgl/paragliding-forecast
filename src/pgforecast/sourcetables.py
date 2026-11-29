@@ -225,16 +225,20 @@ def _archive_rows(path):
         for m, vs in per.items():
             run = (runs.get(RUN_KEYS.get(m)) or {}).get("run_init_utc"); issue = norm_stamp(run) if run else None
             for i, v in enumerate(valid):
+                iss = issue if issue and v >= issue else None               # the file's hours before the run started come from no run we know: NULL, never guessed
                 row = {var: s[i] for var, s in vs.items()}
                 if all(x is None for x in row.values()): continue          # the model sent nothing for this hour: no row (a missing record is not data)
-                out.append((point, m, v, issue, row))
+                out.append((point, m, v, iss, row))
     return retrieved, out, unknown
 
 
 def build_forecast_archive(con, p, rebuild=False):
     """src_forecast_archive from forecast_archive/*.json.gz (raw, before bias correction). One row per (file, point, model, valid hour). retrieved_at = the file's fetched_utc.
-    issue_time = the model run the job recorded in the file's model_runs (ECMWF 0.25, GFS, ICON); NULL where the file has none (older files) and for ACCESS-G."""
+    issue_time = the model run the job recorded in the file's model_runs (ECMWF 0.25, GFS, ICON), only for hours at or after that run's start (issue_time_source = 'model_runs');
+    NULL (and issue_time_source NULL) where the file has no model_runs (older files), for ACCESS-G, and for the hours before the run started (the file starts at local midnight)."""
     con.execute("CREATE TABLE IF NOT EXISTS src_forecast_archive (archive_file TEXT NOT NULL, point_key TEXT NOT NULL, model TEXT NOT NULL, valid_time_utc TEXT NOT NULL, issue_time_utc TEXT, retrieved_at_utc TEXT, PRIMARY KEY (archive_file, point_key, model, valid_time_utc)) WITHOUT ROWID")
+    if "issue_time_source" not in _cols(con, "src_forecast_archive"): rebuild = True        # table from before the issue-time fix: its issue times were wrong, copy it again
+    _ensure_cols(con, "src_forecast_archive", ["issue_time_source"], "TEXT")
     con.execute("CREATE TABLE IF NOT EXISTS src_file_done (table_name TEXT, file TEXT, size INTEGER, PRIMARY KEY (table_name, file))")
     if rebuild: con.execute("DELETE FROM src_forecast_archive"); con.execute("DELETE FROM src_file_done WHERE table_name='src_forecast_archive'")
     done = dict(con.execute("SELECT file, size FROM src_file_done WHERE table_name='src_forecast_archive'")); bad = []
@@ -247,8 +251,8 @@ def build_forecast_archive(con, p, rebuild=False):
         if unknown: bad.append((f.name, f"unrecognised keys left out: {sorted(unknown)[:5]}"))
         con.execute("DELETE FROM src_forecast_archive WHERE archive_file=?", (f.name,))
         if rows:
-            con.executemany(f"INSERT INTO src_forecast_archive (archive_file, point_key, model, valid_time_utc, issue_time_utc, retrieved_at_utc, {', '.join(cols)}) VALUES (?,?,?,?,?,?,{', '.join('?' * len(cols))})",
-                            [(f.name, pt, m, v, iss, retrieved, *[r.get(c) for c in cols]) for pt, m, v, iss, r in rows])
+            con.executemany(f"INSERT INTO src_forecast_archive (archive_file, point_key, model, valid_time_utc, issue_time_utc, issue_time_source, retrieved_at_utc, {', '.join(cols)}) VALUES (?,?,?,?,?,?,?,{', '.join('?' * len(cols))})",
+                            [(f.name, pt, m, v, iss, "model_runs" if iss else None, retrieved, *[r.get(c) for c in cols]) for pt, m, v, iss, r in rows])
         con.execute("INSERT OR REPLACE INTO src_file_done VALUES ('src_forecast_archive', ?, ?)", (f.name, size)); con.execute("COMMIT")
     return bad
 
@@ -553,9 +557,15 @@ def barra_rows(box, variable, month, root=None):
 
 
 # ---------------------------------------------------------------- verification report
+class IssueAfterValidError(Exception):
+    """A built table has a row whose issue_time_utc is after its valid_time_utc (a forecast cannot be issued after the hour it is for)."""
+    def __init__(self, msg, report): super().__init__(msg); self.report = report
+
+
 def verify(root=None):
     """Checks on every built table: every valid_time_utc present and well-formed (UTC, 'Z'), no duplicate keys, issue_time <= valid_time, plus rows and date ranges.
-    Returns {table: dict(rows, valid_min, valid_max, null_valid, bad_format, duplicates, issue_null, issue_after_valid, issue_violations[sample])}. Violations are reported, never dropped."""
+    Returns {table: dict(rows, valid_min, valid_max, null_valid, bad_format, duplicates, issue_null, issue_after_valid, issue_violations[sample])}.
+    Raises IssueAfterValidError (carrying that dict as .report) if any row anywhere has issue_time_utc after valid_time_utc. Rows are never dropped."""
     p = Paths(root); con = sqlite3.connect(p.db); out = {}
     keys = {"src_forecast_hist": "point_key, model, valid_time_utc", "src_forecast_prev": "lead_days, point_key, model, valid_time_utc", "src_forecast_archive": "archive_file, point_key, model, valid_time_utc",
             "src_forecast_single": "issue_time_utc, point_key, model, valid_time_utc", "src_reanalysis_barra_index": "box, variable, month", "src_obs_bom": "station_id, valid_time_utc",
@@ -571,4 +581,7 @@ def verify(root=None):
             r["issue_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc > valid_time_utc").fetchone()[0]
             r["issue_violations"] = con.execute(f"SELECT {keys[t]}, issue_time_utc FROM {t} WHERE issue_time_utc > valid_time_utc LIMIT 5").fetchall()
         out[t] = r
-    con.close(); return out
+    con.close()
+    bad = {t: r["issue_after_valid"] for t, r in out.items() if r.get("issue_after_valid")}
+    if bad: raise IssueAfterValidError(f"issue_time_utc after valid_time_utc: {bad}", out)
+    return out

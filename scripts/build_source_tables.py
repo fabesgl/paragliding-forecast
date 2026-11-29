@@ -23,10 +23,13 @@ if "--only" in args:
 def report():
     print("\nSource tables:")
     print(f"{'table':30} {'tier':9} {'rows':>10}  valid_time_utc range{'':14} null bad dup  issue: null / after valid")
-    for t, r in ST.verify(root).items():
+    try: res = ST.verify(root); failed = None
+    except ST.IssueAfterValidError as e: res = e.report; failed = e
+    for t, r in res.items():
         iss = f"{r['issue_null']:>9,} / {r['issue_after_valid']}" if "issue_null" in r else "       n/a"
         print(f"{t:30} {r['tier']:9} {r['rows']:>10,}  {str(r['valid_min'])[:16]} .. {str(r['valid_max'])[:16]}  {r['null_valid']:>3} {r['bad_format']:>3} {r['duplicates']:>3}  {iss}")
         for v in r.get("issue_violations", []): print("    issue after valid:", v)
+    if failed: sys.exit(f"FAILED: {failed}")
 
 
 if "--verify" not in args:

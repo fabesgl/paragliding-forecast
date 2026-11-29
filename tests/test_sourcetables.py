@@ -81,15 +81,24 @@ class T(unittest.TestCase):
         c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)       # the overlapping hist chunks (gfs 2024-03-01 appears once) leave one row per hour
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_hist WHERE model='gfs_seamless'").fetchone()[0], 48)
 
-    def test_issue_not_after_valid_reported_not_dropped(self):
-        v = ST.verify(self.dir)
-        a = v["src_forecast_archive"]; self.assertEqual(a["rows"], 12)                    # 2 files x 6 hours x (gfs only; ACCESS-G sent nothing so it has no rows)
-        self.assertEqual(a["issue_null"], 6)                                              # file 1 has a run for GFS (6 rows with an issue time), file 2 has no model_runs (6 null)
-        # run 2026-11-24T18:00Z vs local hours 00:00..05:00 AEDT = 2026-11-24T13:00Z..18:00Z: hours 13..17 are before the run (5 violations), 18:00 is equal (fine)
-        self.assertEqual(a["issue_after_valid"], 5)
-        self.assertEqual(a["rows"], 12)                                                   # still there
+    def test_issue_never_after_valid(self):
+        v = ST.verify(self.dir)                                                           # raises if any row anywhere has issue_time_utc after valid_time_utc
+        a = v["src_forecast_archive"]; self.assertEqual(a["rows"], 12)                    # 2 files x 6 hours x (gfs only; ACCESS-G sent nothing so it has no rows); none dropped
+        # run 2026-11-24T18:00Z vs local hours 00:00..05:00 AEDT = 2026-11-24T13:00Z..18:00Z: hours 13..17 are before the run (5 rows, NULL), 18:00 is the run's own start (kept)
+        self.assertEqual(a["issue_null"], 11)                                             # file 1: 5 hours before the run; file 2: no model_runs (6)
+        self.assertEqual(a["issue_after_valid"], 0)
         for t in ("src_forecast_hist", "src_forecast_prev"): self.assertEqual(v[t]["issue_null"], v[t]["rows"], t)
         self.assertEqual(v["src_forecast_single"]["issue_after_valid"], 0)
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NOT NULL AND issue_time_source IS NOT 'model_runs'").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NULL AND issue_time_source IS NOT NULL").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_source='model_runs'").fetchone()[0], 1)
+
+    def test_verify_fails_on_issue_after_valid(self):
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c.execute("UPDATE src_forecast_single SET issue_time_utc='2099-01-01T00:00:00Z'"); c.commit(); c.close()
+        with self.assertRaises(ST.IssueAfterValidError) as cm: ST.verify(self.dir)
+        self.assertGreater(cm.exception.report["src_forecast_single"]["issue_after_valid"], 0)
 
     def test_rebuild_twice_identical(self):
         first = self.dump(); ST.build(self.dir, log=lambda s: None); self.assertEqual(self.dump(), first)           # nothing changed: nothing changes
@@ -115,7 +124,7 @@ class T(unittest.TestCase):
 
     def test_issue_times_only_where_the_source_has_them(self):
         c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND issue_time_utc='2026-11-24T18:00:00Z'").fetchone()[0], 6)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND issue_time_utc='2026-11-24T18:00:00Z'").fetchone()[0], 1)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0110Z.json.gz' AND issue_time_utc IS NOT NULL").fetchone()[0], 0)
         self.assertEqual(c.execute("SELECT DISTINCT issue_time_utc FROM src_forecast_single").fetchall(), [("2026-04-02T00:00:00Z",)])
         self.assertEqual(c.execute("SELECT retrieved_at_utc FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' LIMIT 1").fetchone()[0], "2026-11-25T02:41:00Z")
