@@ -15,9 +15,9 @@ import numpy as np, pandas as pd
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import forecast_error as FE
+from pgforecast import forecast_error as FE, receta
 OUT = ROOT / "data" / "forecast_error"
-MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]          # the daily job's models without BOM ACCESS-G
+MODELS = receta.MODELS_RANKED          # the daily job's models without BOM ACCESS-G (Receta)
 EXCLUDE = {"wind_gusts_10m": {"gfs_seamless"}}
 STATION_VARS = {"wind_speed_10m": "speed", "wind_gusts_10m": "speed", "temperature_2m": "add", "dew_point_2m": "add"}
 BARRA_VARS = {v: k for v, (k, _) in FE.VARIABLES.items() if v not in STATION_VARS}       # kind: speed / add / dir

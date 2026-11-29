@@ -2,6 +2,7 @@
 Everything here is forecast-side: what the dashboard could know the day before. The rules' deal-breakers stay hard limits: a no-go day predicts 0."""
 import datetime as dt
 import math
+from pgforecast import receta
 import numpy as np          # pandas is imported inside the functions that need it: the daily job only needs the stdlib and numpy (installed with lightgbm)
 
 LEVELS = (("wind10", "wind_speed_10m", "wind_direction_10m"), ("wind850", "wind_speed_850hPa", "wind_direction_850hPa"), ("wind700", "wind_speed_700hPa", "wind_direction_700hPa"))
@@ -274,7 +275,8 @@ def describe(rs, nogo_lead=None):
 # ---------------------------------------------------------------- the panel text: up to four short lines from templates
 def _xc_times(share):
     x = round(share * 10)
-    return "rarely went XC (20 km+)" if x <= 0 else "nearly always went XC (20 km+)" if x >= 10 else f"went XC (20 km+) about {x} {'time' if x == 1 else 'times'} in 10"
+    xc = f"went XC ({receta.XC_KM:g} km+)"                  # "went XC" = best flight of receta.XC_KM (20 km) or more
+    return f"rarely {xc}" if x <= 0 else f"nearly always {xc}" if x >= 10 else f"{xc} about {x} {'time' if x == 1 else 'times'} in 10"
 
 
 def panel_lines(rating_word, share, window, rs_all, rules_pct, disagree_rs=None, nogo_text=None, climb_top_m=None, climb_ms=None):

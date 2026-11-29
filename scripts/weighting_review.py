@@ -10,11 +10,11 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src")); sys.path.insert(0, str(ROOT / "scripts"))
-from pgforecast import blend, corrections as C
+from pgforecast import blend, corrections as C, receta
 import update_corrections as U
 
 VARS = {"temperature_2m": "add", "dew_point_2m": "add", "wind_speed_10m": "speed", "wind_gusts_10m": "speed"}
-HOURS = range(11, 17); MIN_DAYS = 30; NBOOT = 300; MARGIN = 0.02          # a change under 2% is called no clear difference
+MIN_DAYS = 30; NBOOT = 300; MARGIN = 0.02          # a change under 2% is called no clear difference
 BUCKETS = {"1-2 days": (1, 2), "3-5 days": (3, 5)}
 
 
@@ -47,7 +47,7 @@ def verdict(mean_imp, p_better, n_days=99):
 
 
 def collect(arch_dir, obs_dir, cfg, table):
-    tz = ZoneInfo(cfg["timezone"]); stations = {k: p["bom_station"] for k, p in cfg["points"].items() if p.get("bom_station")}
+    R = receta.site(cfg["id"]); tz = ZoneInfo(R.timezone); stations = {k: p["bom_station"] for k, p in cfg["points"].items() if p.get("bom_station")}
     obs = {k: U.load_obs(Path(obs_dir) / f"{sid}.csv") for k, sid in stations.items() if (Path(obs_dir) / f"{sid}.csv").exists()}
     data = {}                                   # (var, bucket) -> {station: {date: [(equal, weighted, obs)]}}
     for p in sorted(Path(arch_dir).glob("*.json.gz")):
@@ -62,7 +62,7 @@ def collect(arch_dir, obs_dir, cfg, table):
                 eq = blend.blend_series(series, var, table, "equal"); wt = blend.blend_series(series, var, table, "weighted")
                 for i, ts in enumerate(h["time"]):
                     lt = dt.datetime.fromisoformat(ts).replace(tzinfo=tz)
-                    if lt.hour not in HOURS: continue
+                    if lt.hour not in R.window_hour_range: continue          # the flying window (Receta)
                     lead = (lt.date() - run_day).days
                     o = pobs.get(lt.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0), {}).get(C.VARS[var][0])
                     if o is None or eq[i] is None or wt[i] is None: continue

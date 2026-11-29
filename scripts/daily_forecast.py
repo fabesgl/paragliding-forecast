@@ -9,13 +9,14 @@ OUT = ROOT if os.environ.get("GITHUB_ACTIONS") else ROOT / "data" / "local_out"
 sys.path.insert(0, str(ROOT / "src"))
 from pgforecast.rules import score_day, compass, acro_window_score
 from pgforecast.rules_config import load_rules
-from pgforecast import corrections as corr, render, fronts, blend
+from pgforecast import corrections as corr, render, fronts, blend, receta
 try: from pgforecast import creo                   # needs numpy (comes with lightgbm); without it the Creo shadow step is simply skipped
 except Exception: creo = None
 site = sys.argv[1] if len(sys.argv) > 1 else "bright"
-cfg = yaml.safe_load((ROOT/"sites"/f"{site}.yaml").read_text())
-tz = ZoneInfo(cfg["timezone"]); now = dt.datetime.now(dt.UTC); local_now = now.astimezone(tz)
-MODELS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]   # BOM ACCESS-G is skipped automatically while Open-Meteo returns no data for it
+cfg = yaml.safe_load((ROOT/"sites"/f"{site}.yaml").read_text())     # points, weighting and display settings; the flying window, time zone and launch height come from Receta
+R = receta.site(site)
+tz = ZoneInfo(R.timezone); now = dt.datetime.now(dt.UTC); local_now = now.astimezone(tz)
+MODELS = receta.MODELS_DAILY   # BOM ACCESS-G is skipped automatically while Open-Meteo returns no data for it
 VARS = ["wind_speed_10m","wind_direction_10m","wind_gusts_10m","wind_speed_850hPa","wind_direction_850hPa",
  "wind_speed_900hPa","wind_direction_900hPa","wind_speed_800hPa","wind_direction_800hPa","wind_speed_700hPa","wind_direction_700hPa","temperature_2m","dew_point_2m","temperature_850hPa","temperature_700hPa",
  "cloud_cover_low","cloud_cover_mid","cloud_cover_high","cape","lifted_index","convective_inhibition",
@@ -41,7 +42,7 @@ def fetch_model(m):
         try:
             r = requests.get("https://api.open-meteo.com/v1/forecast", timeout=60, params=dict(
                 latitude=",".join(str(pts[k]["lat"]) for k in keys), longitude=",".join(str(pts[k]["lon"]) for k in keys),
-                hourly=HOURLY, models=m, forecast_days=7, timezone=cfg["timezone"], wind_speed_unit="kmh"))
+                hourly=HOURLY, models=m, forecast_days=7, timezone=R.timezone, wind_speed_unit="kmh"))
             if r.status_code == 200:
                 res = r.json(); res = res if isinstance(res, list) else [res]
                 for p in res: p["hourly"] = {(k if k == "time" or k.endswith(f"_{m}") else f"{k}_{m}"): v for k, v in p["hourly"].items()}
@@ -78,7 +79,7 @@ for pk in keys:
 print("corrected values:", n_corrected, corr.summary(cstate))
 # 2. score Mystic for each model and day
 mystic = raw[keys.index("mystic_launch")]["hourly"]
-times = mystic["time"]; win = cfg.get("flying_window_local", ["11:00", "16:00"])
+times = mystic["time"]
 days = sorted({t[:10] for t in times})
 today = local_now.date().isoformat()
 out_days = []; wlog = []; creo_feats = {}                  # creo_feats: day -> each model's Creo input features (shadow mode, step 3b)
@@ -112,7 +113,7 @@ def vec_avg(pairs, wts=None):
     v = sum(-w * s_ * math.cos(math.radians(d)) for (s_, d), w in zip(pairs, wts)) / tot
     return math.hypot(u, v), math.degrees(math.atan2(-u, -v)) % 360
 def wind_table(day):
-    rows = [(f"Launch ({cfg['launch_height_m']} m)", "wind_speed_10m", "wind_direction_10m", None)] + [
+    rows = [(f"Launch ({R.launch_height_m} m)", "wind_speed_10m", "wind_direction_10m", None)] + [
         (lab, f"wind_speed_{l}hPa", f"wind_direction_{l}hPa", f"geopotential_height_{l}hPa") for lab, l in LEVELS]
     table = []
     for lab, sv, dv, hv in rows:
@@ -137,12 +138,12 @@ def wind_table(day):
 for day in [d for d in days if d >= today][:6]:
     per_model = {}
     for m in MODELS:
-        idx = [i for i, t in enumerate(times) if t[:10] == day and win[0] <= t[11:16] <= win[1]]
-        if all(mystic.get(f"wind_speed_10m_{m}", [None] * len(times))[i] is None for i in idx): continue   # model has no data (e.g. BOM ACCESS-G)
+        idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16])]
+        if sum(mystic.get(f"wind_speed_10m_{m}", [None] * len(times))[i] is not None for i in idx) < receta.MIN_HOURS_DASHBOARD: continue   # model has no data (e.g. BOM ACCESS-G)
         h = {v: fill(idx, v, m) for v in VARS}
-        per_model[m] = score_day(h, cfg["rules"], cfg["launch_height_m"])
+        per_model[m] = score_day(h, cfg["rules"], R.launch_height_m)
         try:
-            if creo: creo_feats.setdefault(day, []).append(creo.model_features(h, per_model[m], cfg["launch_height_m"]))
+            if creo: creo_feats.setdefault(day, []).append(creo.model_features(h, per_model[m], R.launch_height_m))
         except Exception as e: print("Creo shadow: features failed for", day, m, type(e).__name__, e)      # shadow mode must never stop the job
     def avg(k):
         v = [p[k] for p in per_model.values() if p[k] is not None]; return round(sum(v)/len(v)) if v else None
@@ -160,14 +161,14 @@ for day in [d for d in days if d >= today][:6]:
     hourly = []                                   # the XC rules applied to each hour on its own, 9am-6pm, averaged over models
     for hh in range(9, 18):
         i = next((i for i, t in enumerate(times) if t == f"{day}T{hh:02d}:00"), None)
-        sc = [] if i is None else [score_day({v: fill([i], v, m) for v in VARS}, cfg["rules"], cfg["launch_height_m"]) for m in per_model]
+        sc = [] if i is None else [score_day({v: fill([i], v, m) for v in VARS}, cfg["rules"], R.launch_height_m) for m in per_model]
         avg_ = lambda vals: round(sum(vals) / len(vals)) if vals else None
         acro_w = [acro_window_score(x["acro"], x["key"], cfg["rules"]) for x in sc]      # acro window only: also needs established thermals and climb height
         hourly.append(dict(h=hh, xc=avg_([x["xc"] for x in sc if x["xc"] is not None]), acro=avg_([a for a in acro_w if a is not None])))
     xcs = [p["xc"] for p in per_model.values() if p["xc"] is not None]
-    day_idx = [i for i, t in enumerate(times) if t[:10] == day and win[0] <= t[11:16] <= win[1]]
+    day_idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16])]
     def blended_score(idx, mode):             # blend the models' hourly values per variable first, then apply the rules once
-        return score_day({v: blend.blend_series({m: mystic.get(f"{v}_{m}", [None] * len(times)) for m in per_model}, v, WTABLE, mode, idx) for v in VARS}, cfg["rules"], cfg["launch_height_m"])
+        return score_day({v: blend.blend_series({m: mystic.get(f"{v}_{m}", [None] * len(times)) for m in per_model}, v, WTABLE, mode, idx) for v in VARS}, cfg["rules"], R.launch_height_m)
     sc_equal = blended_score(day_idx, "equal"); sc_weighted = blended_score(day_idx, "weighted") if WTABLE else None
     avg_xc, avg_acro = avg("xc"), avg("acro")                                      # the old way: score each model, then average the scores
     wlog.append([day, WEIGHTING, avg_xc, avg_acro, sc_equal["xc"], sc_equal["acro"], sc_weighted["xc"] if sc_weighted else "", sc_weighted["acro"] if sc_weighted else "", "+".join(per_model)])

@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 args = sys.argv[1:]; sys.argv = sys.argv[:1]                      # scoreboard.py reads sys.argv at import
 sys.path.insert(0, str(ROOT / "src"))
 spec = importlib.util.spec_from_file_location("scoreboard_script", ROOT / "scripts" / "scoreboard.py"); M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M)
-from pgforecast import scoreboard as SB
+from pgforecast import receta, scoreboard as SB
 from pgforecast.rules import _window_features, _in_arc, _smooth, _mean
 
 opt = lambda name, default: args[args.index(name) + 1] if name in args else default
@@ -48,7 +48,7 @@ def direction_factor(f, west):
 
 
 def rec_from_h(h):
-    r = M.score_day(h, R, M.LAUNCH); f = _window_features(h, M.LAUNCH, R["estimates"])
+    r = M.score_day(h, R, M.R.launch_height_m); f = _window_features(h, M.R.launch_height_m, R["estimates"])
     return dict(xc=r["xc"], fac={x["key"]: x["factor"] for x in r["xc_rules"] if x["factor"] is not None}, f=f, precip=[x for x in h["precipitation"] if x is not None], cape=f["cape"])
 
 
@@ -69,12 +69,12 @@ def day_pct(recs, **kw):
 def load_records():
     """Per day: A = list of per-model records (forecast, each model scored then averaged, as the dashboard's 'equal' method); B = one record from BARRA-C2."""
     from pgforecast import sourcetables as ST
-    raw = ST.legacy(ST.forecast_hist("mystic_launch", M.MODELS, M.VARS)); raw = M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
+    raw = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, M.VARS)); raw = M.R.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
     A = {}
     for date, g in raw.groupby("date"):
-        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in M.MODELS if (g["model"] == m).any()}; recs = []
+        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in receta.MODELS_DAILY if (g["model"] == m).any()}; recs = []
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < M.MIN_HOURS: continue
+            if p["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
             h = {}
             for v in M.VARS:                      # gaps filled from the other models, as the dashboard does
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
@@ -88,9 +88,9 @@ def load_records():
         if recs: A[date] = recs
     B = {}; b = M.barra_mystic()
     if b is not None:
-        b = M.window(b[b["time_utc"] >= pd.Timestamp(M.FIRST)])
+        b = M.R.window(b[b["time_utc"] >= pd.Timestamp(M.FIRST)])
         for date, g in b.groupby("date"):
-            if g["wind_speed_10m"].notna().sum() < M.MIN_HOURS: continue
+            if g["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
             rr = rec_from_h({v: [None if pd.isna(x) else float(x) for x in g[v]] for v in M.VARS})
             if rr["xc"] is not None: B[date] = [rr]
     return A, B

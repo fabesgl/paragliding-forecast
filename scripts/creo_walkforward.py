@@ -19,13 +19,13 @@ ROOT = Path(__file__).resolve().parent.parent
 args = sys.argv[1:]                       # read before creo_test is imported (it rewrites sys.argv for the scoreboard script)
 spec = importlib.util.spec_from_file_location("creo_test_script", ROOT / "scripts" / "creo_test.py"); CT = importlib.util.module_from_spec(spec); spec.loader.exec_module(CT)
 import lightgbm as lgb
-from pgforecast import creo, scoreboard as SB, sourcetables as ST
-M = CT.M
+from pgforecast import creo, receta, scoreboard as SB, sourcetables as ST
+M = CT.M; R = M.R
 opt = lambda n, d: args[args.index(n) + 1] if n in args else d
 START = "2025-12-01"; MIN_TRAIN_DAYS = 300; EMBARGO = int(opt("--embargo-days", "0")); OUTNAME = opt("--out", "walkforward")
 if "--old-westerly" in args: M.rules["direction"].pop("westerly_launch", None)          # features, rules and training all use the old rule
 COLS = list(dict.fromkeys(M.VARS + CT.EXTRA))
-SR_MODELS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"]
+SR_MODELS = receta.MODELS_SINGLE_RUNS
 BLANK_B = ["wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "wind_direction_700hPa", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "boundary_layer_height"]   # not in the Previous Runs API
 
 
@@ -39,13 +39,13 @@ def single_run_frames():
             df = day[day["model"] == m][["model", "time_utc"] + COLS]
             if df.empty: continue
             for lead in (1, 2): out[lead].append(df[df["time_utc"].dt.normalize() == day["run"].iloc[0] + pd.Timedelta(days=lead)])
-    return {lead: M.window(pd.concat(parts, ignore_index=True)) for lead, parts in out.items() if parts}
+    return {lead: R.window(pd.concat(parts, ignore_index=True)) for lead, parts in out.items() if parts}
 
 
 def previous_run_frames():
     out = {}
     for lead in (1, 2):
-        raw = ST.legacy(ST.forecast_prev(lead, "mystic_launch", M.MODELS, COLS, since="2025-11-28")); out[lead] = M.window(raw)       # source table src_forecast_prev (raw copy of fc)
+        raw = ST.legacy(ST.forecast_prev(lead, "mystic_launch", receta.MODELS_DAILY, COLS, since="2025-11-28")); out[lead] = R.window(raw)       # source table src_forecast_prev (raw copy of fc)
     return out
 
 
@@ -85,7 +85,7 @@ def tables(res):
 
 
 def main():
-    lab, _, _ = M.labels(); lab["free"] = [int(SB.is_free_day(d, M.HOLIDAYS)) for d in lab["date"]]
+    lab, _, _ = M.labels(); lab["free"] = [int(R.is_free_day(d)) for d in lab["date"]]
     L = ["# Creo walk-forward test (report only)", "", f"Made {pd.Timestamp.now():%Y-%m-%d}. See the docstring of `scripts/creo_walkforward.py`. Every week from {START}: train on the days before the week, predict that week from forecasts issued 1 and 2 days ahead, retrain.",
          "Training uses the short-lead archive's features (the same recipe as the shadow-mode model); only the test inputs are day-ahead forecasts. Rank correlation with the day's best distance; difference = Creo minus rules; the 95% range resamples whole days.", ""]
     parts = []

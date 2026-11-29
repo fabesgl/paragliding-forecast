@@ -1,10 +1,10 @@
 # SPEC.md — technical description of the project as it is on 2026-11-29
 
-For Claude Code. Describes what the code and data are **now** (baseline tag `baseline-2026-11-28-v2`; plus the time-stamped source tables of 2026-11-29, §1.4, tag `source-tables-v1`), not what is planned. Plain-English version: `PLANS.md`. Reproducible results: `BASELINE.md`. Working rules: `CLAUDE.md`.
+For Claude Code. Describes what the code and data are **now** (baseline tag `baseline-2026-11-28-v2`; plus the time-stamped source tables of 2026-11-29, §1.4, tag `source-tables-v1`; plus Receta and the time gate in report mode, §1.5–1.6, tag `receta-v1`), not what is planned. Plain-English version: `PLANS.md`. Reproducible results: `BASELINE.md`. Working rules: `CLAUDE.md`.
 
 Conventions in this file: `path:line` points into the repo at the baseline commit. "Committed" = in git (the daily job or a human commits it). "Local" = git-ignored, exists only on Fabian's laptop. Units are km/h, metres, degrees (wind direction = direction the wind comes FROM), °C, hPa, mm, W/m². "Window" = the flying window 11:00–16:00 Victorian local time unless said otherwise.
 
-Contents: 1 Data stores (1.4 Source tables) · 2 Scripts and modules · 3 Data-flow table · 4 Hard-coded definitions · 5 Time handling and suspected leaks · 6 External services and secrets · 7 Known inconsistencies.
+Contents: 1 Data stores (1.4 Source tables, 1.5 Receta, 1.6 Time gate) · 2 Scripts and modules · 3 Data-flow table · 4 Hard-coded definitions · 5 Time handling and suspected leaks · 6 External services and secrets · 7 Known inconsistencies.
 
 ---
 
@@ -127,6 +127,69 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 
 **Tests** (`tests/test_sourcetables.py`, on a made-up project in a temp folder): every row has a well-formed `valid_time_utc` and the loader returns it as timezone-aware UTC; no duplicate unique keys; no row in any table may have an issue time after its valid time (`verify()` raises); archive hours before the run started get a NULL issue time and `issue_time_source` is set only where the issue time is; rebuilding twice (and `--rebuild`) gives identical tables; a made-up hourly series crossing both Melbourne daylight-saving changes (April: repeated 02:00; October: missing 02:00) converts to the right UTC hours and a non-consecutive series is refused; the loader refuses stale and missing tables.
 
+### 1.5 Receta (stage 2, built 2026-11-29)
+
+`src/pgforecast/receta.py` is the one place that says how raw rows become daily summaries. Every script asks Receta instead of keeping its own copy; no other code holds these values or reads these yaml keys. It is pure standard library + PyYAML at import (the GitHub daily job imports it; it never needs `data/`). Nothing it holds changed a result (checked against the commit before it, §1.5 *Verification*).
+
+| Receta name | Value | Comes from | Read by |
+|---|---|---|---|
+| `site(id).timezone` | `Australia/Melbourne` | `sites/bright.yaml` `timezone` | `daily_forecast.py`, `weighting_review.py`, `scoreboard.py` (via `window`), `forecast_error.py`, `forecast_error_stations.py`, `sourcetables.ARCHIVE_TZ`, `ffwx.py` (default zone), `time_gate_report.py` |
+| `site(id).launch_height_m` | 797 | `sites/bright.yaml` `launch_height_m` | `daily_forecast.py` (scoring, Creo features, wind-table label), `scoreboard.py`, `creo_test.py`, `rule_tests.py` |
+| `site(id).flying_window_local`, `.window_hours`, `.window_hour_range`, `.in_window_hhmm()` | `("11:00","16:00")`, `(11,16)`, `range(11,17)` | `sites/bright.yaml` `flying_window_local` (no code fallback) | `daily_forecast.py` (`in_window_hhmm`, string test as before), `weighting_review.py`, `forecast_error.py` (`window_hour_range`) |
+| `site(id).window(df)` | flying-window hours of an hourly table + local `date` (was `scoreboard.py window()`) | the two above | `scoreboard.py`, `creo_test.py` (and `creo_train.py`), `rule_tests.py`, `creo_walkforward.py`, `time_gate_report.py` |
+| `site(id).day_labels(first, launch)` | one labelled row per day (was `scoreboard.py labels()`; reads flights only through the source-table loaders) | calendar values below + `scoreboard.build_day_labels` | `scoreboard.py` and through it `creo_test.py`, `creo_train.py`, `creo_walkforward.py`, `creo_review.py` |
+| `site(id).public_holidays`, `.is_free_day()` (module `is_free_day`) | weekday holidays; Sat/Sun/holiday = free | `sites/bright/calendar.yaml` | `scoreboard.py`, `creo_test.py`, `creo_walkforward.py`; `scoreboard.is_free_day` is the same function |
+| `site(id).comp_events`, `.comp_distance_weight` | Bright Open weeks, 0.5 (required when comp weeks are listed; the code default 0.5 is gone) | `calendar.yaml` | `day_labels`, `scoreboard.py` (`bright_open` column) |
+| `site(id).unknown_months` | 2025-09, 2025-10, 2025-11 | `calendar.yaml` | `day_labels` |
+| `MIN_HOURS_SCORED` / `MIN_HOURS_DASHBOARD` | 4 / 1 | code only (moved here) | scoreboard, Creo tests, rule tests / `daily_forecast.py` |
+| `MODELS_DAILY` | gfs, ecmwf, icon, ACCESS-G | code only | `daily_forecast.py`, `scoreboard.py`, `creo_test.py`, `rule_tests.py`, `creo_walkforward.py` (part B), `sourcetables.ARCHIVE_MODELS` |
+| `MODELS_SINGLE_RUNS` | gfs, ecmwf, icon | code only | `creo_walkforward.py` (part A) |
+| `MODELS_RANKED` | ecmwf, gfs, icon | code only | `model_weights.py`, `forecast_error_stations.py` |
+| `TANDEM_CLASS` | `T` | code only | `scoreboard.build_day_labels`, `xcontest.py` (`xc_flight_graded` view text), `import_xcontest.py` |
+| `XC_KM` | 20 | code only | `creo_train.py` (share curve), `creo.py` (panel text "20 km+") |
+| `MONTH_TOLERANCE` | 2 | code only | `xcontest.py` (`xcontest.MONTH_TOLERANCE` is the same value), `import_xcontest.py` |
+| `LABEL_START` | 2022-01-01 | code only | `scoreboard.py` default `--from`, `creo_test.py` (Creo start); `creo_review.py` still overrides it with the log's first day |
+| `PUBLISH_DELAY_H`, `RUN_LOG_NAMES`, `JOB_EVENING_UTC`, `cutoff_day_ahead()`, `cutoff_year_start()`, `GATE_USES` | §1.6 | code only | `timegate.py`, `time_gate_report.py`; `RUN_LOG_NAMES` also gives `sourcetables.RUN_KEYS` |
+
+**Where the old copies disagreed (kept as they were, not resolved):**
+1. Minimum window hours: the scoreboard, Creo and rule tests need wind data in 4 of the 6 hours; the dashboard scores a model with 1 or more. Two names: `MIN_HOURS_SCORED`, `MIN_HOURS_DASHBOARD`.
+2. Model lists: three lists in two orders (`MODELS_DAILY`, `MODELS_SINGLE_RUNS`, `MODELS_RANKED`). Order changes float sums (gap filling) and the key order of `model_weights.json`.
+3. Window test: the dashboard compares `HH:MM` strings, the scoreboard keeps whole hours (`int(x[:2])`), and `forecast_error.py` / `weighting_review.py` had a fixed `range(11, 17)`. Same 6 hours today; they would differ only if the window got minutes (e.g. 11:30). All three forms now come from the one yaml value.
+
+**Out of scope, left in place:** model lists in `calibrate_valley_wind.py`, `update_corrections.py`, `validate_corrections.py` (correction / valley wind), `fetch_single_runs.py`, `wait_for_models.py` (downloads); the launch lat/lon in `thermal_zones.py`; `cfg["launch_height_m"]` in `render.py` (display) and the retired `ai_opinion.py`; dashboard hours `range(9, 18)`; all of §4.2, §4.4, §4.5.
+
+**Verification (2026-11-29).** One read-only copy of `data/` (inputs symlinked read-only, output folders copied), the old code (`c373042`) and the new code each run on it, no fetches in between: scoreboard (hist, d1, d2, 2024 on), rule tests (all six variants), Creo LOYO, Creo walk-forward, `creo_review.py`, `creo_train.py`, `forecast_error.py` + report + stations, `model_weights.py`, `thermal_zones.py`, `tests.test_creo` (column-order prediction `creo_raw_km = 9.411248817913823`), and the two daily-job scripts `daily_forecast.py` and `weighting_review.py` replayed offline from the archive files `2026-11-29T0141Z` and `2026-11-28T1716Z` (Open-Meteo answers served from the file, clock fixed to its fetch time). **Result: every output file byte-identical** (days.csv, all scoreboard and rule-test reports, `data/creo/*.md`, `data/forecast_error/*` incl. `model_weights.json` and `pairs.sqlite`, `data/thermal_zones/*`, the retrained `creo_model.txt`/`.json` (also identical to the committed model), and the replayed `docs/forecast.json`, `docs/index.html`, `predictions/*.csv`, `corrections/weighting_review.json`); the only difference is the gzip header time of the replayed archive file, whose contents are identical. `test_creo` gives `creo_raw_km = 9.411248817913823` on both.
+
+### 1.6 Time gate (report mode, built 2026-11-29)
+
+`src/pgforecast/timegate.py` puts each row a use reads into one group for that use's cut-off: **pass** (known at or before it), **would block** (known after), **can't tell**. **Report mode only: it changes no data and blocks nothing.** `scripts/time_gate_report.py` writes `data/receta/time_gate_report.md` (local).
+
+When a row counts as known:
+- forecast with `issue_time_utc`: issue time + the model's **publish delay** (`receta.PUBLISH_DELAY_H`: ECMWF 9 h, GFS 7 h, ICON 5 h = the largest delay in `model_runs/log.csv`, 8.2 / 6.46 / 4.22 h, rounded up; `tests/test_receta.py` fails if a newer logged delay is larger). ACCESS-G: no delay known → can't tell.
+- `src_forecast_prev` (lead N): Open-Meteo defines `_previous_dayN` as "the value predicted N×24 hours before valid time" (https://open-meteo.com/en/docs/previous-runs-api) and does not say which run. So `valid − N×24 h + delay` is an upper bound: pass if it is at or before the cut-off, otherwise can't tell (never would block).
+- `src_forecast_hist` and any row with no issue time: can't tell.
+- observations and flights: `valid_time_utc` (take-off for flights). BARRA-C2: the end of the hourly mean (HH:30 stamp + 30 min).
+
+**Cut-off** (`receta.cutoff_day_ahead`): a lead-N forecast for local day D is made at **08:45 UTC on day D−N**, the evening run as scheduled in `daily.yml` (19:45 AEDT / 18:45 AEST). A scheduled run never starts early, so this is the earliest it can fetch. Per use (`receta.GATE_USES`): scoreboard (hist as lead 1; prev at its lead; BARRA B score same cut-off; flights = truth, not gated), rule_tests (same), creo_test (inputs lead 1; training-fold flights against the start of the test year, local), creo_train (inputs lead 1; flights against the training run), walk-forward train side (week W: the lead-1 cut-off of W's first day, for inputs and flights), walk-forward test side (Single Runs and prev at the row's lead), forecast_error (hist as lead 1, prev at its lead; BARRA = truth, not gated).
+
+**First report (2026-11-29; rows = hourly rows in the flying window):**
+
+| Use | Source | Pass | Would block | Can't tell | Leak |
+|---|---|---|---|---|---|
+| scoreboard (hist), rule_tests | `src_forecast_hist` | 0 | 0 | 28,968 | L1 |
+| scoreboard (hist), rule_tests | BARRA-C2 B score | 0 | 130,494 | 0 | L9 (by design) |
+| scoreboard d1 / d2 | `src_forecast_prev` | 2,624 / 2,622 | 0 | 17,284 / 17,280 | L1 |
+| creo_test (LOYO) | `src_forecast_hist` | 0 | 0 | 28,968 | L1 |
+| creo_test (LOYO) | flights in training folds (XContest / IGC) | 9,725 / 888 | 9,211 / 480 | 0 | L2 |
+| creo_test (LOYO) | XContest day status ("nobody flew") | 0 | 0 | 1,695 | L5 |
+| creo_train | `src_forecast_hist` / flights | 0 / 5,076 | 0 / 0 | 28,968 / 0 | L1, L10 |
+| walk-forward train (52 weeks) | `src_forecast_hist` / flights (week × row) | 0 / 241,676 | 0 / 0 | 1,339,260 / 0 | L1, L6 |
+| walk-forward test A (Single Runs) lead 1 / lead 2 | `src_forecast_single` | 2,844 / 2,844 | 1,416 / 1,416 (all ECMWF) | 0 | L1 |
+| walk-forward test B lead 1 / lead 2 | `src_forecast_prev` | 534 / 534 | 0 | 3,762 / 3,762 | L1 |
+| forecast_error | `src_forecast_hist` / `src_forecast_prev` (7 points) | 0 / 42,014 | 0 | 366,378 / 260,176 | L1 |
+
+New finding: every ECMWF Single Runs row would be blocked, but only by the rounding of its publish delay (00 UTC + 9 h = 09:00 UTC, 15 min after the 08:45 UTC cut-off; the logged delays 7.07–8.2 h would pass). The walk-forward's part A therefore gives ECMWF to a day-ahead forecast that, by the stored delay, the scheduled job could not quite have had.
+
 ---
 
 ## 2. Scripts and modules
@@ -161,8 +224,10 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 | `summary.py` | Plain-English day text, `NOGO_BELOW = 15`, best window, deal-breaker | job, render |
 | `render.py` | Builds `docs/index.html` (`OPEN_DAYS = 3`) | job |
 | `creo.py` | Creo helpers: `model_features`, `day_features`, `predict_day`, `hard_limit`, rating words and calibration, panel text, bootstrap and Spearman helpers | job (if numpy+lightgbm), creo scripts |
-| `scoreboard.py` | Pure scoreboard maths: bands, Spearman, `build_day_labels`, comp weights, misses | scoreboard, Creo scripts |
-| `forecast_error.py` | Forecast-vs-BARRA maths, bilinear interpolation, height/lapse adjustment, `LOCAL_HOURS` | forecast_error scripts, scoreboard |
+| `receta.py` | Receta: the in-scope definitions and the helpers `Site.window`, `Site.day_labels`, time-gate cut-offs and publish delays (§1.5) | job, every analysis script |
+| `timegate.py` | Time gate in report mode: `known_at`, `classify`, `day_ahead_cutoffs`, `summary` (§1.6) | `time_gate_report.py` |
+| `scoreboard.py` | Pure scoreboard maths: bands, Spearman, `build_day_labels` (comp weight now required when comp days are given), misses; `is_free_day` = Receta's | scoreboard, Creo scripts |
+| `forecast_error.py` | Forecast-vs-BARRA maths, bilinear interpolation, height/lapse adjustment (`LOCAL_HOURS` moved to Receta) | forecast_error scripts, scoreboard |
 | `xcontest.py` | Parse saved XContest pages, month/day status | `import_xcontest.py` |
 | `igc.py` | IGC/GPX parser, thermal finder, schema, retime | `import_igc.py` |
 | `tzlookup.py` | Timezone from coordinates (`timezonefinder`, Australian border rules, `sites/timezones.yaml`) | `igc.py` |
@@ -205,6 +270,7 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 | `scoreboard.py [--from D] [--lead hist|d1|d2] [--launch id] [--out DIR] [--rebuild-barra]` | Rules' XC % (A: archive, B: BARRA-C2) vs flown/best distance → `<--out>/{report,days}[_d1].md/csv`. **Default `--from 2022-01-01`; scores complete XContest months only; default `--out data/scoreboard/latest/`** (never overwrites the saved reports in `data/scoreboard/`; the BARRA cache stays in `data/scoreboard/`). |
 | `rule_tests.py [--variants …]` | Leave-one-year-out test of candidate XC rule changes using `days.csv` → `<scoreboard out folder>/rule_tests.md` (default `data/scoreboard/latest/`) |
 | `thermal_zones.py [--split ring|ew|2d]` | East/west thermals vs BARRA weather (pilot1) → `data/thermal_zones/` |
+| `time_gate_report.py` | Time gate, report mode (§1.6): pass / would block / can't tell per use and source → `data/receta/time_gate_report.md`. Read-only, ~8 s. |
 
 **Creo**
 | Script | Purpose / outputs |
@@ -214,7 +280,7 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 | `creo_review.py [--log]` | Scores `predictions/creo_log.csv` (rows with lead ≥ 1 only) against imported flights (days the model trained on excluded) → `data/creo/review.md` |
 | `creo_walkforward.py [--embargo-days N] [--old-westerly] [--out NAME]` | Weekly retrain from 2025-12-01, test on forecasts issued 1 and 2 days ahead (A: Single Runs; B: Previous Runs) → `data/creo/<NAME>.md` |
 
-**Other:** `make_icons.py` (Pillow → `pwa/icons/`), `commit.sh` (add code paths, commit with the Claude co-author trailer, pull --rebase --autostash, push), `tests/` (16 `unittest` files; see §7).
+**Other:** `make_icons.py` (Pillow → `pwa/icons/`), `commit.sh` (add code paths, commit with the Claude co-author trailer, pull --rebase --autostash, push), `tests/` (19 `unittest` files; see §7).
 
 ---
 
@@ -267,24 +333,23 @@ Chain for the live product: `collect_bom` → `update_corrections` → `daily_fo
 
 | Definition | Value | Where |
 |---|---|---|
-| Flying window (config) | `["11:00", "16:00"]` inclusive = 6 hourly values | `sites/bright.yaml:5` |
-| Same, as code fallback | `["11:00","16:00"]` | `scripts/daily_forecast.py:81`, `scripts/scoreboard.py:28` |
-| Same, as integer hours | `range(11, 17)` | `src/pgforecast/forecast_error.py:14`, `scripts/weighting_review.py:17` |
+| Flying window (config) | `["11:00", "16:00"]` inclusive = 6 hourly values | `sites/bright.yaml:5`, read only by **Receta** (`receta.site().flying_window_local`) |
+| Same, as code fallback / integer hours | (gone) `range(11, 17)` = `receta.site().window_hour_range`; string test `in_window_hhmm`; hour test in `Site.window` | **Receta** (§1.5); the old copies in `daily_forecast.py`, `scoreboard.py`, `forecast_error.py`, `weighting_review.py` were removed |
 | Valley-wind window | forecast side 12:00–16:00 inclusive (`calibrate_valley_wind.py:22`); observation side `12 <= hour < 16` (`:49`) | `scripts/calibrate_valley_wind.py:22, 49` |
 | Bias-correction hours | 09:00–17:00 local, `range(9, 18)` | `src/pgforecast/corrections.py:17` |
 | Dashboard hourly strip | 09:00–17:00, `range(9, 18)` | `scripts/daily_forecast.py:161, 188` |
 | Hours shown in the wind table | 11:00, 13:00, 15:00 | `scripts/daily_forecast.py:107` |
-| Minimum hours with data for a day to be scored | 4 of 6 | `scripts/scoreboard.py:35` (used by creo_test, rule_tests) |
+| Minimum hours with data for a day to be scored | 4 of 6 (`MIN_HOURS_SCORED`; scoreboard, creo_test, rule_tests); the dashboard: 1 (`MIN_HOURS_DASHBOARD`) | **Receta** |
 | Days published | next 6 (`[:6]` from today); 7 requested from Open-Meteo | `daily_forecast.py:137, 44` |
 | Days shown open on the page | 3 | `src/pgforecast/render.py:151` |
-| Launch height | 797 m ASL (config); Open-Meteo elevation of the point in the DB is 786 m; ECMWF 9 km grid ≈ 709 m (`PHASE3_NOTES.md`) | `sites/bright.yaml:20`; `forecast.sqlite point` |
+| Launch height | 797 m ASL (config, read through **Receta** `launch_height_m`; `render.py` still shows `cfg["launch_height_m"]`); Open-Meteo elevation of the point in the DB is 786 m; ECMWF 9 km grid ≈ 709 m (`PHASE3_NOTES.md`) | `sites/bright.yaml:20`; `forecast.sqlite point` |
 | Launch above landing | 477 m | `sites/bright.yaml:21` |
 | Nominal height of pressure levels | 900 hPa ≈ 1,000 m, 850 ≈ 1,500 m, 800 ≈ 2,000 m, 700 ≈ 3,000 m (labels only) | `daily_forecast.py:23` |
 | "Acro height" levels | 900, 850, 800 hPa | `rules.yaml:60` |
 | Height words in Creo text | "1,500 m" for 850 hPa, "3,000 m" for 700 hPa | `src/pgforecast/creo.py` (`_phrase`) |
-| Models used and their order | `gfs_seamless, ecmwf_ifs025, icon_seamless, bom_access_global`; GFS is the "best model" for wording | `daily_forecast.py:18, 149`; `scoreboard.py:32`; `model_weights.py:20`; `calibrate_valley_wind.py:16`; `wait_for_models.py:9` |
+| Models used and their order | **Receta**: `MODELS_DAILY` = `gfs_seamless, ecmwf_ifs025, icon_seamless, bom_access_global` (GFS is the "best model" for wording; dashboard, scoreboard, Creo, rule tests); `MODELS_SINGLE_RUNS` = gfs, ecmwf, icon (walk-forward A); `MODELS_RANKED` = ecmwf, gfs, icon (`model_weights.py`, `forecast_error_stations.py`) | Receta; still own lists (out of scope): `calibrate_valley_wind.py:16`, `update_corrections.py:39`, `validate_corrections.py:15`, `fetch_single_runs.py:14`, `wait_for_models.py:9` |
 | Forecast points | 7 (`sites/bright.yaml:9-15`) | |
-| Day label time-zone | `Australia/Melbourne` | `sites/bright.yaml:4` |
+| Day label time-zone | `Australia/Melbourne` | `sites/bright.yaml:4`, read only by **Receta** (`receta.site().timezone`; the copies in `forecast_error_stations.py`, `forecast_error.py`, `sourcetables.ARCHIVE_TZ`, `ffwx.py` now ask Receta) |
 
 ### 4.2 XC and acro rules (`sites/bright/rules.yaml`, line numbers in that file)
 
@@ -317,18 +382,18 @@ Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % 
 | Definition | Value | Where |
 |---|---|---|
 | Bright Open weeks (comp days) | 2022-02-05..11, 2023-02-11..18, 2024-02-10..16, 2025-02-09..15, 2026-01-16..23 | `sites/bright/calendar.yaml:37-43` |
-| Comp-day distance weight | 0.5 (a guess); count weight 0; `flyable` kept | `calendar.yaml:45`; default `src/pgforecast/scoreboard.py:9`; applied `src/pgforecast/scoreboard.py:59` |
-| Public holidays (weekday ones, 2024–2026) | typed from memory | `calendar.yaml:5-34` |
-| Free day | Saturday, Sunday or listed holiday | `src/pgforecast/scoreboard.py:63-65` |
-| Unknown months (left out of scoreboard and Creo entirely) | 2025-09, 2025-10, 2025-11 | `calendar.yaml:49-52` |
-| Month tolerance | a month short by ≤ 2 flights counts as complete | `src/pgforecast/xcontest.py:47` |
-| Tandems | class `T` excluded from distances | `src/pgforecast/scoreboard.py:38` |
-| XC "went XC" | best flight ≥ 20 km | `scripts/creo_train.py:28`; `creo.py` `_xc_times` |
+| Comp-day distance weight | 0.5 (a guess); count weight 0; `flyable` kept | `calendar.yaml:45`, read by **Receta** (no code default any more; required when comp weeks are listed); applied in `scoreboard.build_day_labels` |
+| Public holidays (weekday ones, 2024–2026) | typed from memory | `calendar.yaml:5-34`, read only by **Receta** |
+| Free day | Saturday, Sunday or listed holiday | **Receta** `is_free_day` (`scoreboard.is_free_day` is the same function) |
+| Unknown months (left out of scoreboard and Creo entirely) | 2025-09, 2025-10, 2025-11 | `calendar.yaml:49-52`, read only by **Receta** |
+| Month tolerance | a month short by ≤ 2 flights counts as complete | **Receta** `MONTH_TOLERANCE` (used by `xcontest.py`) |
+| Tandems | class `T` excluded from distances | **Receta** `TANDEM_CLASS` (labels, the `xc_flight_graded` view, `import_xcontest.py`) |
+| XC "went XC" | best flight ≥ 20 km | **Receta** `XC_KM` (`creo_train.py`, `creo.py` `_xc_times`) |
 | Short flight for the miss list | < 20 km | `src/pgforecast/scoreboard.py:10` |
 | Low / high % for splits | < 40 / ≥ 60 | `src/pgforecast/scoreboard.py:11` |
 | Bands | 0–20, 20–40, 40–60, 60–80, 80–100 | `src/pgforecast/scoreboard.py:8` |
-| Scoreboard start | `--from 2022-01-01` default | `scripts/scoreboard.py:24` |
-| Creo training start | 2022-01-01 (`creo_test.py` sets `--from 2022-01-01`) | `scripts/creo_test.py:13` |
+| Scoreboard start | `--from 2022-01-01` default | **Receta** `LABEL_START` |
+| Creo training start | 2022-01-01 (`creo_test.py` passes `--from LABEL_START`) | **Receta** `LABEL_START` |
 | Chat label weight | 0.3 | `chatlog/store.py:26` |
 | Pilot hash | SHA-256 of salt + name, 16 hex chars | `chatlog/store.py` |
 
@@ -387,7 +452,8 @@ Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % 
 |---|---|
 | `daily_forecast.py:17, 44` | Open-Meteo is asked for `timezone=Australia/Melbourne`; `hourly.time` are **naive local strings**. The window is selected by comparing strings (`"11:00" <= t[11:16] <= "16:00"`, line 140). `now` is UTC; `local_now` is local; `lead_days` = target local date − local date of the run (line 202). Archive file name is UTC. |
 | `fetch_forecasts.py:33`, `fetch_single_runs.py:27` | `timezone=UTC`; `fc.time_utc` and `data/single_runs` hours are UTC. Values stamped at the hour; Open-Meteo's accumulated or averaged variables (precipitation, radiation) cover the **preceding** hour. |
-| `scoreboard.py:46-47` (`window`) | `time_utc` → `tz_localize("UTC")` → `tz_convert(Australia/Melbourne)`; keep local hours 11–16; local date. Used by creo_test, creo_walkforward, rule_tests. |
+| `receta.Site.window` (was `scoreboard.py` `window`) | `time_utc` → `tz_localize("UTC")` → `tz_convert(Australia/Melbourne)`; keep local hours 11–16; local date. Used by scoreboard, creo_test, creo_walkforward, rule_tests, time_gate_report. |
+| `receta.cutoff_day_ahead`, `timegate.day_ahead_cutoffs` | Gate cut-off fixed in UTC (08:45 UTC on day D−N, like the UTC cron): 19:45 local in daylight time, 18:45 in standard time. |
 | `scoreboard.py:101` | BARRA hourly means are stamped at HH:30 UTC; shifted by +30 min so the label is the hour they end (same convention as the forecasts). |
 | `forecast_error.py` (script) `:81`, `forecast_error_stations.py:40` | UTC → local for the 11–16 window / station hour. |
 | `update_corrections.py:20-21, 45, 49, 60` | BOM UTC half-hours are bucketed to the nearest hour (obs at 10:30 and 11:00 → hour 11:00); archive local strings get the local zone via `replace(tzinfo=…)` and are converted to UTC for the observation lookup. A forecast file "made on day X covers day X+1"; the **last file of local day D−1** is the forecast for day D. |

@@ -10,11 +10,11 @@ import numpy as np, pandas as pd, xarray as xr
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import forecast_error as FE, sourcetables as ST
+from pgforecast import forecast_error as FE, receta, sourcetables as ST
 
 site = next((a for a in sys.argv[1:] if not a.startswith("-")), "bright")
 cfg = yaml.safe_load((ROOT / "sites" / f"{site}.yaml").read_text())
-TZ = cfg.get("timezone", "Australia/Melbourne")
+R = receta.site(site); TZ = R.timezone            # time zone and flying window from Receta
 OUT = ROOT / "data" / "forecast_error"; OUT.mkdir(parents=True, exist_ok=True)
 BARRA_DIR = ROOT / "data" / "barra2"
 FIRST_MONTH, LAST_MONTH = (2017, 1), (2026, 7)          # forecasts start 2017-01; BARRA-C2 download ends 2026-07
@@ -75,7 +75,7 @@ def load_forecasts():
 def local_window(df):
     """Keep only hours 11:00-16:00 local; add local date, season and month."""
     loc = df["time_utc"].dt.tz_localize("UTC").dt.tz_convert(TZ)
-    keep = loc.dt.hour.isin(list(FE.LOCAL_HOURS))
+    keep = loc.dt.hour.isin(list(R.window_hour_range))
     df = df[keep].copy(); loc = loc[keep]
     df["date"] = loc.dt.strftime("%Y-%m-%d"); df["season"] = loc.dt.month.map(FE.season_of)
     return df

@@ -18,12 +18,13 @@ Pure standard library for building (BARRA index needs xarray); the loaders need 
 import csv, datetime as dt, glob, gzip, hashlib, json, re, sqlite3
 from pathlib import Path
 from zoneinfo import ZoneInfo
+from pgforecast import receta
 
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 DB_NAME = "source_tables.sqlite"
-ARCHIVE_TZ = "Australia/Melbourne"            # scripts/daily_forecast.py asks Open-Meteo for hourly times in this zone, so forecast_archive times are local strings
-ARCHIVE_MODELS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]
-RUN_KEYS = {"gfs_seamless": "ncep_gfs025", "ecmwf_ifs025": "ecmwf_ifs025", "icon_seamless": "dwd_icon"}     # archive model -> name in model_runs (ACCESS-G has no run record)
+ARCHIVE_TZ = receta.site("bright").timezone   # scripts/daily_forecast.py asks Open-Meteo for hourly times in the site zone (Receta), so forecast_archive times are local strings
+ARCHIVE_MODELS = receta.MODELS_DAILY          # the daily job's models (Receta)
+RUN_KEYS = {table: log for log, table in receta.RUN_LOG_NAMES.items()}     # archive model -> name in model_runs (ACCESS-G has no run record; map in Receta)
 SINGLE_POINT = "mystic_launch"                # scripts/fetch_single_runs.py fetches Mystic only
 TIERS = {"src_forecast_hist": "regional", "src_forecast_prev": "regional", "src_forecast_archive": "regional", "src_forecast_single": "regional",
          "src_reanalysis_barra_index": "regional", "src_obs_bom": "micro", "src_obs_ffwx": "micro",

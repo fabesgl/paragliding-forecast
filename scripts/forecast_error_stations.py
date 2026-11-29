@@ -9,13 +9,13 @@ import numpy as np, pandas as pd
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import forecast_error as FE, sourcetables as ST
+from pgforecast import forecast_error as FE, receta, sourcetables as ST
 OUT = ROOT / "data" / "forecast_error"; DWO = ROOT / "data" / "bom_dwo"
 HOUR = int(sys.argv[sys.argv.index("--hour") + 1]) if "--hour" in sys.argv else 15
-TZ = "Australia/Melbourne"
+TZ = receta.site("bright").timezone
 STATIONS = {"hotham": ("3055", "mount_hotham"), "falls_creek": ("3027", "falls_creek"), "wangaratta": ("3081", "upwind_nw")}
 VARS = {"wind_speed_10m": "speed", "wind_gusts_10m": "speed", "temperature_2m": "add", "dew_point_2m": "add"}
-RANK_MODELS = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]          # the daily job's models without ACCESS-G
+RANK_MODELS = receta.MODELS_RANKED          # the daily job's models without ACCESS-G (Receta)
 COLS = ["Date", "tmin", "tmax", "rain", "evap", "sun", "gust_dir", "gust", "gust_time", "t9", "rh9", "c9", "wd9", "ws9", "p9", "t3", "rh3", "c3", "wd3", "ws3", "p3"]
 BARRA_END = pd.Timestamp("2026-07-31")
 

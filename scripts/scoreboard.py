@@ -15,36 +15,26 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 from pgforecast.rules import score_day
 from pgforecast.rules_config import load_rules
-from pgforecast import forecast_error as FE, scoreboard as SB, sourcetables as ST
+from pgforecast import forecast_error as FE, receta, scoreboard as SB, sourcetables as ST
 
 args = sys.argv[1:]
 def opt(name, default):
     return args[args.index(name) + 1] if name in args else default
 site = next((a for i, a in enumerate(args) if not a.startswith("-") and (i == 0 or args[i - 1] not in ("--from", "--lead", "--launch", "--out"))), "bright")
-FIRST, LEAD, LAUNCH_ID = opt("--from", "2022-01-01"), opt("--lead", "hist"), opt("--launch", "mystic")
+FIRST, LEAD, LAUNCH_ID = opt("--from", receta.LABEL_START), opt("--lead", "hist"), opt("--launch", "mystic")
 cfg = yaml.safe_load((ROOT / "sites" / f"{site}.yaml").read_text()); rules = load_rules(site)
-cal = yaml.safe_load((ROOT / "sites" / site / "calendar.yaml").read_text()) if (ROOT / "sites" / site / "calendar.yaml").exists() else {}
-HOLIDAYS = [str(d) for d in cal.get("public_holidays", [])]; EVENTS = cal.get("bright_open", [])
-TZ, LAUNCH = cfg["timezone"], cfg["launch_height_m"]; WIN = [int(x[:2]) for x in cfg.get("flying_window_local", ["11:00", "16:00"])]
+R = receta.site(site)                    # flying window, time zone, launch height, calendar (sites/<site>.yaml and calendar.yaml, read only by Receta)
 CACHE = ROOT / "data" / "scoreboard"; CACHE.mkdir(parents=True, exist_ok=True)           # BARRA cache only
 OUT = Path(opt("--out", str(CACHE / "latest"))); OUT = OUT if OUT.is_absolute() else ROOT / OUT; OUT.mkdir(parents=True, exist_ok=True)
 SUFFIX = "" if LEAD == "hist" else f"_{LEAD}"          # report_d1.md etc. so a different forecast lead never overwrites the main report
-MODELS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]       # the dashboard's models
 VARS = ["wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "temperature_2m",
         "dew_point_2m", "cloud_cover_low", "cape", "boundary_layer_height", "shortwave_radiation", "precipitation"]
-MIN_HOURS = 4                                                                         # of the 6 window hours (11:00-16:00)
 
 
 def xc_summary(h):
     """Rules on one day's window -> (XC %, {rule: factor})."""
-    r = score_day(h, rules, LAUNCH)
+    r = score_day(h, rules, R.launch_height_m)
     return r["xc"], {x["key"]: x["factor"] for x in r["xc_rules"] if x["factor"] is not None}
-
-
-def window(df):
-    """Keep the flying-window hours in local time; adds local `date` and `hour`."""
-    loc = df["time_utc"].dt.tz_localize("UTC").dt.tz_convert(TZ)
-    df = df[(loc.dt.hour >= WIN[0]) & (loc.dt.hour <= WIN[1])].copy(); df["date"] = loc[df.index].dt.strftime("%Y-%m-%d"); return df
 
 
 def weakest(factors_list):
@@ -57,13 +47,13 @@ def weakest(factors_list):
 # ---------- A: archived forecasts ----------
 def score_forecasts():
     src, lead = ("hist", 0) if LEAD == "hist" else ("prev", int(LEAD[1:]))
-    df = ST.legacy(ST.forecast_hist("mystic_launch", MODELS, VARS, since=FIRST) if src == "hist" else ST.forecast_prev(lead, "mystic_launch", MODELS, VARS, since=FIRST))     # source tables (raw copies of fc)
-    df = window(df); out = {}
+    df = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, VARS, since=FIRST) if src == "hist" else ST.forecast_prev(lead, "mystic_launch", receta.MODELS_DAILY, VARS, since=FIRST))     # source tables (raw copies of fc)
+    df = R.window(df); out = {}
     for date, g in df.groupby("date"):
-        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in MODELS if (g["model"] == m).any()}
+        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in receta.MODELS_DAILY if (g["model"] == m).any()}
         per = []
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < MIN_HOURS: continue
+            if p["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
             h = {}
             for v in VARS:                                  # gaps (e.g. no boundary-layer height from ECMWF) are filled from the other models, as the dashboard does
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
@@ -116,23 +106,16 @@ def barra_mystic():
 def score_barra():
     b = barra_mystic()
     if b is None: return pd.DataFrame(columns=["date", "xc_b", "limit_b"])
-    b = window(b[b["time_utc"] >= pd.Timestamp(FIRST)]); out = []
+    b = R.window(b[b["time_utc"] >= pd.Timestamp(FIRST)]); out = []
     for date, g in b.groupby("date"):
-        if g["wind_speed_10m"].notna().sum() < MIN_HOURS: continue
+        if g["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
         pct, f = xc_summary({v: [None if pd.isna(x) else float(x) for x in g[v]] for v in VARS})
         if pct is not None: out.append(dict(date=date, xc_b=pct, limit_b=weakest([f])))
     return pd.DataFrame(out)
 
 
 # ---------- labels ----------
-def labels():
-    flights = ST.xcontest_rows("SELECT date, glider_class, distance_km FROM src_flight_xcontest WHERE site=? AND date>=?", (LAUNCH_ID, FIRST))
-    status, complete = ST.xcontest_status(LAUNCH_ID)
-    igc = []
-    if ST.igc_exists():
-        igc = [d for (d,) in ST.igc_rows("SELECT DISTINCT date FROM src_flight_igc WHERE launch_site=? AND date>=?", (LAUNCH_ID, FIRST))]
-    last = max(status) if status else FIRST
-    return SB.build_day_labels(flights, igc, status, complete, FIRST, last, EVENTS, cal.get("comp_distance_weight", SB.COMP_DISTANCE_WEIGHT), {str(m) for m in cal.get("unknown_months", [])}), len(status), sum(1 for d in status if d >= FIRST and status[d] == "unknown")
+def labels(): return R.day_labels(FIRST, LAUNCH_ID)         # (labels, days with a status, unknown days): Receta's definition
 
 
 def season(date): return FE.season_of(int(date[5:7]))
@@ -142,7 +125,7 @@ def main():
     lab, _, n_unknown = labels(); n_incomplete = int((~lab["month_complete"]).sum()); lab = lab[lab["month_complete"]].reset_index(drop=True)
     print(f"labelled days: {len(lab)} (skipped unknown: {n_unknown}; left out, incomplete month: {n_incomplete})"); a = score_forecasts(); b = score_barra()
     df = lab.merge(a, on="date", how="left").merge(b, on="date", how="left")
-    df["season"] = df["date"].map(season); df["free"] = df["date"].map(lambda d: SB.is_free_day(d, HOLIDAYS)); df["bright_open"] = df["date"].map(lambda d: SB.in_events(d, EVENTS))
+    df["season"] = df["date"].map(season); df["free"] = df["date"].map(R.is_free_day); df["bright_open"] = df["date"].map(lambda d: SB.in_events(d, R.comp_events))
     df["weekday"] = df["date"].map(lambda d: dt.date.fromisoformat(d).strftime("%a"))
     df.to_csv(OUT / f"days{SUFFIX}.csv", index=False)
     both = df.dropna(subset=["xc_a", "xc_b"]); fmt_r = lambda r: "n/a" if r is None else f"{r:+.2f}"

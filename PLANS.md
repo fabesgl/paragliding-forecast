@@ -1,6 +1,6 @@
 # PLANS.md — what each part of the system does and how far along it is
 
-Plain English, for Fabian and anyone following the build. State on **2026-11-28** (tag `baseline-2026-11-28`). The technical detail is in `SPEC.md`; the key numbers are in `BASELINE.md`.
+Plain English, for Fabian and anyone following the build. State on **2026-11-29** (tags `baseline-2026-11-28`, `source-tables-v1`, `receta-v1`). The technical detail is in `SPEC.md`; the key numbers are in `BASELINE.md`.
 
 The parts follow the system map: **raw data → source tables → Receta → Correction → Rules → Pattern hunter → Creo → Dashboard → Check.**
 
@@ -9,8 +9,8 @@ Status words: **Built** (works and is in use), **Partly built** (some of it work
 | Part | Status |
 |---|---|
 | 1. Raw data | Partly built |
-| 2. Source tables (time-stamped) | **Partly built** (the tables exist since 2026-11-29; the time gate is not built) |
-| 3. Receta | **PLANNED, NOT BUILT** |
+| 2. Source tables (time-stamped) | **Partly built** (the tables exist since 2026-11-29; the time gate is built in report mode: it lists, blocks nothing) |
+| 3. Receta | **Built** (2026-11-29: flying window, heights, time zone, models, calendar and labels; weather types not yet) |
 | 4. Correction | Built, but switched off for now |
 | 5. Rules | Built |
 | 6. Pattern hunter | **PLANNED, NOT BUILT** |
@@ -48,19 +48,23 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 **What exists now (built 2026-11-29).** One local file, `data/source_tables.sqlite`, with a copy of each raw source and a time stamp on every row: forecasts (past short-lead, past 1 and 2 days ahead, the live archive, Single Runs), BOM station readings, the Mystic station, XContest flights, pilots' flights and thermals, and an index of the BARRA-C2 files (the weather files themselves stay where they are). Every row says when it happened; a forecast row also says which model run it came from **where the source tells us**. It does not for the 2.67 million past forecast rows (they come from services that don't name the run), only partly for the live archive (never for the hours before a run started), and fully for Single Runs. Nothing is guessed. The scoreboard, the Creo tests and the forecast-error scripts now read through one shared loader, which refuses to give old data if a source has changed since the tables were built (run `scripts/build_source_tables.py` to catch up). No result changed.
 
-**Not built yet.** The time gate (each script seeing only rows stamped before the time it predicts for). Chat labels, the BOM daily observations and ERA5 are not in the tables yet.
+**Time gate, built in report mode (2026-11-29).** For each use (scoreboard, rule tests, Creo training, the walk-forward test, forecast error) a report lists which rows it reads would pass, would be blocked or can't be told (`data/receta/time_gate_report.md`, made by `scripts/time_gate_report.py`). Nothing is blocked yet and no result changed. A forecast counts as known at its run time plus the model's publishing delay (ECMWF 9 h, GFS 7 h, ICON 5 h); the cut-off for a forecast of day D made N days ahead is 08:45 UTC on day D−N, when the evening job is scheduled. What it found: the past short-lead forecasts (every training row) can't be told at all; 1 and 2 days ahead mostly can't be told either (Open-Meteo doesn't say which run they came from); the leave-one-year-out test trains on flights from later years (expected); and the walk-forward test's ECMWF Single Runs forecasts arrive 15 minutes after the cut-off by the stored delay. Also found: the daily job's scheduled runs fire 5–10 hours late (not fixed).
+
+**Not built yet.** Switching the gate on (each script seeing only rows that pass). Chat labels, the BOM daily observations and ERA5 are not in the tables yet.
 
 **Reads:** the raw data. **Writes:** one table per source in `data/source_tables.sqlite`.
 
 ---
 
-## 3. Receta — PLANNED, NOT BUILT
+## 3. Receta — Built (2026-11-29)
 
 **Definition.** One shared file of definitions that every script reads: flying window, heights, comp days, unknown months, weather types. No script keeps its own copy.
 
-**What exists today instead.** The same definitions are written into code and settings files in dozens of places, some repeated and slightly different (list in `SPEC.md` section 4). A few are guesses (the comp-day weight of 0.5, the 2026 holidays).
+**What exists now.** `src/pgforecast/receta.py`. It reads the flying window, time zone and launch height from `sites/bright.yaml` and the holidays, Bright Open weeks, comp weight and unknown months from `sites/bright/calendar.yaml` (it is the only code that does). It also holds what used to be written only in code: the "4 of 6 hours" rule, the lists of models, tandems, "went XC" = 20 km, the month tolerance and the 2022 start date, plus the two shared helpers (the flying-window filter and the day labels). The dashboard, the scoreboard, the Creo scripts, the rule tests and the forecast-error scripts all ask Receta now. Every result was checked against the code before the change: identical. Where two scripts disagreed (the dashboard scores a model with 1 hour of data, the scoreboard needs 4; three model lists in two orders), both versions are kept under their own names, unchanged. A few guesses are still guesses (the comp-day weight of 0.5, the 2026 holidays).
 
-**Plan.** Move them into Receta one at a time with no change to any result, checking each move against `BASELINE.md`.
+**Not built yet.** Weather types (they come with ERA5). Correction-layer, valley-wind and dashboard-display hours stay where they are for now.
+
+**Reads:** `sites/bright.yaml`, `sites/bright/calendar.yaml`, and flights through the source tables. **Writes:** nothing.
 
 ---
 

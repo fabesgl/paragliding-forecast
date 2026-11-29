@@ -10,11 +10,13 @@ import importlib.util, sqlite3, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 ROOT = Path(__file__).resolve().parent.parent
-sys.argv = ["scoreboard", "--from", "2022-01-01"]
 sys.path.insert(0, str(ROOT / "src"))
+from pgforecast import receta
+sys.argv = ["scoreboard", "--from", receta.LABEL_START]         # Creo's training start (Receta)
 spec = importlib.util.spec_from_file_location("scoreboard_script", ROOT / "scripts" / "scoreboard.py"); M = importlib.util.module_from_spec(spec); spec.loader.exec_module(M)
 import lightgbm as lgb
 from pgforecast import creo, scoreboard as SB, sourcetables as ST
+R = M.R                  # the site's Receta definitions (the same object the scoreboard script uses)
 from pgforecast.rules import score_day
 
 OUT = ROOT / "data" / "creo"; OUT.mkdir(parents=True, exist_ok=True)
@@ -29,8 +31,8 @@ FEATURES = WEATHER + [f"rule_{k}" for k in creo.XC_RULES] + ["xc_pct", "doy", "f
 def load_hist_raw():
     """The short-lead archive (Historical Forecast API) for Mystic, flying-window hours only."""
     cols = list(dict.fromkeys(M.VARS + EXTRA))
-    raw = ST.legacy(ST.forecast_hist("mystic_launch", M.MODELS, cols))                       # source table src_forecast_hist (raw copy of fc)
-    return M.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
+    raw = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, cols))                       # source table src_forecast_hist (raw copy of fc)
+    return R.window(raw[raw["time_utc"] >= pd.Timestamp(M.FIRST) - pd.Timedelta(days=1)])
 
 
 def features_from_raw(raw, blank=()):
@@ -38,9 +40,9 @@ def features_from_raw(raw, blank=()):
     averaged over the models. `blank`: variables to treat as missing (to test with only what a forecast source offers); they are blanked after the gap-filling."""
     cols = list(dict.fromkeys(M.VARS + EXTRA)); rows = []
     for date, g in raw.groupby("date"):
-        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in M.MODELS if (g["model"] == m).any()}; per = []
+        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in receta.MODELS_DAILY if (g["model"] == m).any()}; per = []
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < M.MIN_HOURS: continue
+            if p["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
             h = {}
             for v in cols:                            # gaps (e.g. no boundary-layer height from ECMWF) are filled from the other models, as the dashboard does
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
@@ -50,8 +52,8 @@ def features_from_raw(raw, blank=()):
                     col.append(None if x is None or pd.isna(x) else float(x))
                 h[v] = col
             for v in blank: h[v] = [None] * len(hours)
-            r = score_day(h, M.rules, M.LAUNCH)
-            if r["xc"] is not None: per.append(creo.model_features(h, r, M.LAUNCH))
+            r = score_day(h, M.rules, R.launch_height_m)
+            if r["xc"] is not None: per.append(creo.model_features(h, r, R.launch_height_m))
         if per: rows.append(dict(date=date, n_models=len(per), **creo.day_features(per)))
     return pd.DataFrame(rows)
 
@@ -63,7 +65,7 @@ def forecast_features():
 def dataset(feats=None):
     """Labelled usable days with their forecast features (default: the short-lead archive)."""
     lab, _, _ = M.labels()
-    lab["free"] = [int(SB.is_free_day(d, M.HOLIDAYS)) for d in lab["date"]]
+    lab["free"] = [int(R.is_free_day(d)) for d in lab["date"]]
     df = lab.merge(forecast_features() if feats is None else feats, on="date", how="inner")
     df["year"] = df["date"].str[:4].astype(int); df["doy"] = pd.to_datetime(df["date"]).dt.day_of_year
     n0 = len(df); df = df[df["month_complete"] & df["best_km"].notna() & df["xc_pct"].notna()].reset_index(drop=True)

@@ -4,6 +4,7 @@ glider model and glider class letter. Airtime and speed are NOT in these pages (
 import re, html, sqlite3
 from datetime import datetime, timedelta
 from pathlib import Path
+from pgforecast import receta
 
 ROW = re.compile(r'<tr id="flight-(\d+)"[^>]*>(.*?)</tr>', re.S)
 SCHEMA = """CREATE TABLE IF NOT EXISTS xc_flight (
@@ -14,7 +15,7 @@ SCHEMA = """CREATE TABLE IF NOT EXISTS xc_flight (
   UNIQUE (date, start_time, pilot_hash, launch));
 CREATE TABLE IF NOT EXISTS xc_page_total (src_file TEXT PRIMARY KEY, site TEXT, month TEXT, xc_total INTEGER, rows INTEGER);  -- month: UTC month the search covers; xc_total: count XContest printed on that page
 -- class T = tandem: stored, but left out of XC grading (top-N, rankings, stats on achievements)
-CREATE VIEW IF NOT EXISTS xc_flight_graded AS SELECT * FROM xc_flight WHERE COALESCE(glider_class,'') <> 'T';"""
+CREATE VIEW IF NOT EXISTS xc_flight_graded AS SELECT * FROM xc_flight WHERE COALESCE(glider_class,'') <> '""" + receta.TANDEM_CLASS + """';"""   # tandem class from Receta
 
 def _txt(s): return html.unescape(re.sub(r"<[^>]+>", "", s)).strip()
 
@@ -44,7 +45,7 @@ def utc_month(date, start_time, offset):
     if m: dt -= (1 if m.group(1) == "+" else -1) * timedelta(hours=int(m.group(2)), minutes=int(m.group(3)))
     return dt.strftime("%Y-%m")
 
-MONTH_TOLERANCE = 2      # a month short by this many flights or fewer counts as complete (a few flights are always missing from the saved pages)
+MONTH_TOLERANCE = receta.MONTH_TOLERANCE      # a month short by this many flights or fewer counts as complete (defined in Receta)
 
 
 def is_complete(have, expected):

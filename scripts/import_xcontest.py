@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import xcontest
+from pgforecast import receta, xcontest
 from pgforecast.chatlog import store
 
 def warn_short(db):
@@ -16,7 +16,7 @@ def warn_short(db):
     bad = 0
     for site, month, exp, have in xcontest.check_totals(db):
         if not xcontest.is_complete(have, exp): bad += 1; print(f"  INCOMPLETE {site} {month}: saved {have} of {exp} - short by {exp - have}")
-        elif have < exp: print(f"  note    {site} {month}: saved {have} of {exp} - short by {exp - have}, counted as complete (tolerance {xcontest.MONTH_TOLERANCE})")
+        elif have < exp: print(f"  note    {site} {month}: saved {have} of {exp} - short by {exp - have}, counted as complete (tolerance {receta.MONTH_TOLERANCE})")
         elif have > exp: print(f"  note    {site} {month}: saved {have}, XContest says {exp} (+{have - exp}; saved pages may come from a later search)")
     print("all months complete" if not bad else f"{bad} month(s) still short"); return bad
 
@@ -25,7 +25,7 @@ def summary(db, week=None):
     exp = {(s, m): e for s, m, e, _ in xcontest.check_totals(db)}
     have = collections.Counter(); tand = collections.Counter()
     for s, d, tm, off, cl in q("SELECT site, date, start_time, utc_offset, glider_class FROM xc_flight"):
-        m = xcontest.utc_month(d, tm, off); have[(s, m)] += 1; tand[(s, m)] += cl == "T"
+        m = xcontest.utc_month(d, tm, off); have[(s, m)] += 1; tand[(s, m)] += cl == receta.TANDEM_CLASS
     print("flights per month (UTC month, as XContest counts) saved / XContest total:")
     for (s, m), n in sorted(have.items()): print(f"  {s} {m}  {n:4d} / {exp.get((s, m), '?')}   (incl. {tand[(s, m)]} tandem)")
     inc = q("SELECT site, month, xc_total, saved FROM xc_month_status WHERE complete=0 ORDER BY 1,2")

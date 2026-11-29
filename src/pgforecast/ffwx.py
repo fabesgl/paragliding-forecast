@@ -5,17 +5,18 @@ import datetime as dt
 from zoneinfo import ZoneInfo
 import numpy as np
 import pandas as pd
+from pgforecast import receta
 
 MPH = 1.609344
 FULL_MAX_GAP_S = 30      # a 10-minute row is "full" when its readings are at most this far apart (median); the station logs every ~11 s, long downloads are thinned to ~1 per 3-4 min
 COLUMNS = ["time_utc", "time_local", "resolution", "n_readings", "wind_min_kmh", "wind_avg_kmh", "wind_max_kmh", "wind_dir_deg", "temp_c", "dew_point_c", "pressure_hpa"]
 
 
-def local_to_utc(local_strings, tz="Australia/Melbourne"):
+def local_to_utc(local_strings, tz=None):
     """Local clock strings ('YYYY-MM-DD HH:MM:SS') in the file's order, NEWEST FIRST -> UTC datetimes.
     The hour that repeats when daylight saving ends cannot be told apart by the clock alone: walking back from the newest reading, the clock first
     falls through the repeated hour (second pass, standard time), then jumps forward again into the first pass (daylight time)."""
-    z = ZoneInfo(tz); out = []; fold = 1; prev = None
+    z = ZoneInfo(tz or receta.site().timezone); out = []; fold = 1; prev = None          # default: the Mystic site's zone (Receta)
     for s in local_strings:
         t = dt.datetime.fromisoformat(s)
         if prev is not None and t > prev + dt.timedelta(minutes=5): fold = 0 if _ambiguous(t, z) else fold   # clock jumped forward going back in time
@@ -29,7 +30,7 @@ def _ambiguous(t, z):
     return t.replace(tzinfo=z, fold=0).utcoffset() != t.replace(tzinfo=z, fold=1).utcoffset()
 
 
-def ten_minute(csv_df, tz="Australia/Melbourne"):
+def ten_minute(csv_df, tz=None):
     """The raw station table -> one row per 10-minute bin (UTC bins; Melbourne's offset is a whole number of hours so they match local bins).
     Wind min/max = lowest/highest reading in the bin; wind avg = mean; direction = speed-weighted vector mean (plain circular mean when calm)."""
     d = csv_df.copy()
@@ -48,7 +49,7 @@ def ten_minute(csv_df, tz="Australia/Melbourne"):
     calm = np.hypot(u, v) < 1e-9
     out["wind_dir_deg"] = np.degrees(np.arctan2(np.where(calm, su, u), np.where(calm, sv, v))) % 360
     out = out.round({"wind_min_kmh": 1, "wind_avg_kmh": 1, "wind_max_kmh": 1, "wind_dir_deg": 0, "temp_c": 1, "dew_point_c": 1, "pressure_hpa": 1}).reset_index()
-    z = ZoneInfo(tz)
+    z = ZoneInfo(tz or receta.site().timezone)
     out["time_utc"] = out["bin"].dt.strftime("%Y-%m-%dT%H:%MZ")
     out["time_local"] = [b.astimezone(z).strftime("%Y-%m-%d %H:%M") for b in out["bin"]]
     return out[COLUMNS]

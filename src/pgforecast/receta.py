@@ -1,0 +1,133 @@
+"""Receta: the one place that says how raw rows become daily summaries (stage 2 of raw data -> source tables -> Receta -> ...).
+
+What it holds
+  - Read from sites/<id>.yaml (Receta is the only code that reads these keys): time zone, launch height, flying window.
+  - Read from sites/<id>/calendar.yaml (only Receta reads this file): public holidays, comp weeks (bright_open), comp distance weight, unknown months.
+  - Values that used to live only in code: minimum window hours, the model lists, tandem class, "went XC" distance, month tolerance, label start date.
+  - The time gate's settings: each model's publish delay and the cut-off for each use (see timegate.py and scripts/time_gate_report.py).
+  - The shared helpers that apply them: Site.window() (flying-window hours of an hourly table) and Site.day_labels() (one labelled row per day).
+Where two scripts used different definitions, both are kept under their own names (MIN_HOURS_SCORED / MIN_HOURS_DASHBOARD, the three model lists)
+and listed in SPEC.md; nothing here changes a result.
+
+Pure standard library + PyYAML at import time: the GitHub daily job (no numpy, no data/ folder) imports it. Site.day_labels() reads flights only
+through the source-table loaders (pgforecast.sourcetables, imported when it is called), so it is a laptop-only helper."""
+import datetime as dt
+from functools import lru_cache
+from pathlib import Path
+from zoneinfo import ZoneInfo
+import yaml
+
+ROOT = Path(__file__).resolve().parent.parent.parent
+DEFAULT_SITE = "bright"
+
+# ---------- values that lived only in code (moved here; every script reads them from here) ----------
+MIN_HOURS_SCORED = 4            # of the 6 window hours: a model (or BARRA-C2) is scored for a day only with wind data in at least this many (scoreboard, Creo tests, rule tests)
+MIN_HOURS_DASHBOARD = 1         # the daily job scores a model with wind data in at least 1 window hour (it only skips a model with none). Disagrees with MIN_HOURS_SCORED; kept as it is.
+
+# Model lists, in the order each user has always had them (order changes float sums and the order of keys in written files). Three lists, kept as they are.
+MODELS_DAILY = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]   # the dashboard's models; also the scoreboard, Creo and the rule tests. GFS first = the "best model" for wording
+MODELS_SINGLE_RUNS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"]                  # Single Runs API models (Creo walk-forward part A)
+MODELS_RANKED = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]                       # the daily job's models without ACCESS-G, in the ranking order (model_weights.py, forecast_error_stations.py)
+
+TANDEM_CLASS = "T"              # XContest glider class of tandem flights: never counted in labels or grading
+XC_KM = 20.0                    # a day "went XC" when its best flight is at least this long (Creo's share curve and its panel text)
+MONTH_TOLERANCE = 2             # an XContest month short by this many saved flights or fewer still counts as complete
+LABEL_START = "2022-01-01"      # first day of the scoreboard (default --from) and of Creo's training/tests
+
+# ---------- time gate settings ----------
+# Publish delay per model: hours from a run's start until Open-Meteo has it. The largest delay seen in model_runs/log.csv (2026-11-24 to 11-28: ECMWF 8.2 h,
+# GFS 6.46 h, ICON 4.22 h), rounded up. tests/test_receta.py recomputes it from log.csv and fails if a newer delay is larger. ACCESS-G: never logged -> no delay
+# known, so its rows are "can't tell".
+PUBLISH_DELAY_H = {"ecmwf_ifs025": 9, "gfs_seamless": 7, "icon_seamless": 5}
+RUN_LOG_NAMES = {"ecmwf_ifs025": "ecmwf_ifs025", "ncep_gfs025": "gfs_seamless", "dwd_icon": "icon_seamless"}   # model_runs/log.csv name -> forecast table name
+# The daily job's evening run is scheduled at 08:45 UTC (.github/workflows/daily.yml; 19:45 AEDT / 18:45 AEST). A scheduled run never starts early, so the
+# forecast the job publishes for day D at lead N can only use what was known at 08:45 UTC on day D-N. (The runs actually fire 5-10 h late: SPEC.md §7.)
+JOB_EVENING_UTC = dt.time(8, 45)
+
+
+def cutoff_day_ahead(target_date, lead=1):
+    """The moment a lead-N forecast for local day `target_date` is made: 08:45 UTC on day D-N (timezone-aware UTC)."""
+    d = dt.date.fromisoformat(str(target_date)[:10]) - dt.timedelta(days=int(lead))
+    return dt.datetime.combine(d, JOB_EVENING_UTC, tzinfo=dt.timezone.utc)
+
+
+# Cut-off per use: what each script reads, which side of the data it is (input = what a prediction would see; label = the answer used to train;
+# truth = the answer used only to score) and the rule for its cut-off. scripts/time_gate_report.py applies these; nothing blocks yet (report mode).
+GATE_USES = {
+    "scoreboard (hist)": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1 (the dashboard's 'tomorrow')", barra="B score: same cut-off", labels="truth (not gated)"),
+    "scoreboard (prev d1/d2)": dict(inputs="src_forecast_prev", cutoff="day-ahead at the row's own lead", labels="truth (not gated)"),
+    "rule_tests": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", barra="same cut-off", labels="truth (not gated)"),
+    "Creo training: creo_test (LOYO)": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", labels="start of the test year (local)"),
+    "Creo training: creo_train": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", labels="the training run (now)"),
+    "Creo walk-forward: train side": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1 of the week's first day", labels="same cut-off"),
+    "Creo walk-forward: test side": dict(inputs="src_forecast_single (A), src_forecast_prev (B)", cutoff="day-ahead at the row's lead"),
+    "forecast_error": dict(inputs="src_forecast_hist + src_forecast_prev", cutoff="day-ahead (hist as lead 1, prev at its lead)", barra="truth (not gated)"),
+}
+
+
+def cutoff_year_start(year, tz):
+    """Leave-one-year-out: the model for test year Y would be trained before Y starts (local midnight, 1 January), as UTC."""
+    return dt.datetime(int(year), 1, 1, tzinfo=ZoneInfo(tz)).astimezone(dt.timezone.utc)
+
+
+def is_free_day(date, holidays):
+    """Saturday, Sunday or a listed public holiday (date strings)."""
+    return dt.date.fromisoformat(str(date)).weekday() >= 5 or str(date) in set(holidays)
+
+
+# ---------- per-site definitions ----------
+class Site:
+    """The in-scope definitions of one site. Get it with receta.site(id)."""
+
+    def __init__(self, site_id, root=None):
+        root = Path(root) if root else ROOT
+        cfg = yaml.safe_load((root / "sites" / f"{site_id}.yaml").read_text())
+        calp = root / "sites" / site_id / "calendar.yaml"
+        cal = (yaml.safe_load(calp.read_text()) or {}) if calp.exists() else {}
+        self.id = site_id
+        self.timezone = cfg["timezone"]
+        self.launch_height_m = cfg["launch_height_m"]
+        self.flying_window_local = tuple(cfg["flying_window_local"])            # ("11:00", "16:00"), both ends inclusive
+        self.window_hours = tuple(int(x[:2]) for x in self.flying_window_local)  # (11, 16): the scoreboard's hour test (minutes ignored, as before)
+        self.window_hour_range = range(self.window_hours[0], self.window_hours[1] + 1)
+        self.public_holidays = [str(d) for d in cal.get("public_holidays", [])]
+        self.comp_events = cal.get("bright_open", [])
+        if self.comp_events and "comp_distance_weight" not in cal: raise ValueError(f"sites/{site_id}/calendar.yaml lists comp weeks but no comp_distance_weight")
+        self.comp_distance_weight = cal.get("comp_distance_weight")
+        self.unknown_months = {str(m) for m in cal.get("unknown_months", [])}
+
+    def in_window_hhmm(self, hhmm):
+        """The daily job's test on a local 'HH:MM' string (string comparison, both ends inclusive)."""
+        return self.flying_window_local[0] <= hhmm <= self.flying_window_local[1]
+
+    def is_free_day(self, date):
+        """Saturday, Sunday or one of this site's public holidays."""
+        return is_free_day(date, self.public_holidays)
+
+    def window(self, df):
+        """Keep the flying-window hours of an hourly table with a naive-UTC `time_utc` column; adds the local `date`. (Was scoreboard.py window().)"""
+        loc = df["time_utc"].dt.tz_localize("UTC").dt.tz_convert(self.timezone)
+        df = df[(loc.dt.hour >= self.window_hours[0]) & (loc.dt.hour <= self.window_hours[1])].copy(); df["date"] = loc[df.index].dt.strftime("%Y-%m-%d"); return df
+
+    def day_labels(self, first, launch_id, root=None):
+        """One labelled row per judgeable day from `first` (see scoreboard.build_day_labels), read through the source-table loaders.
+        Returns (labels, number of days with an XContest day status, number of 'unknown' days from `first`). (Was scoreboard.py labels().)"""
+        from pgforecast import scoreboard as SB, sourcetables as ST
+        flights = ST.xcontest_rows("SELECT date, glider_class, distance_km FROM src_flight_xcontest WHERE site=? AND date>=?", (launch_id, first), root=root)
+        status, complete = ST.xcontest_status(launch_id, root=root)
+        igc = []
+        if ST.igc_exists(root=root):
+            igc = [d for (d,) in ST.igc_rows("SELECT DISTINCT date FROM src_flight_igc WHERE launch_site=? AND date>=?", (launch_id, first), root=root)]
+        last = max(status) if status else first
+        lab = SB.build_day_labels(flights, igc, status, complete, first, last, self.comp_events, self.comp_distance_weight, self.unknown_months)
+        return lab, len(status), sum(1 for d in status if d >= first and status[d] == "unknown")
+
+
+@lru_cache(maxsize=None)
+def _site(site_id, root):
+    return Site(site_id, root)
+
+
+def site(site_id=DEFAULT_SITE, root=None):
+    """The definitions of a site (read once per process)."""
+    return _site(site_id, str(root) if root else None)

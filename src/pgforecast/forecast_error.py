@@ -11,7 +11,6 @@ import pandas as pd
 SECTORS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]          # same 45-degree sectors as corrections.py
 SEASONS = {12: "summer", 1: "summer", 2: "summer", 3: "autumn", 4: "autumn", 5: "autumn",
            6: "winter", 7: "winter", 8: "winter", 9: "spring", 10: "spring", 11: "spring"}   # southern hemisphere
-LOCAL_HOURS = range(11, 17)                                       # 11:00..16:00 Victorian local time, inclusive
 KMH = 3.6
 
 # name -> (kind, unit). kind: 'speed' (ratio makes sense), 'add' (plain difference), 'dir' (circular)
