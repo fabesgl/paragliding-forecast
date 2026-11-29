@@ -1,5 +1,5 @@
 {
- "updated": "2026-11-29T01:41Z",
+ "updated": "2026-11-29T17:10Z",
  "min_days": 30,
  "n_days": 4,
  "ready": false,
@@ -12,8 +12,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.2,
-    "p_weighted_better": 0.57,
+    "mean_improvement_pct": 0.6,
+    "p_weighted_better": 0.68,
     "verdict": "not enough data"
    },
    "3-5 days": {
@@ -23,7 +23,7 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -6.1,
+    "mean_improvement_pct": -6.2,
     "p_weighted_better": 0.0,
     "verdict": "not enough data"
    }
@@ -36,8 +36,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.2,
-    "p_weighted_better": 0.34,
+    "mean_improvement_pct": -0.6,
+    "p_weighted_better": 0.23,
     "verdict": "not enough data"
    },
    "3-5 days": {
@@ -47,7 +47,7 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -4.7,
+    "mean_improvement_pct": -5.0,
     "p_weighted_better": 0.0,
     "verdict": "not enough data"
    }
@@ -60,8 +60,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.9,
-    "p_weighted_better": 0.58,
+    "mean_improvement_pct": -1.0,
+    "p_weighted_better": 0.54,
     "verdict": "not enough data"
    },
    "3-5 days": {
@@ -71,7 +71,7 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 3.8,
+    "mean_improvement_pct": 3.7,
     "p_weighted_better": 0.77,
     "verdict": "not enough data"
    }
@@ -84,7 +84,7 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.8,
+    "mean_improvement_pct": 0.9,
     "p_weighted_better": 0.96,
     "verdict": "not enough data"
    },
@@ -95,17 +95,17 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.1,
-    "p_weighted_better": 0.0,
+    "mean_improvement_pct": 0.7,
+    "p_weighted_better": 0.78,
     "verdict": "not enough data"
    }
   }
  },
  "score_differences": {
   "n": 18,
-  "mean_abs_xc_diff_avg_vs_weighted": 7.5,
-  "mean_abs_xc_diff_equal_blend_vs_weighted": 5.1,
-  "mean_abs_xc_diff_avg_vs_equal_blend": 11.4
+  "mean_abs_xc_diff_avg_vs_weighted": 6.6,
+  "mean_abs_xc_diff_equal_blend_vs_weighted": 6.1,
+  "mean_abs_xc_diff_avg_vs_equal_blend": 10.9
  },
  "notified": false
 }
