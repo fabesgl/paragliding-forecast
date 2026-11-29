@@ -67,6 +67,27 @@ def day_ahead_cutoffs(dates, lead):
     return (d + pd.Timedelta(hours=t.hour, minutes=t.minute)).dt.tz_localize("UTC")
 
 
+def model_day_filter(df, kind, lead, day_col="date", delays=None):
+    """The walk-forward test side's rule: a model's rows for a day are kept only if EVERY row of that model-day (the flying-window hours) passes the day-ahead
+    cut-off for `lead`; otherwise the model is left out for that day. df needs `model`, a local-date column (`day_col`) and what `kind` needs (issue_time_utc, or
+    valid_time_utc and lead_days). Returns (keep: boolean Series aligned to df, ok: Series indexed by (date, model) with True where the model-day passes)."""
+    g = classify(df, day_ahead_cutoffs(df[day_col], lead), kind, delays)
+    ok = (g == PASS).groupby([df[day_col], df["model"]]).all()
+    keep = pd.Series([bool(ok[(d, m)]) for d, m in zip(df[day_col], df["model"])], index=df.index) if len(df) else pd.Series(dtype=bool)
+    return keep, ok
+
+
+def gate_frame(raw, kind, lead, delays=None):
+    """The test side of the walk-forward: `raw` = hourly rows with `model`, `date` (local), `time_utc` (naive UTC valid hour) and, for kind 'issue', `issue_time_utc`.
+    Returns (kept, stats): `kept` = the rows of model-days that fully pass (same row order and columns; a model failing on one hour is left out for that day; a day with
+    no model left has no rows), stats = dict(days_before, days_after, models={model: (model-days kept, model-days)})."""
+    d = raw.copy(); d["valid_time_utc"] = d["time_utc"].dt.tz_localize("UTC"); d["lead_days"] = lead
+    keep, ok = model_day_filter(d, kind, lead, delays=delays)
+    kept = raw[keep.to_numpy()]
+    models = {m: (int(ok.xs(m, level="model").sum()), int(len(ok.xs(m, level="model")))) for m in sorted(ok.index.get_level_values("model").unique())} if len(ok) else {}
+    return kept, dict(days_before=int(raw["date"].nunique()), days_after=int(kept["date"].nunique()), models=models)
+
+
 def summary(groups, dates):
     """{group: (rows, first date, last date)} for the rows in each group; dates: a Series of date strings aligned with groups."""
     out = {}

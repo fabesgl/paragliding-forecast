@@ -6,6 +6,9 @@ What it holds
   - Values that used to live only in code: minimum window hours, the model lists, tandem class, "went XC" distance, month tolerance, label start date.
   - The time gate's settings: each model's publish delay and the cut-off for each use (see timegate.py and scripts/time_gate_report.py).
   - The shared helpers that apply them: Site.window() (flying-window hours of an hourly table) and Site.day_labels() (one labelled row per day).
+THE TIME-GATE RULE (switched on for the walk-forward test): rows the gate marks "can't tell" or "would block" may be used for training and for benchmarks
+labelled as such. They may never be test inputs for a number that claims day-ahead skill.
+
 Where two scripts used different definitions, both are kept under their own names (MIN_HOURS_SCORED / MIN_HOURS_DASHBOARD, the three model lists)
 and listed in SPEC.md; nothing here changes a result.
 
@@ -35,10 +38,12 @@ MONTH_TOLERANCE = 2             # an XContest month short by this many saved fli
 LABEL_START = "2022-01-01"      # first day of the scoreboard (default --from) and of Creo's training/tests
 
 # ---------- time gate settings ----------
-# Publish delay per model: hours from a run's start until Open-Meteo has it. The largest delay seen in model_runs/log.csv (2026-11-24 to 11-28: ECMWF 8.2 h,
-# GFS 6.46 h, ICON 4.22 h), rounded up. tests/test_receta.py recomputes it from log.csv and fails if a newer delay is larger. ACCESS-G: never logged -> no delay
-# known, so its rows are "can't tell".
-PUBLISH_DELAY_H = {"ecmwf_ifs025": 9, "gfs_seamless": 7, "icon_seamless": 5}
+# Publish delay per model: hours from a run's start until Open-Meteo has it. GFS and ICON: the largest delay seen in model_runs/log.csv (2026-11-24 to 11-28:
+# GFS 6.46 h, ICON 4.22 h), rounded up. ECMWF: 8.5 h (30 log entries, 11 distinct runs, 7.07 to 8.20 h). tests/test_receta.py recomputes the largest delay from
+# log.csv and FAILS if a logged delay is larger than the value here: that failure is the signal to revisit it. ACCESS-G: never logged -> no delay known, so its
+# rows are "can't tell".
+UNGATED_LABEL = "Inputs not time-gated: a benchmark, not a measure of day-ahead skill."      # first line of every report whose test inputs are not gated (scoreboard --lead d1/d2, creo_test LOYO, walk-forward benchmark)
+PUBLISH_DELAY_H = {"ecmwf_ifs025": 8.5, "gfs_seamless": 7, "icon_seamless": 5}
 RUN_LOG_NAMES = {"ecmwf_ifs025": "ecmwf_ifs025", "ncep_gfs025": "gfs_seamless", "dwd_icon": "icon_seamless"}   # model_runs/log.csv name -> forecast table name
 # The daily job's evening run is scheduled at 08:45 UTC (.github/workflows/daily.yml; 19:45 AEDT / 18:45 AEST). A scheduled run never starts early, so the
 # forecast the job publishes for day D at lead N can only use what was known at 08:45 UTC on day D-N. (The runs actually fire 5-10 h late: SPEC.md §7.)

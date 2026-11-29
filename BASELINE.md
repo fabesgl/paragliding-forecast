@@ -1,10 +1,12 @@
-# BASELINE.md — key results on 2026-11-28 (v2) and how to reproduce them
+# BASELINE.md — key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them
+
+**Update 2026-11-29 (tag `baseline-gated-v1`): the walk-forward test inputs are now time-gated** (SPEC.md §1.6: a model's rows for a day are used only if every flying-window hour was known by 08:45 UTC on day D−N; ECMWF 8.5 h, GFS 7 h, ICON 5 h after run start). Part A (Single Runs) loses no day and no model: its numbers are unchanged, and are now the *time-gated* headline. Part B (Previous Runs) has no run time, so the gate leaves it **0 test days**: its numbers below are an ungated benchmark, "not a measure of day-ahead skill". The leave-one-year-out and scoreboard `--lead d1/d2` reports now say so in their first line. Nothing else changed (scoreboard, rule tests, leave-one-year-out numbers, the Creo model, forecast error and model weights are byte-identical to the commit before).
 
 Tag: `baseline-2026-11-28-v2` (the first version, `baseline-2026-11-28`, is kept). v2 = the first baseline plus the fixes of the same day: the scoreboard now uses complete months only, `creo_review.py` and the dashboard track record ignore lead-0 rows, and three scripts no longer write into committed paths. Neither Creo's model nor the rules changed, so every Creo number below is identical to v1. All commands run from the project root. Numbers are rank correlation (Spearman) between a score and the day's best flown distance (nobody flew = 0 km; tandems excluded) unless stated. Higher is better; +1 is perfect.
 
 ## Headline number
 
-**Creo's walk-forward gain over the rules: +0.044 (95% range +0.006 to +0.085)**, Part A (day-ahead forecasts, full variables, 207 days, 2026-05-01 → 2026-11-25). The reduced-variable Part B gives +0.032 (−0.002 to +0.065) over 296 days. Walk-forward is the headline because it trains only on earlier days and tests on forecasts issued 1 and 2 days ahead, which is how Creo is used. The leave-one-year-out gain (+0.083) and the scoreboard (+0.64) are secondary: they use near-analysis "short lead" weather (leak L1 in `SPEC.md` §5.2, still open).
+**Creo's walk-forward gain over the rules: +0.044 (95% range +0.006 to +0.085), time-gated**, Part A (day-ahead forecasts known by the scheduled evening run, full variables, 207 days, 2026-05-01 → 2026-11-25). The reduced-variable Part B gives +0.032 (−0.002 to +0.065) over 296 days, but **not time-gated: a benchmark, not a measure of day-ahead skill** (its gated version has 0 days). Walk-forward is the headline because it trains only on earlier days and tests on forecasts issued 1 and 2 days ahead, which is how Creo is used. The leave-one-year-out gain (+0.083) and the scoreboard (+0.64) are secondary: they use near-analysis "short lead" weather (leak L1 in `SPEC.md` §5.2, still open).
 
 Everything below was rerun on 2026-11-28 from local data. Creo results were run twice and reproduce exactly; the scoreboard is now deterministic (same file under a different hash seed).
 
@@ -107,7 +109,7 @@ Note: these inputs are "short lead" forecasts; see leak L1 in `SPEC.md` §5. The
 
 ---
 
-## 3. Creo, walk-forward (HEADLINE: honest order in time, day-ahead inputs)
+## 3. Creo, walk-forward (HEADLINE: honest order in time, time-gated day-ahead inputs)
 
 Local data only; the whole run took **18 seconds**, so it was rerun (not copied). Command:
 
@@ -117,7 +119,7 @@ Local data only; the whole run took **18 seconds**, so it was rerun (not copied)
 
 Output: `data/creo/baseline_2026-11-28_v2.md` (identical to `baseline_2026-11-28.md` from v1; the default name `walkforward.md` still holds the earlier run, made before the westerly revert and unknown-months change). Reproduced exactly on a second run. Every week from 2025-12-01 the model is retrained on days before that week only; the week is predicted from forecasts issued 1 and 2 days ahead. The 95 % ranges resample whole days.
 
-### 3.1 Part A: Single Runs API, full variables, 207 days (2026-05-01 → 2026-11-25), 414 predictions, 31 retrainings
+### 3.1 Part A (time-gated): Single Runs API, full variables, 207 days (2026-05-01 → 2026-11-25), 414 predictions, 31 retrainings
 
 | Lead | Rules | Creo | Difference | 95% range |
 |---|---|---|---|---|
@@ -127,7 +129,7 @@ Output: `data/creo/baseline_2026-11-28_v2.md` (identical to `baseline_2026-11-28
 
 By month (both leads): May +0.060, Jun −0.029, Jul +0.041, Aug +0.103, Sep −0.076, Oct −0.070, Nov +0.059 (every monthly range includes zero except August).
 
-### 3.2 Part B: Previous Runs API, reduced variables (no 850/700 hPa, cloud, boundary layer), 296 days (2025-12-01 → 2026-11-23), 592 predictions, 45 retrainings
+### 3.2 Part B (benchmark, NOT time-gated: not a measure of day-ahead skill): Previous Runs API, reduced variables (no 850/700 hPa, cloud, boundary layer), 296 days (2025-12-01 → 2026-11-23), 592 predictions, 45 retrainings
 
 | Lead | Rules | Creo | Difference | 95% range |
 |---|---|---|---|---|
@@ -136,6 +138,17 @@ By month (both leads): May +0.060, Jun −0.029, Jul +0.041, Aug +0.103, Sep −
 | **1 and 2 together** | **+0.690** | **+0.722** | **+0.032** | **−0.002 to +0.065** |
 
 Same months as Part A: rules +0.694, Creo +0.720, difference +0.026 (−0.007 to +0.052).
+
+With the time gate on, Part B has 0 test days (Previous Runs rows carry no run time; no model-day passes all six window hours): "too few days to score".
+
+### 3.3 What the gate did to Part A
+
+| Lead | Test days before → after | Models kept (model-days passing / model-days) |
+|---|---|---|
+| 1 | 207 → 207 | ECMWF 236/236, GFS 237/237, ICON 237/237 |
+| 2 | 207 → 207 | the same |
+
+With ECMWF at 9 h (the first Receta value) every ECMWF row would have been dropped for 15 minutes; at 8.5 h (`tests/test_receta.py` fails if `model_runs/log.csv` shows a larger delay) none is. Rerun command: `.venv/bin/python scripts/creo_walkforward.py --out baseline_gated_v1` → `data/creo/baseline_gated_v1.md`.
 
 Incomplete months skipped: 2026-04 (A); 2026-01, 2026-04 (B).
 

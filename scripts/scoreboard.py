@@ -130,7 +130,7 @@ def main():
     df.to_csv(OUT / f"days{SUFFIX}.csv", index=False)
     both = df.dropna(subset=["xc_a", "xc_b"]); fmt_r = lambda r: "n/a" if r is None else f"{r:+.2f}"
     f0 = lambda v: f"{v:.0f}"; fp = lambda v: f"{v:.0f}%"
-    L = [f"# Scoreboard: {site} XC rules vs real flying", "",
+    L = ([receta.UNGATED_LABEL, ""] if LEAD != "hist" else []) + [f"# Scoreboard: {site} XC rules vs real flying", "",
          f"Made {dt.datetime.now():%Y-%m-%d %H:%M}. Rules: `sites/{site}/rules.yaml` as they are now. Forecast archive: `{LEAD}` (each model scored, then averaged; no live bias correction).",
          "Days with incomplete XContest data are skipped, not counted as 'nobody flew'. Tandems are excluded. No pilot names appear here.", ""]
     L += ["## Data", "",

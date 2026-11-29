@@ -137,8 +137,8 @@ def write(uneven):
         if s is None: L.append(f"| {use} | {src} | {side} | - | - | - | {leaks} | {note} |"); continue
         g = lambda k: cell(s[k]) if k in s else "0"
         L.append(f"| {use} | {src} | {side} | {g(TG.PASS)} | {g(TG.BLOCK)} | {g(TG.UNKNOWN)} | {leaks} | {note} |")
-    L += ["", "Note on the Single Runs rows: every ECMWF row would be blocked only by the rounding of its publish delay: 00 UTC + 9 h = 09:00 UTC, 15 min after the 08:45 UTC cut-off. "
-          "The ECMWF delays in `model_runs/log.csv` were 7.07–8.2 h, which would put it 33–101 min before the cut-off. GFS (7 h) and ICON (5 h) pass.", "",
+    L += ["", f"Note on the Single Runs rows: with ECMWF at {receta.PUBLISH_DELAY_H['ecmwf_ifs025']} h, a 00 UTC run is known at 08:30 UTC, 15 min before the 08:45 UTC cut-off, so every Single Runs row passes (GFS {receta.PUBLISH_DELAY_H['gfs_seamless']} h and ICON {receta.PUBLISH_DELAY_H['icon_seamless']} h pass with more room). "
+          "The ECMWF delays logged in `model_runs/log.csv` were 7.07–8.20 h (30 entries, 11 distinct runs); a logged delay above the Receta value fails `tests/test_receta.py`.", "",
           "Finding (not fixed here): the scheduled runs fire 5–10 h after the 08:45 / 20:45 UTC times in `daily.yml` (`gh run list --event schedule`: 01:40–03:17 and 17:10–18:50 UTC, 2026-11-25 → 11-29). A late run can only know more than the scheduled one, never less, so the cut-off uses the scheduled time.", ""]
     (OUT / "time_gate_report.md").write_text("\n".join(L) + "\n"); print("\n".join(L)); print(f"Written: {OUT / 'time_gate_report.md'}")
 

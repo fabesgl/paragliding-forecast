@@ -12,12 +12,12 @@ CUT = U("2026-01-09 08:45")            # day-ahead cut-off for 2026-01-10, lead 
 class TestKinds(unittest.TestCase):
     def test_issue_time_plus_publish_delay(self):
         df = pd.DataFrame({"model": ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "ecmwf_ifs025", "gfs_seamless", "bom_access_global"],
-                           "issue_time_utc": [U("2026-01-09 00:00"), U("2026-01-09 00:00"), U("2026-01-09 03:45"), U("2026-01-08 23:45"), pd.NaT, U("2026-01-08 00:00")]})
+                           "issue_time_utc": [U("2026-01-09 00:00"), U("2026-01-09 00:30"), U("2026-01-09 03:45"), U("2026-01-09 00:15"), pd.NaT, U("2026-01-08 00:00")]})
         g = TG.classify(df, CUT, "issue").tolist()
         self.assertEqual(g, [TG.PASS,           # 00 + 7 h = 07:00
-                             TG.BLOCK,          # 00 + 9 h = 09:00, after 08:45
+                             TG.BLOCK,          # 00:30 + 8.5 h = 09:00, after 08:45
                              TG.PASS,           # 03:45 + 5 h = 08:45 exactly: known at the cut-off counts as known
-                             TG.PASS,           # 23:45 + 9 h = 08:45
+                             TG.PASS,           # 00:15 + 8.5 h = 08:45 exactly
                              TG.UNKNOWN,        # no issue time
                              TG.UNKNOWN])       # ACCESS-G: no publish delay known
 
@@ -46,6 +46,46 @@ class TestKinds(unittest.TestCase):
     def test_summary(self):
         g = pd.Series([TG.PASS, TG.BLOCK, TG.PASS]); d = pd.Series(["2026-01-02", "2026-01-05", "2026-01-01"])
         s = TG.summary(g, d); self.assertEqual(s[TG.PASS], (2, "2026-01-01", "2026-01-02")); self.assertEqual(s[TG.UNKNOWN], (0, None, None))
+
+
+class TestModelDayGate(unittest.TestCase):
+    """The walk-forward test side: a model is used for a day only if every window hour passes; a day with no model left is dropped."""
+
+    def frame(self, rows):
+        """rows: (model, local date, UTC valid hour, run issue time). The window hours of local day 2026-01-10 (AEDT) are 00:00-05:00 UTC."""
+        return pd.DataFrame([dict(model=m, date=d, time_utc=pd.Timestamp(t), issue_time_utc=U(i)) for m, d, t, i in rows])
+
+    def hours(self, model, date, start, issue, n=6):
+        return [(model, date, pd.Timestamp(start) + pd.Timedelta(hours=h), issue) for h in range(n)]
+
+    def test_ecmwf_8_5_h_passes_a_00_utc_run_at_the_cutoff(self):
+        self.assertEqual(receta.PUBLISH_DELAY_H["ecmwf_ifs025"], 8.5)
+        df = pd.DataFrame({"model": ["ecmwf_ifs025"], "issue_time_utc": [U("2026-01-09 00:00")]})        # 00 UTC + 8.5 h = 08:30 UTC <= 08:45 UTC
+        self.assertEqual(TG.classify(df, CUT, "issue").tolist(), [TG.PASS])
+        late = pd.DataFrame({"model": ["ecmwf_ifs025"], "issue_time_utc": [U("2026-01-09 00:30")]})       # 09:00 UTC: after the cut-off
+        self.assertEqual(TG.classify(late, CUT, "issue").tolist(), [TG.BLOCK])
+
+    def test_a_failing_hour_leaves_the_model_out_for_that_day(self):
+        rows = self.hours("gfs_seamless", "2026-01-10", "2026-01-10 00:00", "2026-01-09 00:00") + self.hours("ecmwf_ifs025", "2026-01-10", "2026-01-10 00:00", "2026-01-09 00:00")
+        df = self.frame(rows); df.loc[(df["model"] == "ecmwf_ifs025") & (df.index == 8), "issue_time_utc"] = U("2026-01-09 06:00")        # ONE ecmwf hour is from a later run (known 14:30 UTC)
+        kept, st = TG.gate_frame(df, "issue", 1)
+        self.assertEqual(sorted(kept["model"].unique()), ["gfs_seamless"]); self.assertEqual(len(kept), 6)
+        self.assertEqual(st["models"], {"ecmwf_ifs025": (0, 1), "gfs_seamless": (1, 1)}); self.assertEqual((st["days_before"], st["days_after"]), (1, 1))
+        self.assertEqual(list(kept.columns), list(df.columns)); self.assertTrue(kept.index.is_monotonic_increasing)
+
+    def test_a_day_with_no_model_left_is_dropped(self):
+        rows = (self.hours("gfs_seamless", "2026-01-10", "2026-01-10 00:00", "2026-01-09 06:00") + self.hours("ecmwf_ifs025", "2026-01-10", "2026-01-10 00:00", "2026-01-09 06:00")    # both from the 06 UTC run: too late
+                + self.hours("gfs_seamless", "2026-01-11", "2026-01-11 00:00", "2026-01-10 00:00"))                                                                                   # day 2: GFS from the 00 UTC run of D-1, fine
+        # lead 1: day D's cut-off is 08:45 UTC on D-1; the 06 UTC run + 7 h = 13:00 UTC D-1 is after it for day 1, and the 2026-01-10 00 UTC run + 7 h = 07:00 UTC passes for day 2
+        kept, st = TG.gate_frame(self.frame(rows), "issue", 1)
+        self.assertEqual(sorted(kept["date"].unique()), ["2026-01-11"]); self.assertEqual((st["days_before"], st["days_after"]), (2, 1))
+
+    def test_prev_rows_never_pass_all_six_hours(self):
+        """Previous Runs rows: only the first window hours of a day can be shown to be on time, so the whole model-day is left out."""
+        rows = [("gfs_seamless", "2026-01-10", pd.Timestamp("2026-01-10 00:00") + pd.Timedelta(hours=h), None) for h in range(6)]      # window hours 00:00-05:00 UTC
+        df = self.frame(rows).drop(columns="issue_time_utc")
+        kept, st = TG.gate_frame(df, "prev", 1)       # bound = valid - 24 h + 7 h: 07:00 UTC D-1 (<= 08:45) for hour 00 and 01:00 .. 05:00 -> 08:00-12:00; only the first two pass
+        self.assertTrue(kept.empty); self.assertEqual(st["days_after"], 0); self.assertEqual(st["models"], {"gfs_seamless": (0, 1)})
 
 
 class TestDaylightSaving(unittest.TestCase):

@@ -149,7 +149,7 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 | `XC_KM` | 20 | code only | `creo_train.py` (share curve), `creo.py` (panel text "20 km+") |
 | `MONTH_TOLERANCE` | 2 | code only | `xcontest.py` (`xcontest.MONTH_TOLERANCE` is the same value), `import_xcontest.py` |
 | `LABEL_START` | 2022-01-01 | code only | `scoreboard.py` default `--from`, `creo_test.py` (Creo start); `creo_review.py` still overrides it with the log's first day |
-| `PUBLISH_DELAY_H`, `RUN_LOG_NAMES`, `JOB_EVENING_UTC`, `cutoff_day_ahead()`, `cutoff_year_start()`, `GATE_USES` | §1.6 | code only | `timegate.py`, `time_gate_report.py`; `RUN_LOG_NAMES` also gives `sourcetables.RUN_KEYS` |
+| `PUBLISH_DELAY_H` (ECMWF 8.5 h, GFS 7 h, ICON 5 h), `RUN_LOG_NAMES`, `JOB_EVENING_UTC`, `cutoff_day_ahead()`, `cutoff_year_start()`, `GATE_USES`, `UNGATED_LABEL` | §1.6 | code only | `timegate.py`, `time_gate_report.py`; `RUN_LOG_NAMES` also gives `sourcetables.RUN_KEYS` |
 
 **Where the old copies disagreed (kept as they were, not resolved):**
 1. Minimum window hours: the scoreboard, Creo and rule tests need wind data in 4 of the 6 hours; the dashboard scores a model with 1 or more. Two names: `MIN_HOURS_SCORED`, `MIN_HOURS_DASHBOARD`.
@@ -165,7 +165,7 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 `src/pgforecast/timegate.py` puts each row a use reads into one group for that use's cut-off: **pass** (known at or before it), **would block** (known after), **can't tell**. **Report mode only: it changes no data and blocks nothing.** `scripts/time_gate_report.py` writes `data/receta/time_gate_report.md` (local).
 
 When a row counts as known:
-- forecast with `issue_time_utc`: issue time + the model's **publish delay** (`receta.PUBLISH_DELAY_H`: ECMWF 9 h, GFS 7 h, ICON 5 h = the largest delay in `model_runs/log.csv`, 8.2 / 6.46 / 4.22 h, rounded up; `tests/test_receta.py` fails if a newer logged delay is larger). ACCESS-G: no delay known → can't tell.
+- forecast with `issue_time_utc`: issue time + the model's **publish delay** (`receta.PUBLISH_DELAY_H`: ECMWF **8.5 h** (30 log entries, 11 distinct runs, 7.07 to 8.20 h; changed from 9 h on 2026-11-29), GFS 7 h, ICON 5 h = the largest logged delay 6.46 / 4.22 h rounded up; `tests/test_receta.py` fails if a logged delay is larger than the value, which is the signal to revisit it). ACCESS-G: no delay known → can't tell.
 - `src_forecast_prev` (lead N): Open-Meteo defines `_previous_dayN` as "the value predicted N×24 hours before valid time" (https://open-meteo.com/en/docs/previous-runs-api) and does not say which run. So `valid − N×24 h + delay` is an upper bound: pass if it is at or before the cut-off, otherwise can't tell (never would block).
 - `src_forecast_hist` and any row with no issue time: can't tell.
 - observations and flights: `valid_time_utc` (take-off for flights). BARRA-C2: the end of the hourly mean (HH:30 stamp + 30 min).
@@ -184,11 +184,16 @@ When a row counts as known:
 | creo_test (LOYO) | XContest day status ("nobody flew") | 0 | 0 | 1,695 | L5 |
 | creo_train | `src_forecast_hist` / flights | 0 / 5,076 | 0 / 0 | 28,968 / 0 | L1, L10 |
 | walk-forward train (52 weeks) | `src_forecast_hist` / flights (week × row) | 0 / 241,676 | 0 / 0 | 1,339,260 / 0 | L1, L6 |
-| walk-forward test A (Single Runs) lead 1 / lead 2 | `src_forecast_single` | 2,844 / 2,844 | 1,416 / 1,416 (all ECMWF) | 0 | L1 |
+| walk-forward test A (Single Runs) lead 1 / lead 2 | `src_forecast_single` | 2,844 / 2,844 | 1,416 / 1,416 (all ECMWF) with ECMWF at 9 h; **0 with 8.5 h** (first report) | 0 | L1 |
 | walk-forward test B lead 1 / lead 2 | `src_forecast_prev` | 534 / 534 | 0 | 3,762 / 3,762 | L1 |
 | forecast_error | `src_forecast_hist` / `src_forecast_prev` (7 points) | 0 / 42,014 | 0 | 366,378 / 260,176 | L1 |
 
-New finding: every ECMWF Single Runs row would be blocked, but only by the rounding of its publish delay (00 UTC + 9 h = 09:00 UTC, 15 min after the 08:45 UTC cut-off; the logged delays 7.07–8.2 h would pass). The walk-forward's part A therefore gives ECMWF to a day-ahead forecast that, by the stored delay, the scheduled job could not quite have had.
+First-report finding (ECMWF at 9 h): every ECMWF Single Runs row was blocked by 15 min (00 UTC + 9 h = 09:00 UTC vs the 08:45 UTC cut-off). With ECMWF at 8.5 h (00 UTC + 8.5 h = 08:30 UTC) every Single Runs row passes.
+
+
+**The rule (2026-11-29).** Rows the gate marks "can't tell" or "would block" may be used for training and for benchmarks labelled as such. They may never be test inputs for a number that claims day-ahead skill. (Stated in `receta.py`'s docstring too.)
+
+**Gate on for the walk-forward test (switched on 2026-11-29; the only use switched on; every other use stays report-only).** `scripts/creo_walkforward.py`, test side, Part A (Single Runs, each lead) and Part B (Previous Runs, each lead): a model's rows for a day are used only if **every flying-window hour of that model-day passes** the gate (`timegate.model_day_filter` / `gate_frame`); otherwise that model is left out for that day. A day with no model left is dropped. The training side is not gated. A part or lead with fewer than 30 test days gets no number ("too few days to score", the threshold of `creo_review.py`). Previous Runs rows carry no run time, so for lead N only the first hours of a window can be shown to be on time (`valid − N×24 h + delay` ≤ 08:45 UTC on D−N) and no model-day passes all six hours: **the gated Part B has 0 test days**. Its ungated numbers are still printed, as "B (benchmark)", under the line "Inputs not time-gated: a benchmark, not a measure of day-ahead skill." (`receta.UNGATED_LABEL`), and so is the A-vs-B section's B row. The same line is the first line of the scoreboard `--lead d1/d2` reports and the leave-one-year-out report (`creo_test.py` `report.md`). The scoreboard `--lead hist` report is unchanged. Nothing in the daily job uses the gate (none of the seven scripts in `daily.yml` imports `timegate`).
 
 ---
 
@@ -225,7 +230,7 @@ New finding: every ECMWF Single Runs row would be blocked, but only by the round
 | `render.py` | Builds `docs/index.html` (`OPEN_DAYS = 3`) | job |
 | `creo.py` | Creo helpers: `model_features`, `day_features`, `predict_day`, `hard_limit`, rating words and calibration, panel text, bootstrap and Spearman helpers | job (if numpy+lightgbm), creo scripts |
 | `receta.py` | Receta: the in-scope definitions and the helpers `Site.window`, `Site.day_labels`, time-gate cut-offs and publish delays (§1.5) | job, every analysis script |
-| `timegate.py` | Time gate in report mode: `known_at`, `classify`, `day_ahead_cutoffs`, `summary` (§1.6) | `time_gate_report.py` |
+| `timegate.py` | Time gate: `known_at`, `classify`, `day_ahead_cutoffs`, `summary`; `model_day_filter` / `gate_frame` (on for the walk-forward test inputs; report-only elsewhere) (§1.6) | `creo_walkforward.py`, `time_gate_report.py` |
 | `scoreboard.py` | Pure scoreboard maths: bands, Spearman, `build_day_labels` (comp weight now required when comp days are given), misses; `is_free_day` = Receta's | scoreboard, Creo scripts |
 | `forecast_error.py` | Forecast-vs-BARRA maths, bilinear interpolation, height/lapse adjustment (`LOCAL_HOURS` moved to Receta) | forecast_error scripts, scoreboard |
 | `xcontest.py` | Parse saved XContest pages, month/day status | `import_xcontest.py` |
@@ -488,7 +493,7 @@ Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % 
 
 | # | Status |
 |---|---|
-| L1 | **Open.** Training still uses the short-lead archive. The walk-forward test (day-ahead test inputs) is the honest number. |
+| L1 | **Open for training** (it still uses the short-lead archive; no issue time to gate on). **Closed for the walk-forward test inputs (2026-11-29): they are time-gated** (§1.6 *The rule*), so the gated walk-forward Part A is the honest day-ahead number. The scoreboard d1/d2 and leave-one-year-out numbers are benchmarks and say so in their first line. |
 | L2 | **Open** (by design of the leave-one-year-out test). |
 | L3 | **Open.** The rules were not changed. |
 | L5 | **Open.** |

@@ -105,7 +105,7 @@ def bands(res):
 
 def main():
     df, n0 = dataset()
-    L = ["# Creo, first test (report only)", "", f"Made {pd.Timestamp.now():%Y-%m-%d}. LightGBM (shallow: {PARAMS['num_leaves']} leaves, depth {PARAMS['max_depth']}, {ROUNDS} rounds at {PARAMS['learning_rate']}, L2 {PARAMS['lambda_l2']}); settings fixed in advance, not tuned on the test years. Target: log(1 + best distance km) of the day, tandems excluded, nobody flew = 0 km.",
+    L = [receta.UNGATED_LABEL, "", "# Creo, first test (report only)", "", f"Made {pd.Timestamp.now():%Y-%m-%d}. LightGBM (shallow: {PARAMS['num_leaves']} leaves, depth {PARAMS['max_depth']}, {ROUNDS} rounds at {PARAMS['learning_rate']}, L2 {PARAMS['lambda_l2']}); settings fixed in advance, not tuned on the test years. Target: log(1 + best distance km) of the day, tandems excluded, nobody flew = 0 km.",
          "Features: forecast-side weather for 11:00-16:00 (wind at 10 m, 850 and 700 hPa as speed and direction sin/cos, gusts, temperature, dew point, cloud base, CAPE, rain, low/mid/high cloud), each XC rule's score, the XC %, day of year and a weekend/holiday flag. At prediction the flag is set to free day for every day. Rules' no-go (XC % = 0) forces Creo to 0.",
          f"Training days: labelled days 2022-2026 in months with complete XContest data ({len(df)} of {n0} with forecasts; every day of an incomplete month is dropped, flown days included). Comp-day distance weights applied (flight counts are not used, so `count_weight` plays no part).", ""]
     pooled = {}
