@@ -38,6 +38,7 @@ def make_project(root):
     with open(root / "observations" / "94889.csv", "w", newline="") as f:
         w = csv.writer(f); w.writerow(["obs_time_utc", "local_time", "air_temp", "apparent_t", "dewpt", "rel_hum", "wind_dir", "wind_spd_kmh", "gust_kmh", "press_qnh", "press_msl", "rain_trace", "cloud", "vis_km"])
         w.writerow(["2026-11-22T00:30:00Z", "20261122113000", "28.9", "28.7", "18.4", "53", "N", "17", "26", "1011.5", "1011.2", "0.0", "-", "10"]); w.writerow(["2026-11-22T01:00:00Z", "20261122120000", "29.0", "", "18.0", "50", "NNE", "15", "-", "1011.0", "1010.7", "0.0", "-", "10"])
+    (d / "ffwx" / "historic").mkdir(); (d / "ffwx" / "historic" / "seed.csv").write_text("id,Station,PowerOnIndex,Windspeedmph,WindspeedmphMax,WindspeedmphMin,Winddir,QNH,Tempc,Humidity,Battery,TimeMillis,CSQ\n1,1234,7,3.1,4,2,180,92000,12.5,60.1,13.3,1700000000000,20\n2,1234,8,2.0,3,1,181,92001,12.5,60.1,13.3,1700000011000,20\n3,1234,9,2.0,3,1,181,92001,12.5,60.1,13.3,1700000022000,20\n4,1234,9,2.5,3,1,181,92001,12.5,60.1,13.3,1700000022000,20\n")
     (d / "ffwx" / "mystic.csv").write_text("time_utc,time_local,resolution,n_readings,wind_min_kmh,wind_avg_kmh,wind_max_kmh,wind_dir_deg,temp_c,dew_point_c,pressure_hpa\n2026-10-27T22:20Z,2026-10-28 09:20,thinned,3,0.0,3.5,8.0,353.0,12.0,2.8,1020.2\n")
     # xcontest and igc
     x = sqlite3.connect(d / "xcontest_flights.sqlite")
@@ -269,6 +270,94 @@ class Failures(unittest.TestCase):
         r = subprocess.run([sys.executable, str(ROOT / "scripts" / "build_source_tables.py"), "--root", str(self.dir)], capture_output=True, text=True)
         self.assertNotEqual(r.returncode, 0); self.assertIn("BUILD FAILED. 2 problem(s)", r.stdout); self.assertIn("bad1.json.gz", r.stdout); self.assertIn("bad2.json", r.stdout)
         ok = subprocess.run([sys.executable, str(ROOT / "scripts" / "build_source_tables.py"), "--root", str(self.dir), "--verify"], capture_output=True, text=True); self.assertEqual(ok.returncode, 0)
+
+
+class FfwxRaw(unittest.TestCase):
+    """src_obs_ffwx_raw / src_obs_ffwx_conflicts from small made-up files in data/ffwx/historic (the real files are never read)."""
+    BASE = 1700000000000           # 2023-11-14T22:13:20Z
+    HEAD_A = "id,time,Station,PowerOnIndex,Windspeedmph,WindspeedmphMax,WindspeedmphMin,Winddir,QNH,Tempc,Humidity,Battery,TimeMillis,CSQ"
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); self.hist = self.dir / "data" / "ffwx" / "historic"; (self.hist / "seed.csv").unlink(); ST.forget_freshness()
+    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+
+    @staticmethod
+    def vals(wind="3.1"): return f"7,{wind},4,2,180,92000,12.5,60.1,13.3"          # PowerOnIndex..Battery
+    def a_row(self, i, ms, station="1234", wind="3.1", time="2023-11-15 09:13:20", csq="20", utc=None):
+        return f"{i},{time},{station},{self.vals(wind)},{ms},{csq}" + (f",{utc}" if utc is not None else "")
+    def write(self, name, lines, header=None): (self.hist / name).write_text("\n".join(([header] if header else []) + lines) + "\n")
+    def build(self): ST.forget_freshness(); return ST.build(self.dir, only=["obs_ffwx_raw"], log=lambda s: None)
+    def q(self, sql, *a):
+        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); r = c.execute(sql, a).fetchall(); c.close(); return r
+
+    def test_every_layout_gets_valid_time_from_time_millis(self):
+        b = self.BASE
+        self.write("a.csv", ['"1","2023-11-15 09:13:20","55","7","3.1","4","2","180","92000","12.5","60.1","13.3","%d","20"' % b], header=",".join(f'"{h}"' for h in self.HEAD_A.split(",")))      # layout A, every field quoted
+        self.write("b.csv", [f'2,"2023-11-15 09:13:31",1234,{self.vals()},{b + 11000},20,"2023-11-14 22:13:31"'], header=self.HEAD_A + ",TimeUTC")                                     # layout B
+        self.write("c.csv", [f"3,15,{self.vals()},{b + 22000},0"], header="id,Station,PowerOnIndex,Windspeedmph,WindspeedmphMax,WindspeedmphMin,Winddir,QNH,Tempc,Humidity,Battery,TimeMillis,CSQ")  # layout C
+        self.write("d.csv", [f'"4","2021-02-04 12:25:10","15","7","3.1","4","2","180","92000","12.5","60.1","13.3","{b + 33000}","0"', f'"5","2021-12-02 19:38:16","55","7","3.1","4","2","180","92000","12.5","60.1","13.3","{b + 44000}","0"'])  # no header, placeholder time
+        self.assertEqual(self.build(), {"obs_ffwx_raw": []}); ST.forget_freshness(); ST.require_fresh("src_obs_ffwx_raw", "src_obs_ffwx_conflicts", root=self.dir)
+        rows = {r[0]: r[1:] for r in self.q("SELECT time_millis, station, valid_time_utc, id, windspeed_mph, time_text, time_utc_text, clock_suspect, source_file FROM src_obs_ffwx_raw")}
+        self.assertEqual(rows[b], ("55", "2023-11-14T22:13:20Z", 1, 3.1, "2023-11-15 09:13:20", None, 0, "a.csv"))
+        self.assertEqual(rows[b + 11000][1:], ("2023-11-14T22:13:31Z", 2, 3.1, "2023-11-15 09:13:31", "2023-11-14 22:13:31", 0, "b.csv"))
+        self.assertEqual(rows[b + 22000][1:], ("2023-11-14T22:13:42Z", 3, 3.1, None, None, 0, "c.csv"))                         # layout C: no time text
+        self.assertEqual(rows[b + 33000][1:], ("2023-11-14T22:13:53Z", 4, 3.1, None, None, 0, "d.csv"))                         # placeholder -> NULL
+        self.assertEqual(rows[b + 44000][7], "d.csv"); self.assertEqual(rows[b + 44000][4], "2021-12-02 19:38:16")               # a real time text in the same file is kept
+        self.assertEqual(len(rows), 5); self.assertEqual(self.q("SELECT count(*) FROM src_obs_ffwx_conflicts"), [(0,)])
+
+    def test_values_as_received_and_original_files_untouched(self):
+        self.write("a.csv", [self.a_row(1, self.BASE, wind="27.2")], header=self.HEAD_A + ",TimeUTC".replace(",TimeUTC", "")); before = (self.hist / "a.csv").read_bytes()
+        self.build(); r = self.q("SELECT power_on_index, windspeed_mph, windspeed_mph_max, windspeed_mph_min, winddir, qnh, tempc, humidity, battery, csq FROM src_obs_ffwx_raw")[0]
+        self.assertEqual(r, (7.0, 27.2, 4.0, 2.0, 180.0, 92000.0, 12.5, 60.1, 13.3, 20.0)); self.assertEqual((self.hist / "a.csv").read_bytes(), before)
+
+    def test_exact_duplicates_stored_once_conflicts_go_to_conflicts_table(self):
+        b = self.BASE
+        self.write("a.csv", [self.a_row(1, b), self.a_row(2, b + 11000), self.a_row(3, b + 22000, wind="5.0"), self.a_row(4, b + 22000, wind="6.0"), self.a_row(5, b + 33000)], header=self.HEAD_A)
+        self.write("b.csv", [self.a_row(99, b + 11000), self.a_row(100, b + 44000)], header=self.HEAD_A)          # b+11000 repeats a.csv's reading (other id): same station, ms and values
+        self.write("c.csv", [self.a_row(7, b + 33000, station="55")], header=self.HEAD_A)                          # same millis, other station: not a duplicate
+        self.assertEqual(self.build(), {"obs_ffwx_raw": []})
+        main = self.q("SELECT station, time_millis, source_file FROM src_obs_ffwx_raw ORDER BY station, time_millis")
+        self.assertEqual(main, [("1234", b, "a.csv"), ("1234", b + 11000, "a.csv"), ("1234", b + 33000, "a.csv"), ("1234", b + 44000, "b.csv"), ("55", b + 33000, "c.csv")])   # the duplicate keeps the first file's copy
+        conf = self.q("SELECT station, time_millis, windspeed_mph, source_file, line_no FROM src_obs_ffwx_conflicts ORDER BY line_no")
+        self.assertEqual(conf, [("1234", b + 22000, 5.0, "a.csv", 4), ("1234", b + 22000, 6.0, "a.csv", 5)])      # both copies; none in the main table
+        self.assertEqual(self.q("SELECT count(*) FROM src_obs_ffwx_raw WHERE time_millis=?", b + 22000), [(0,)])
+
+    def test_byte_identical_copy_of_a_file_is_not_imported_twice(self):
+        self.write("a.csv", [self.a_row(1, self.BASE)], header=self.HEAD_A); shutil.copy(self.hist / "a.csv", self.hist / "a_copy.csv")
+        self.build(); self.assertEqual(self.q("SELECT count(*), min(source_file) FROM src_obs_ffwx_raw"), [(1, "a.csv")])
+
+    def test_backwards_step_flagged_for_every_row_until_back_above_last_good(self):
+        b = self.BASE; ms = [b, b + 10000, b + 20000, b + 5000, b + 6000, b + 7000, b + 30000, b + 40000]       # 3 rows below the last good reading (b+20000)
+        self.write("a.csv", [self.a_row(i, m) for i, m in enumerate(ms, 1)], header=self.HEAD_A); self.build()
+        got = dict(self.q("SELECT time_millis - ?, clock_suspect FROM src_obs_ffwx_raw", b))
+        self.assertEqual([got[m - b] for m in ms], [0, 0, 0, 1, 1, 1, 0, 0])
+        self.assertEqual(ST.flag_clock_glitches(ms), [0, 0, 0, 1, 1, 1, 0, 0])
+        self.assertEqual(ST.flag_clock_glitches([5, 3, 4, 5, 6]), [0, 1, 1, 1, 0])           # equal to the last good reading is still suspect: it must be above it
+        self.assertEqual(ST.flag_clock_glitches([1, 2, 3]), [0, 0, 0]); self.assertEqual(ST.flag_clock_glitches([]), [])
+
+    def test_glitch_state_does_not_carry_over_to_the_next_file(self):
+        b = self.BASE; self.write("a.csv", [self.a_row(1, b + 50000), self.a_row(2, b + 1000)], header=self.HEAD_A); self.write("b.csv", [self.a_row(3, b + 2000)], header=self.HEAD_A)
+        self.build(); self.assertEqual(dict(self.q("SELECT time_millis - ?, clock_suspect FROM src_obs_ffwx_raw", b)), {50000: 0, 1000: 1, 2000: 0})
+
+    def test_unreadable_row_fails_the_build_and_readers_stop(self):
+        b = self.BASE; self.write("a.csv", [self.a_row(1, b), self.a_row(2, b + 11000, wind="x"), "3,bad,line", self.a_row(4, "nan")], header=self.HEAD_A)
+        ST.forget_freshness(); ST.build(self.dir, only=["obs_ffwx_raw"], log=lambda s: None); ST.forget_freshness()
+        problems = ST.build(self.dir, only=["obs_ffwx_raw"], log=lambda s: None); self.assertTrue(problems["obs_ffwx_raw"], problems)
+        self.assertIn("a.csv: 3 unreadable row(s)", problems["obs_ffwx_raw"][0]); self.assertIn("line 3", problems["obs_ffwx_raw"][0])
+        ST.forget_freshness()
+        with self.assertRaises(ST.StaleSourceError): ST.require_fresh("src_obs_ffwx_raw", root=self.dir)
+        self.assertFalse((self.dir / "data" / "_ffwx_stage.sqlite").exists())
+        self.write("a.csv", [self.a_row(1, b)], header=self.HEAD_A); self.assertEqual(self.build(), {"obs_ffwx_raw": []})                  # fixed original: recovers
+
+    def test_unknown_header_fails(self):
+        self.write("a.csv", [self.a_row(1, self.BASE)], header=self.HEAD_A.replace("CSQ", "CSQ,Extra")); p = self.build()["obs_ffwx_raw"]; self.assertTrue(p); self.assertIn("unrecognised header", p[0])
+
+    def test_fingerprint_changes_when_a_file_is_added_and_other_tables_unchanged(self):
+        self.write("a.csv", [self.a_row(1, self.BASE)], header=self.HEAD_A); ST.forget_freshness(); ST.build(self.dir, log=lambda s: None); ST.forget_freshness(); ST.require_fresh("src_obs_ffwx_raw", root=self.dir)
+        before = {t: self.q(f"SELECT count(*) FROM {t}")[0][0] for t in ("src_obs_ffwx", "src_obs_bom", "src_forecast_hist", "src_flight_xcontest")}
+        self.write("b.csv", [self.a_row(2, self.BASE + 11000)], header=self.HEAD_A); ST.forget_freshness()
+        with self.assertRaises(ST.StaleSourceError): ST.require_fresh("src_obs_ffwx_raw", root=self.dir)
+        ST.build(self.dir, log=lambda s: None); self.assertEqual(self.q("SELECT count(*) FROM src_obs_ffwx_raw"), [(2,)])
+        self.assertEqual(before, {t: self.q(f"SELECT count(*) FROM {t}")[0][0] for t in before}); ST.verify(self.dir)
 
 
 if __name__ == "__main__":

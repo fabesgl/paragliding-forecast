@@ -27,7 +27,7 @@ ARCHIVE_MODELS = receta.MODELS_DAILY          # the daily job's models (Receta)
 RUN_KEYS = {table: log for log, table in receta.RUN_LOG_NAMES.items()}     # archive model -> name in model_runs (ACCESS-G has no run record; map in Receta)
 SINGLE_POINT = "mystic_launch"                # scripts/fetch_single_runs.py fetches Mystic only
 TIERS = {"src_forecast_hist": "regional", "src_forecast_prev": "regional", "src_forecast_archive": "regional", "src_forecast_single": "regional",
-         "src_reanalysis_barra_index": "regional", "src_obs_bom": "micro", "src_obs_ffwx": "micro",
+         "src_reanalysis_barra_index": "regional", "src_obs_bom": "micro", "src_obs_ffwx": "micro", "src_obs_ffwx_raw": "micro", "src_obs_ffwx_conflicts": "micro",
          "src_flight_xcontest": "micro", "src_flight_igc": "micro", "src_thermal_igc": "micro"}
 FC_KEYS = ("source", "lead_days", "point_key", "model", "time_utc")
 ID_RE = re.compile(r"^[A-Za-z0-9_]+$")
@@ -94,7 +94,7 @@ class Paths:
         self.root = Path(root) if root else DEFAULT_ROOT; d = self.root / "data"
         self.data = d; self.db = d / DB_NAME
         self.forecast = d / "forecast.sqlite"; self.single = d / "single_runs"; self.archive = self.root / "forecast_archive"; self.obs = self.root / "observations"
-        self.ffwx = d / "ffwx" / "mystic.csv"; self.xcontest = d / "xcontest_flights.sqlite"; self.igc = d / "igc_flights.sqlite"; self.barra = d / "barra2"
+        self.ffwx = d / "ffwx" / "mystic.csv"; self.ffwx_hist = d / "ffwx" / "historic"; self.xcontest = d / "xcontest_flights.sqlite"; self.igc = d / "igc_flights.sqlite"; self.barra = d / "barra2"
 
 
 def open_db(paths):
@@ -135,6 +135,8 @@ def fp_dir_files(folder, pattern, with_mtime=False):
 
 def fp_obs(p): return _sha([(f.name, _file_sha(f)) for f in sorted(p.obs.glob("*.csv"))])
 def fp_ffwx(p): return _sha(_file_sha(p.ffwx)) if p.ffwx.exists() else _sha(None)
+def fp_ffwx_raw(p):     # names, sizes and modification times only: hashing 2.6 GB on every freshness check would be too slow
+    return _sha([(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in sorted(p.ffwx_hist.glob("*.csv"))]) if p.ffwx_hist.exists() else _sha(None)
 def fp_barra(p): return fp_dir_files(p.barra, "*.nc", with_mtime=True) if p.barra.exists() else _sha(None)
 
 
@@ -153,10 +155,10 @@ FINGERPRINTS = {
     "src_forecast_hist": fp_forecast_db, "src_forecast_prev": fp_forecast_db,
     "src_forecast_archive": lambda p: fp_dir_files(p.archive, "*.json.gz") if p.archive.exists() else _sha(None),
     "src_forecast_single": lambda p: fp_dir_files(p.single, "*.json") if p.single.exists() else _sha(None),
-    "src_reanalysis_barra_index": fp_barra, "src_obs_bom": fp_obs, "src_obs_ffwx": fp_ffwx,
+    "src_reanalysis_barra_index": fp_barra, "src_obs_bom": fp_obs, "src_obs_ffwx": fp_ffwx, "src_obs_ffwx_raw": fp_ffwx_raw, "src_obs_ffwx_conflicts": fp_ffwx_raw,
     "src_flight_xcontest": fp_xcontest, "src_flight_igc": fp_igc, "src_thermal_igc": fp_igc}
 ORIGINAL_OF = {"src_forecast_hist": "data/forecast.sqlite", "src_forecast_prev": "data/forecast.sqlite", "src_forecast_archive": "forecast_archive/", "src_forecast_single": "data/single_runs/",
-               "src_reanalysis_barra_index": "data/barra2/", "src_obs_bom": "observations/", "src_obs_ffwx": "data/ffwx/mystic.csv", "src_flight_xcontest": "data/xcontest_flights.sqlite",
+               "src_reanalysis_barra_index": "data/barra2/", "src_obs_bom": "observations/", "src_obs_ffwx": "data/ffwx/mystic.csv", "src_obs_ffwx_raw": "data/ffwx/historic/", "src_obs_ffwx_conflicts": "data/ffwx/historic/", "src_flight_xcontest": "data/xcontest_flights.sqlite",
                "src_flight_igc": "data/igc_flights.sqlite", "src_thermal_igc": "data/igc_flights.sqlite"}
 
 
@@ -325,6 +327,132 @@ def build_obs_ffwx(con, p, rebuild=False):
     con.execute("BEGIN"); con.executemany(f"INSERT OR REPLACE INTO src_obs_ffwx VALUES (?,?,?,?,?,{','.join('?' * len(FFWX_REAL))})", rows); con.execute("COMMIT")
 
 
+# ---------------------------------------------------------------- FreeFlightWx historic files (raw, every reading)
+FFWX_RAW_VALUES = [("PowerOnIndex", "power_on_index"), ("Windspeedmph", "windspeed_mph"), ("WindspeedmphMax", "windspeed_mph_max"), ("WindspeedmphMin", "windspeed_mph_min"), ("Winddir", "winddir"),
+                   ("QNH", "qnh"), ("Tempc", "tempc"), ("Humidity", "humidity"), ("Battery", "battery"), ("CSQ", "csq")]     # (column in the files, column here); all kept as received (wind in mph, QNH as given)
+FFWX_RAW_STD = ["id", "time", "Station", "PowerOnIndex", "Windspeedmph", "WindspeedmphMax", "WindspeedmphMin", "Winddir", "QNH", "Tempc", "Humidity", "Battery", "TimeMillis", "CSQ"]   # layout of the file with no header row
+FFWX_RAW_KNOWN = set(FFWX_RAW_STD) | {"TimeUTC"}
+FFWX_PLACEHOLDER_TIME = "2021-02-04 12:25:10"     # fixed `time` text in the early rows of the header-less file (not a clock reading): stored as NULL
+FFWX_RAW_CHUNK = 200_000
+NOTES = {}                                          # group -> lines build() logs after the group is done (counts the build found)
+
+
+def flag_clock_glitches(millis):
+    """clock_suspect flags (0/1) for the TimeMillis values of ONE file in file order. A backwards step (a value below the last good reading) starts a glitch; every row is flagged
+    until TimeMillis is back above that last good reading. Rows in a glitch never move the last good reading."""
+    g = _GlitchFlagger(); return [g.step(ms) for ms in millis]
+
+
+class _GlitchFlagger:
+    def __init__(self): self.last_good = None; self.in_glitch = False
+    def step(self, ms):
+        if self.in_glitch and ms > self.last_good: self.in_glitch = False
+        elif not self.in_glitch and self.last_good is not None and ms < self.last_good: self.in_glitch = True
+        if self.in_glitch: return 1
+        self.last_good = ms; return 0
+
+
+def _ffwx_raw_rows(path, fid):
+    """Yield (row tuple, None) per readable data row of one historic file, or (None, (line, reason)) for an unreadable one. Streams; never holds the file."""
+    with open(path, newline="", encoding="utf-8") as fh:
+        rd = csv.reader(fh); first = next(rd, None)
+        if first is None: raise ValueError("empty file")
+        headerless = first[0].strip().isdigit()
+        if headerless:
+            if len(first) != len(FFWX_RAW_STD): raise ValueError(f"no header row and {len(first)} fields (expected {len(FFWX_RAW_STD)})")
+            header = FFWX_RAW_STD; pending = [first]; ln = 0
+        else:
+            header = [h.strip() for h in first]; pending = []; ln = 1
+            if len(set(header)) != len(header) or set(header) - FFWX_RAW_KNOWN or {"id", "Station", "TimeMillis"} - set(header) or {v for v, _ in FFWX_RAW_VALUES} - set(header):
+                raise ValueError(f"unrecognised header: {header}")
+        ix = {h: i for i, h in enumerate(header)}; n = len(header); ti = ix.get("time"); ui = ix.get("TimeUTC"); vi = [ix[v] for v, _ in FFWX_RAW_VALUES]
+        def gen():
+            yield from pending
+            yield from rd
+        for r in gen():
+            ln += 1
+            try:
+                if len(r) != n: raise ValueError(f"{len(r)} fields, expected {n}")
+                ms = int(r[ix["TimeMillis"]]); rid = int(r[ix["id"]]); st = r[ix["Station"]].strip()
+                if not st: raise ValueError("empty Station")
+                if not 946684800000 <= ms <= 4102444800000: raise ValueError(f"TimeMillis {ms} outside 2000-2100")
+                vals = [float(r[i]) for i in vi]
+                vh = int.from_bytes(hashlib.blake2b("|".join(r[i] for i in vi).encode(), digest_size=7).digest(), "big")
+                tt = r[ti] if ti is not None else None
+                if tt is not None and headerless and tt == FFWX_PLACEHOLDER_TIME: tt = None
+                if tt is not None and not tt.strip(): tt = None
+                yield (fid, ln, st, ms, rid, vh, *vals, tt, r[ui] if ui is not None else None, None), None
+            except Exception as e: yield None, (ln, f"{type(e).__name__}: {e}")
+
+
+def build_obs_ffwx_raw(con, p, rebuild=False):
+    """src_obs_ffwx_raw + src_obs_ffwx_conflicts from data/ffwx/historic/*.csv: every reading, raw (values as received, wind in mph). valid_time_utc comes from TimeMillis only (the `time`
+    column is local in some files, UTC in others, a placeholder in one). Key (station, time_millis): exact duplicates (same station, TimeMillis and all ten values) are stored once; a key with
+    different values goes to the conflicts table only. clock_suspect: see flag_clock_glitches (per file, file order; an exact duplicate is suspect if any copy was). Rebuilt whole every time."""
+    vcols = [c for _, c in FFWX_RAW_VALUES]
+    cols = f"station TEXT NOT NULL, time_millis INTEGER NOT NULL, valid_time_utc TEXT NOT NULL, id INTEGER, {', '.join(c + ' REAL' for c in vcols)}, time_text TEXT, time_utc_text TEXT, clock_suspect INTEGER NOT NULL, source_file TEXT NOT NULL"
+    for t in ("src_obs_ffwx_raw", "src_obs_ffwx_conflicts"): con.execute(f"DROP TABLE IF EXISTS {t}")
+    con.execute(f"CREATE TABLE src_obs_ffwx_raw ({cols}, PRIMARY KEY (station, time_millis))")
+    con.execute(f"CREATE TABLE src_obs_ffwx_conflicts ({cols}, line_no INTEGER NOT NULL)")
+    files = sorted(p.ffwx_hist.glob("*.csv")) if p.ffwx_hist.exists() else []
+    if not files: return []
+    stage_path = p.data / "_ffwx_stage.sqlite"; stage_path.unlink(missing_ok=True); problems = []
+    # byte-identical copies are read once (the later name is recorded, not imported)
+    seen = {}; use = []; skipped = []
+    for f in files:
+        key = (f.stat().st_size, _stream_sha(f))
+        if key in seen: skipped.append(f"{f.name} is byte-identical to {seen[key]}: not imported")
+        else: seen[key] = f.name; use.append(f)
+    st = sqlite3.connect(stage_path, isolation_level=None); st.execute("PRAGMA journal_mode=OFF"); st.execute("PRAGMA synchronous=OFF")
+    try:
+        st.execute(f"CREATE TABLE stg (fid INT, ln INT, station TEXT, ms INT, id INT, vh INT, {', '.join(c + ' REAL' for c in vcols)}, time_text TEXT, time_utc_text TEXT, glitch INT)")
+        st.execute("CREATE TABLE names (fid INT, name TEXT)"); st.executemany("INSERT INTO names VALUES (?,?)", [(i, f.name) for i, f in enumerate(use)])
+        ph = ",".join("?" * (len(vcols) + 9))
+        for fid, f in enumerate(use):
+            buf = []; bad = []; nbad = 0; flagger = _GlitchFlagger(); st.execute("BEGIN")
+            try:
+                for row, err in _ffwx_raw_rows(f, fid):
+                    if err:
+                        nbad += 1
+                        if len(bad) < 3: bad.append(err)
+                        continue
+                    buf.append(row[:-1] + (flagger.step(row[3]),))
+                    if len(buf) >= FFWX_RAW_CHUNK: st.executemany(f"INSERT INTO stg VALUES ({ph})", buf); buf = []
+                if buf: st.executemany(f"INSERT INTO stg VALUES ({ph})", buf)
+            except Exception as e: problems.append(f"{f.name}: unreadable ({type(e).__name__}: {e})"); st.execute("ROLLBACK"); continue
+            st.execute("COMMIT")
+            if nbad: problems.append(f"{f.name}: {nbad:,} unreadable row(s), e.g. " + "; ".join(f"line {ln}: {why}" for ln, why in bad))
+        if problems: return problems
+        st.execute("CREATE INDEX stg_k ON stg(station, ms)")
+        st.execute("CREATE TABLE agg AS SELECT station, ms, count(DISTINCT vh) nv, min(fid * 10000000000 + ln) pick, max(glitch) gl FROM stg GROUP BY station, ms")
+        st.execute("CREATE UNIQUE INDEX agg_k ON agg(station, ms)")
+        st.execute("ATTACH DATABASE ? AS dst", (str(p.db),))
+        sel = "s.station, s.ms, strftime('%Y-%m-%dT%H:%M:%SZ', s.ms / 1000, 'unixepoch'), s.id, " + ", ".join("s." + c for c in vcols) + ", s.time_text, s.time_utc_text, "
+        st.execute("BEGIN")
+        st.execute(f"INSERT INTO dst.src_obs_ffwx_raw SELECT {sel} a.gl, n.name FROM stg s JOIN agg a ON a.station = s.station AND a.ms = s.ms AND a.pick = s.fid * 10000000000 + s.ln JOIN names n ON n.fid = s.fid WHERE a.nv = 1")
+        st.execute(f"INSERT INTO dst.src_obs_ffwx_conflicts SELECT {sel} s.glitch, n.name, s.ln FROM stg s JOIN agg a ON a.station = s.station AND a.ms = s.ms JOIN names n ON n.fid = s.fid WHERE a.nv > 1")
+        st.execute("COMMIT")
+        notes = list(skipped)
+        for station, rows, uniq, nconf, rconf, gl in st.execute("SELECT s.station, count(*), count(DISTINCT s.ms), (SELECT count(*) FROM agg a WHERE a.station = s.station AND a.nv > 1), "
+                                                                "(SELECT sum(a.cnt) FROM (SELECT station, ms, count(*) cnt FROM stg g WHERE g.station = s.station GROUP BY ms HAVING count(DISTINCT vh) > 1) a), sum(s.glitch) FROM stg s GROUP BY s.station ORDER BY s.station").fetchall():
+            kept = st.execute("SELECT count(*) FROM dst.src_obs_ffwx_raw WHERE station=?", (station,)).fetchone()[0]
+            susp = st.execute("SELECT count(*) FROM dst.src_obs_ffwx_raw WHERE station=? AND clock_suspect=1", (station,)).fetchone()[0]
+            notes.append(f"station {station}: {rows:,} rows read, {kept:,} stored, {rows - kept - (rconf or 0):,} exact duplicates removed, {nconf:,} conflicting keys ({rconf or 0:,} rows to src_obs_ffwx_conflicts), clock_suspect {susp:,}")
+        NOTES["obs_ffwx_raw"] = notes
+        st.execute("DETACH DATABASE dst")
+    finally:
+        st.close(); stage_path.unlink(missing_ok=True)
+    return []
+
+
+def _stream_sha(path):
+    h = hashlib.sha1()
+    with open(path, "rb") as fh:
+        for b in iter(lambda: fh.read(1 << 22), b""): h.update(b)
+    return h.hexdigest()
+
+
+
 def _copy_sqlite_table(con, src_path, table, newname, stamp_fn, extra_cols_sql, retrieved_fn=None, order="rowid"):
     """Replace `newname` by a copy of `table` in the original sqlite file: same columns in the same order, plus valid_time_utc and retrieved_at_utc. Rows without a computable valid time are skipped and returned."""
     ro = _ro(src_path); info = list(ro.execute(f"PRAGMA table_info({table})")); names = [r[1] for r in info]
@@ -397,6 +525,7 @@ def build_barra_index(con, p, rebuild=False):
 
 BUILDERS = [("forecast_db", ["src_forecast_hist", "src_forecast_prev"], build_forecast_fc), ("archive", ["src_forecast_archive"], build_forecast_archive),
             ("single", ["src_forecast_single"], build_forecast_single), ("obs_bom", ["src_obs_bom"], build_obs_bom), ("obs_ffwx", ["src_obs_ffwx"], build_obs_ffwx),
+            ("obs_ffwx_raw", ["src_obs_ffwx_raw", "src_obs_ffwx_conflicts"], build_obs_ffwx_raw),
             ("xcontest", ["src_flight_xcontest"], build_flight_xcontest), ("igc", ["src_flight_igc", "src_thermal_igc"], build_flight_igc), ("barra", ["src_reanalysis_barra_index"], build_barra_index)]
 
 
@@ -417,6 +546,7 @@ def build(root=None, only=None, rebuild=False, log=print):
                 log(f"  {group}: FAILED ({len(res)} problems)"); continue
             for t in tables: _set_meta(con, t, fp[t], "valid_time_utc")
             log(f"  {group}: done")
+            for note in NOTES.pop(group, []): log(f"    {note}")
     finally: con.close()
     return problems
 
@@ -576,7 +706,7 @@ def verify(root=None):
     p = Paths(root); con = sqlite3.connect(p.db); out = {}
     keys = {"src_forecast_hist": "point_key, model, valid_time_utc", "src_forecast_prev": "lead_days, point_key, model, valid_time_utc", "src_forecast_archive": "archive_file, point_key, model, valid_time_utc",
             "src_forecast_single": "issue_time_utc, point_key, model, valid_time_utc", "src_reanalysis_barra_index": "box, variable, month", "src_obs_bom": "station_id, valid_time_utc",
-            "src_obs_ffwx": "valid_time_utc", "src_flight_xcontest": "flight_id", "src_flight_igc": "src_file", "src_thermal_igc": "src_file, n"}
+            "src_obs_ffwx": "valid_time_utc", "src_obs_ffwx_raw": "station, time_millis", "src_obs_ffwx_conflicts": "station, time_millis, source_file, line_no", "src_flight_xcontest": "flight_id", "src_flight_igc": "src_file", "src_thermal_igc": "src_file, n"}
     for t in TIERS:
         if not con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone(): continue
         n, lo, hi, nnull = con.execute(f"SELECT count(*), min(valid_time_utc), max(valid_time_utc), sum(valid_time_utc IS NULL) FROM {t}").fetchone()

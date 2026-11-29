@@ -153,6 +153,10 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
+**FreeFlightWx station history (2026-11-30):** every reading in `data/ffwx/historic/` is now in the source table `src_obs_ffwx_raw` (raw, mph; duplicates stored once, conflicts in `src_obs_ffwx_conflicts`, `clock_suspect` flag). Nothing reads it yet; it is groundwork for TODO item 6.
+
+---
+
 ## What happens next
 
 Fixed dates already in `TODO.md`: about 2026-12-26 read the model-weighting review and decide; about 2026-12-28 run the Creo review; ask the Mystic station owner for readings. Nothing else is added here.
