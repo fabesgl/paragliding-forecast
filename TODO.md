@@ -21,6 +21,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 13. [x] Switch the live XC rules to the data-built set (done 2026-11-30: rules-v4; acro unchanged; Creo paused; `rule_tests.py` retired; DECISIONS 2026-11-30)
 14. [ ] Retrain Creo on rules-v4 and unpause it: update `creo.XC_RULES`/`COMPONENTS`/`FACTORS` to the new rule names, rerun `creo_test.py`, `creo_walkforward.py` and `creo_train.py` on rules-v4 (2022-2023 is in-sample for the new limits), record `rules_version` per model version in `creo_model.json`, then set `creo: on` in `sites/bright.yaml`
 15. [ ] Rule refit cycle (build after the switch): rebuild the data-built XC limits with scripts/rules_build.py on all complete months up to a cut-off; test the rebuild against the live set on the most recent months it never saw, using time-gated day-ahead forecasts; adopt only if it ranks days better with the 95% range above zero; then retrain and recheck Creo. Monthly. Safety limits are never refitted.
+16. [ ] Build and test the hybrid XC rules (rules-v5 candidate)
 
 ## Ongoing
 - [ ] Keep CLAUDE.md, README and tests current
