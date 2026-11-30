@@ -20,7 +20,7 @@ def collect(csv_text, out_file, now):
     import pandas as pd
     raw = pd.read_csv(io.StringIO(csv_text)); missing = [c for c in ffwx.EXPECT_COLUMNS if c not in raw.columns]
     if missing or raw.empty: raise ValueError(f"the CSV has no data or lacks columns {missing}")
-    ten = ffwx.ten_minute(raw); rows = ffwx.bom_rows(ten)
+    ten = ffwx.ten_minute(raw); rows = ffwx.bom_rows(ten, ffwx.dir_bins(raw))
     print(f"Downloaded {len(raw):,} readings = {len(ten):,} ten-minute rows ({(ten['resolution'] == 'full').sum():,} full, {(ten['resolution'] == 'thinned').sum():,} thinned); {len(rows):,} complete full rows to save.")
     if not rows: raise ValueError("no complete full-resolution rows in the download")
     existing = {}

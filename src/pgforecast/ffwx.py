@@ -88,18 +88,37 @@ BOM_COLS = ["obs_time_utc", "local_time", "air_temp", "apparent_t", "dewpt", "re
 def _num(x): return "" if x is None or pd.isna(x) else str(float(x))
 
 
-def bom_rows(ten):
+COMPASS16 = ["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"]     # the BOM files' wind_dir words (16 points, no "CALM" written here)
+
+
+def compass(deg):
+    """Degrees -> the BOM's 16-point word (N = 348.75 to 11.25). Empty string for a missing value."""
+    return "" if deg is None or pd.isna(deg) else COMPASS16[int(((float(deg) % 360) + 11.25) // 22.5) % 16]
+
+
+def dir_bins(csv_df, tz=None):
+    """The raw station table -> set of time_utc bin labels (same labels as ten_minute()) with at least one valid Winddir reading (0 to 360). ten_minute() gives 0 deg for a bin
+    with none, which looks like a north wind; bom_rows() uses this set to leave wind_dir empty for those bins."""
+    d = csv_df.copy(); d["t"] = pd.to_datetime(local_to_utc(d["Date_Time"].tolist(), tz)); d["dir"] = pd.to_numeric(d["Winddir"], errors="coerce")
+    d = d[d["dir"].between(0, 360)]
+    return set(d["t"].dt.floor("10min").dt.strftime("%Y-%m-%dT%H:%MZ"))
+
+
+def bom_rows(ten, dir_valid=None):
     """ten_minute() output -> rows in the BOM column layout, as dicts. ONLY resolution = full rows (thinned rows average a handful of readings: unreliable for wind average and
     direction as well as gusts). The first and last 10-minute bins of a download are partial by construction (the window starts and ends mid-bin), so they are left out; the next
     run's 24 h window re-covers them. obs_time_utc = bin start, with seconds. local_time = BOM style YYYYMMDDHHMMSS. wind_spd_kmh = 10-minute mean, gust_kmh = highest reading, press_qnh =
-    the station's pressure (hPa, as the page gives it; NOT converted to mean sea level). Every other column stays empty (press_msl too)."""
+    the station's pressure (hPa, as the page gives it; NOT converted to mean sea level). wind_dir = ten_minute()'s vector-mean direction as the BOM's 16-point word (compass()); left empty
+    when the bin has no valid direction reading (`dir_valid` = dir_bins() of the raw table; None = unknown, so empty) and when the 10-minute mean wind is 0 (the BOM files write CALM only
+    at speed 0, but no threshold is stated anywhere, so calm bins stay empty rather than guessed). Every other column stays empty (press_msl too)."""
     t = ten.sort_values("time_utc").reset_index(drop=True)
     t = t.iloc[1:-1] if len(t) >= 3 else t.iloc[0:0]
     out = []
     for r in t[t["resolution"] == "full"].itertuples():
         row = {c: "" for c in BOM_COLS}
         row.update(obs_time_utc=r.time_utc.replace("Z", ":00Z"), local_time=r.time_local.replace("-", "").replace(" ", "").replace(":", "") + "00",
-                   air_temp=_num(r.temp_c), dewpt=_num(r.dew_point_c), wind_spd_kmh=_num(r.wind_avg_kmh), gust_kmh=_num(r.wind_max_kmh), press_qnh=_num(r.pressure_hpa))
+                   air_temp=_num(r.temp_c), dewpt=_num(r.dew_point_c), wind_dir=compass(r.wind_dir_deg) if dir_valid is not None and r.time_utc in dir_valid and not r.wind_avg_kmh == 0 else "",
+                   wind_spd_kmh=_num(r.wind_avg_kmh), gust_kmh=_num(r.wind_max_kmh), press_qnh=_num(r.pressure_hpa))
         out.append(row)
     return out
 

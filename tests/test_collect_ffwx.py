@@ -19,14 +19,15 @@ def station_csv(start_local, minutes, step_s=11, thin_from=None, wind=10.0):
 
 class Convert(unittest.TestCase):
     def test_conversion_to_the_bom_columns(self):
-        ten = ffwx.ten_minute(pd.read_csv(io.StringIO(station_csv("2026-11-27 09:00:05", 60, wind=10.0))))
-        rows = ffwx.bom_rows(ten); r = rows[0]
+        raw = pd.read_csv(io.StringIO(station_csv("2026-11-27 09:00:05", 60, wind=10.0))); ten = ffwx.ten_minute(raw)
+        rows = ffwx.bom_rows(ten, ffwx.dir_bins(raw)); r = rows[0]
         self.assertEqual(list(r), ffwx.BOM_COLS)
         self.assertEqual(r["obs_time_utc"], "2026-11-26T22:10:00Z")                    # seconds written; 09:10 AEDT = 22:10 UTC the day before
         self.assertEqual(r["local_time"], "20261127091000")                            # BOM style
         self.assertAlmostEqual(float(r["wind_spd_kmh"]), 10 * 1.609344, 1); self.assertAlmostEqual(float(r["gust_kmh"]), 15 * 1.609344, 1)
         self.assertEqual((r["air_temp"], r["dewpt"], r["press_qnh"]), ("20.0", "10.0", "1024.0"))
-        for c in ("apparent_t", "rel_hum", "wind_dir", "press_msl", "rain_trace", "cloud", "vis_km"): self.assertEqual(r[c], "", c)      # empty, press_msl too
+        self.assertEqual(r["wind_dir"], "E")                                           # 90 deg
+        for c in ("apparent_t", "rel_hum", "press_msl", "rain_trace", "cloud", "vis_km"): self.assertEqual(r[c], "", c)      # empty, press_msl too
         self.assertEqual(ffwx.BOM_COLS, next(csv.reader(open(ROOT / "observations" / "94889.csv"))))        # same layout as the BOM files
 
     def test_edge_bins_left_out_thinned_never_written(self):
@@ -38,6 +39,32 @@ class Convert(unittest.TestCase):
         rows2 = ffwx.bom_rows(ten2)
         self.assertEqual([r["obs_time_utc"] for r in rows2], [t.replace("Z", ":00Z") for t in mid.loc[mid["resolution"] == "full", "time_utc"]])      # exactly the full ones; no thinned bin
         self.assertEqual(ffwx.bom_rows(ten.iloc[:2]), [])                              # too short to have a complete bin
+
+
+class WindDir(unittest.TestCase):
+    def rows_for(self, dirs, wind=10.0):
+        """Station CSV over 60 min with every reading's Winddir taken from `dirs` (cycled); returns the BOM rows."""
+        lines = station_csv("2026-11-27 09:00:05", 60, wind=wind).strip().split("\n"); out = [lines[0]]
+        for i, l in enumerate(lines[1:]): c = l.split(","); c[4] = str(dirs[i % len(dirs)]); out.append(",".join(c))
+        raw = pd.read_csv(io.StringIO("\n".join(out))); return ffwx.bom_rows(ffwx.ten_minute(raw), ffwx.dir_bins(raw))
+
+    def test_compass_words(self):
+        for deg, w in [(0, "N"), (11.2, "N"), (11.3, "NNE"), (90, "E"), (180, "S"), (270, "W"), (337.5, "NNW"), (348.7, "NNW"), (348.8, "N"), (359.9, "N"), (360, "N")]: self.assertEqual(ffwx.compass(deg), w, deg)
+        self.assertEqual(ffwx.compass(float("nan")), ""); self.assertEqual(ffwx.compass(None), "")
+
+    def test_350_and_10_at_equal_speed_is_north(self):
+        rows = self.rows_for([350, 10]); self.assertTrue(rows); self.assertEqual({r["wind_dir"] for r in rows}, {"N"})
+
+    def test_no_valid_direction_is_empty(self):
+        rows = self.rows_for(["", ""]); self.assertTrue(rows); self.assertEqual({r["wind_dir"] for r in rows}, {""})          # not "N" (ten_minute gives 0 deg there)
+        self.assertEqual({r["wind_dir"] for r in self.rows_for([999, -5])}, {""})                       # out of range = not valid
+
+    def test_calm_bin_is_empty_never_calm_word(self):
+        rows = self.rows_for([90], wind=0.0); self.assertTrue(rows); self.assertEqual({r["wind_dir"] for r in rows}, {""})
+        self.assertEqual({r["wind_dir"] for r in self.rows_for([90], wind=0.5)}, {"E"})                 # light but not zero: real direction
+
+    def test_unknown_validity_is_empty(self):
+        raw = pd.read_csv(io.StringIO(station_csv("2026-11-27 09:00:05", 60))); self.assertEqual({r["wind_dir"] for r in ffwx.bom_rows(ffwx.ten_minute(raw))}, {""})
 
 
 class Files(unittest.TestCase):
