@@ -14,7 +14,7 @@ Status words: **Built** (works and is in use), **Partly built** (some of it work
 | 4. Correction | Built, but switched off for now |
 | 5. Rules | Built |
 | 6. Pattern hunter | **PLANNED, NOT BUILT** |
-| 7. Creo | Beta, **paused** (since 2026-11-30, until retrained on the new XC rules) |
+| 7. Creo | Beta, shadow mode, **on again** (since 2026-12-01, with rules-v3) |
 | 8. Dashboard | Built |
 | 9. Check | Partly built |
 
@@ -84,9 +84,9 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ## 5. Rules — Built
 
-**What it does.** Flying limits written as numbers: since 2026-11-30 (rules-v4) the XC limits are built from Mystic flight data; the acro rules are still your and your brother's hand-written limits. Each rule gives 0–100%; a day's score is its weakest rule. There is an XC score and an acro score, with hard no-go limits that nothing else may override. The safety limits (rain in the window, CAPE, strong southerly aloft) are never fitted from data; gusts and the other limits may be (decided 2026-11-30). Front detection (cold/warm) is shown as information only.
+**What it does.** Flying limits written as numbers: the live XC rules are the hand-written rules-v3 (back since 2026-12-01; the data-built rules-v4 were live 2026-11-30 to 2026-12-01); the acro rules are your and your brother's hand-written limits. Each rule gives 0–100%; a day's score is its weakest rule. There is an XC score and an acro score, with hard no-go limits that nothing else may override. The safety limits (rain in the window, CAPE, strong southerly aloft) are never fitted from data; gusts and the other limits may be (decided 2026-11-30). Front detection (cold/warm) is shown as information only.
 
-**State.** rules-v4 live since 2026-11-30: XC = launch wind 20 / 32 km/h, 850 hPa wind 16 / 24 km/h, sunshine 520 / 380 W/m2, thermals estimated without mixing height 1.2 / 1.0 m/s, plus the hard limits rain, CAPE and strong southerly aloft. Gusts, launch direction and ceiling are no longer XC rules; acro is unchanged (checked byte-identical on the 2026-11-30 08:46Z forecast). Every logged score carries its rules version (`log.csv` `method`, `weighting_log.csv`/`creo_log.csv` `rules_version`). The old hand-written set is frozen in `sites/bright/rules_v3.yaml`. Scoreboard on the new rules (2026-11-30): rank correlation +0.71 (A, forecast) / +0.72 (B, BARRA-C2) against +0.64 / +0.65 for v3 (`BASELINE.md` has the v3 numbers); +0.69 / +0.68 on 2024 on, which the build never saw. On the day-ahead `--lead d1` scoreboard the new rules score lower (+0.54 vs +0.65) because Previous Runs carries no 850 hPa wind, so the new rules' main wind limit is missing there.
+**State.** rules-v3 live again since 2026-12-01. The rules-v4 numbers (live 2026-11-30 to 2026-12-01, frozen in `sites/bright/rules_v4.yaml`): XC = launch wind 20 / 32 km/h, 850 hPa wind 16 / 24 km/h, sunshine 520 / 380 W/m2, thermals estimated without mixing height 1.2 / 1.0 m/s, plus the hard limits rain, CAPE and strong southerly aloft. Gusts, launch direction and ceiling are no longer XC rules; acro is unchanged (checked byte-identical on the 2026-11-30 08:46Z forecast). Every logged score carries its rules version (`log.csv` `method`, `weighting_log.csv`/`creo_log.csv` `rules_version`). The hand-written rules-v3 set is also frozen in `sites/bright/rules_v3.yaml`. Scoreboard on the new rules (2026-11-30): rank correlation +0.71 (A, forecast) / +0.72 (B, BARRA-C2) against +0.64 / +0.65 for v3 (`BASELINE.md` has the v3 numbers); +0.69 / +0.68 on 2024 on, which the build never saw. On the day-ahead `--lead d1` scoreboard the new rules score lower (+0.54 vs +0.65) because Previous Runs carries no 850 hPa wind, so the new rules' main wind limit is missing there.
 
 **Data-built XC rules (live since 2026-11-30).** data-built XC rules (`scripts/rules_build.py`, built on 2022-2023, tested once on 2024-2026; results in `data/rules_build/`, local) beat the hand-written XC rules on measured inputs (station + BARRA-C2): rank correlation 0.749 vs 0.665, difference +0.083 (95% range +0.017 to +0.150, resampled by week). Kept: 850 hPa wind 16 / 24 km/h, sunshine 520 / 380 W/m2, thermals (no mixing height) 1.2 / 1.0 m/s, launch wind 20 / 32 km/h unchanged; hard limits rain, CAPE and southerly aloft unchanged. Forecast-input test: main +0.045 (95% range +0.007 to +0.085), passed; time-gated day-ahead (secondary): worse at leads 1 and 2. Fabian switched on the main result. See `scripts/rules_build.py` and `data/rules_build/`. **Forecast-input test (2026-11-30, report only):** `python scripts/rules_build.py forecast` scores the frozen new set and the hand-written set on forecast inputs (main, decides: `src_forecast_hist` 2024-2026, not time-gated; secondary: time-gated Single Runs leads 1-2; scale check on 2022-2023) into `data/rules_build/forecast_test/`. The hand-written side is `sites/bright/rules_v3.yaml`. Rebuilds follow the rule refit cycle in `TODO.md`.
 
@@ -109,12 +109,12 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
-## 7. Creo — Beta, paused (2026-11-30)
+## 7. Creo — Beta, on in shadow mode (2026-12-01)
 
 **What it does.** A machine-learning model (LightGBM) that predicts the best flight of the day from the forecast weather, the rules' scores and the time of year. On the dashboard it shows only a word (Poor / Fair / Good / Great) and a few lines of reasons; it never shows kilometres and never changes a score or overrides a no-go.
 
 **State.**
-- **Paused since 2026-11-30** (`creo: paused` in `sites/bright.yaml`): its inputs include every XC rule's score, and three of those rules (gusts, direction, ceiling) are gone in rules-v4. No prediction, no log row, no dashboard panel until it is retrained. The retrain needs: `creo.XC_RULES` / `COMPONENTS` / `FACTORS` updated to the new rule names (sunshine joins "thermals"; gusts, direction and ceiling lose their rule features); `creo_test.py`, `creo_walkforward.py` and `creo_train.py` rerun on rules-v4; a `rules_version` per model version in `creo_model.json` (the job should refuse a model built for other rules); 2022-2023 counted as in-sample (the new limits were fitted there); then `creo: on`.
+- **On again since 2026-12-01** with rules-v3 (`creo: on` in `sites/bright.yaml`; it was paused 2026-11-30 to 2026-12-01 while rules-v4 was live, and the retrain was dropped): its inputs include every XC rule's score, so it only fits rules-v3 (the rules-v4 gap — gusts, direction, ceiling gone — no longer applies). Prediction, log row and dashboard panel run again.
 - Trained on 1,510 days (2022 to 2026-11-22, complete months only). Model file `sites/bright/creo_model.txt`.
 - In the daily job since 2026-11-27, logging every prediction next to the rules' % in `predictions/creo_log.csv` (36 rows so far, from 3 model versions; 24 from the current one). The review script needs about a month of flights to judge it (planned around 2026-12-28; it can only score the rules-v3 rows from 2026-11-27 to 2026-11-30, and never pools rules versions).
 - Tests (numbers in `BASELINE.md`; the headline is the walk-forward gain): Creo beats the rules on every year in leave-one-year-out (+0.083 overall). On honest day-ahead forecasts, by walk-forward test, the gain is smaller (+0.044 with full variables, +0.032 with fewer) and the lower end of the range touches zero in places.
@@ -127,7 +127,7 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ## 8. Dashboard — Built
 
-**What it does.** A phone-friendly page (GitHub Pages, installable as an app) showing the next six days: XC % and acro %, an hourly strip, wind at each height, fronts, a plain-English summary, the Creo (beta) panel (hidden while Creo is paused) and a track record of the last 14 days.
+**What it does.** A phone-friendly page (GitHub Pages, installable as an app) showing the next six days: XC % and acro %, an hourly strip, wind at each height, fronts, a plain-English summary, the Creo (beta) panel and a track record of the last 14 days.
 
 **State.** Updates twice a day (about 07:45 and 19:45 Melbourne time) after waiting for the newest ECMWF, GFS and ICON runs. Only Mystic. Adding another site means a new config file and rules (Organyà, Flowerdale, Dandenongs and Manilla are planned; launch positions exist for some).
 

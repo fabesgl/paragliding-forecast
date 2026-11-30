@@ -9,7 +9,7 @@ from pgforecast.rules import score_day
 from pgforecast.rules_config import load_rules
 from tests.test_rules_config import SCEN, win, N
 
-V3 = load_rules("bright", file="rules_v3.yaml"); V4 = load_rules("bright"); V5 = load_rules("bright", file="rules_v5.yaml")
+V3 = load_rules("bright", file="rules_v3.yaml"); V4 = load_rules("bright", file="rules_v4.yaml"); V5 = load_rules("bright", file="rules_v5.yaml")
 def rule(h, rules, disc, key):
     r = score_day(h, rules, 797)[f"{disc}_rules"]; return {x["key"]: x for x in r}[key]["factor"]
 def xcdir(wd, ws): return rule(win(wind_direction_10m=[wd]*N, wind_speed_10m=[ws]*N), V5, "xc", "direction")

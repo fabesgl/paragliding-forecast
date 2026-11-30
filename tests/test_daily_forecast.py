@@ -23,4 +23,4 @@ class VersionColumn(unittest.TestCase):
     def test_job_writes_the_version_and_can_pause_creo(self):
         self.assertNotIn('"rules-v3", "+"', SRC); self.assertIn('RULES_VERSION = cfg["rules"]["version"]', SRC)
         self.assertIn('if not CREO_ON: raise RuntimeError', SRC); self.assertIn("if creo and CREO_ON:", SRC)
-        import yaml; self.assertEqual(yaml.safe_load((ROOT / "sites" / "bright.yaml").read_text())["creo"], "paused")
+        import yaml; self.assertEqual(yaml.safe_load((ROOT / "sites" / "bright.yaml").read_text())["creo"], True)      # YAML reads the bare word on as True; the job treats anything but "paused" as on

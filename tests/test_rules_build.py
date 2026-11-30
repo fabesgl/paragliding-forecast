@@ -120,8 +120,8 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class LiveMatchesBuild(unittest.TestCase):
-    """rules-v4: the live XC % (rules.py score_day on sites/bright/rules.yaml) equals rules_build.py's scorer with the frozen limits, on the same model-day inputs."""
+class V4FileMatchesBuild(unittest.TestCase):
+    """rules-v4: the frozen rules_v4.yaml XC % (rules.py score_day on sites/bright/rules_v4.yaml) equals rules_build.py's scorer with the frozen limits, on the same model-day inputs."""
     RULES = [dict(name="launch_wind", kind="fit", col="ws_station", barra_col="ws_barra", better="low"), dict(name="wind_850", kind="fit", col="w850", barra_col=None, better="low"),
              dict(name="sunshine", kind="fit", col="rsds", barra_col=None, better="high"), dict(name="thermals_no_mixing_height", kind="fit", col="thermals_nozmla", barra_col=None, better="high")]
     PARAMS = {"launch_wind": dict(limit=20, zero_at=32, soft=False), "wind_850": dict(limit=16, zero_at=24, soft=False),
@@ -130,7 +130,7 @@ class LiveMatchesBuild(unittest.TestCase):
     def test_same_score_on_random_days(self):
         from pgforecast.rules import score_day
         from pgforecast.rules_config import load_rules
-        live = load_rules("bright"); rng = np.random.default_rng(7); rows, want, weakest = [], [], []
+        live = load_rules("bright", file="rules_v4.yaml"); rng = np.random.default_rng(7); rows, want, weakest = [], [], []
         for _ in range(400):
             n = 6; u = lambda a, b: [float(x) for x in rng.uniform(a, b, n)]
             h = dict(wind_speed_10m=u(0, 35), wind_direction_10m=u(0, 360), wind_gusts_10m=u(5, 50), wind_speed_850hPa=[float(rng.uniform(0, 40))] * n,

@@ -481,7 +481,7 @@ if __name__ == "__main__": unittest.main()
 import json
 
 class V4(unittest.TestCase):
-    def setUp(self): self.r = load_rules("bright"); self.v3 = V3(); S.configure(self.r)
+    def setUp(self): self.r = load_rules("bright", file="rules_v4.yaml"); self.v3 = V3(); S.configure(self.r)
 
     def xcf(self, h, r=None): return {x["key"]: x for x in score_day(h, r or self.r, 797)["xc_rules"]}
 
