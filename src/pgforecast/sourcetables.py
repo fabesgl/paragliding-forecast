@@ -315,7 +315,7 @@ FFWX_REAL = ["wind_min_kmh", "wind_avg_kmh", "wind_max_kmh", "wind_dir_deg", "te
 
 
 def build_obs_ffwx(con, p, rebuild=False):
-    """src_obs_ffwx from data/ffwx/mystic.csv (10-minute averages). `resolution` (full/thinned) is kept: gusts of thinned rows understate. A later full download replaces a thinned row (same key)."""
+    """src_obs_ffwx from data/ffwx/mystic.csv (10-minute averages). `resolution` (full/thinned) is kept: thinned rows are unreliable for wind average and direction as well as gusts. A later full download replaces a thinned row (same key)."""
     con.execute(f"CREATE TABLE IF NOT EXISTS src_obs_ffwx (valid_time_utc TEXT PRIMARY KEY, retrieved_at_utc TEXT, time_local TEXT, resolution TEXT, n_readings INTEGER, {', '.join(c + ' REAL' for c in FFWX_REAL)})")
     if rebuild: con.execute("DELETE FROM src_obs_ffwx")
     if not p.ffwx.exists(): return

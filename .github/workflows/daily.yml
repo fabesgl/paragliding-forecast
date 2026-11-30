@@ -29,6 +29,11 @@ jobs:
         id: bom
         continue-on-error: true
         run: python scripts/collect_bom.py bright
+      - name: Collect Mystic (FreeFlightWx)
+        continue-on-error: true
+        env:
+          FFWX_CONTACT: ${{ secrets.FFWX_CONTACT }}
+        run: pip install pandas && python scripts/collect_ffwx.py bright
       - name: Check the saved observations for gaps (report only)
         continue-on-error: true
         run: python scripts/check_observations.py bright

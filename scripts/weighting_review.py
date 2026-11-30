@@ -46,8 +46,13 @@ def verdict(mean_imp, p_better, n_days=99):
     return "no clear difference"
 
 
+def bom_points(cfg):
+    """{point: station id} for the points whose station is in the site's bom_stations list: BOM stations only (the Mystic FreeFlightWx station is not one, so it stays out of this review)."""
+    return {k: p["bom_station"] for k, p in cfg["points"].items() if p.get("bom_station") in cfg.get("bom_stations", {})}
+
+
 def collect(arch_dir, obs_dir, cfg, table):
-    R = receta.site(cfg["id"]); tz = ZoneInfo(R.timezone); stations = {k: p["bom_station"] for k, p in cfg["points"].items() if p.get("bom_station")}
+    R = receta.site(cfg["id"]); tz = ZoneInfo(R.timezone); stations = bom_points(cfg)
     obs = {k: U.load_obs(Path(obs_dir) / f"{sid}.csv") for k, sid in stations.items() if (Path(obs_dir) / f"{sid}.csv").exists()}
     data = {}                                   # (var, bucket) -> {station: {date: [(equal, weighted, obs)]}}
     for p in sorted(Path(arch_dir).glob("*.json.gz")):

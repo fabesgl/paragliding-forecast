@@ -1,8 +1,8 @@
 """Download the Mystic weather station's recent history from FreeFlightWx and keep it as 10-minute averages in data/ffwx/mystic.csv (local, git-ignored).
 The station's CSV only looks back N hours from now (a date range is ignored), so the script picks the window itself: nothing saved yet -> 720 h (30 days);
 newest saved row under 24 h old -> 24 h; otherwise the smallest window that reaches back past the newest saved row (at most 720 h). Windows over 24 h come back
-THINNED (about 1 reading per 3-4 minutes instead of every 11 s), so their wind max/min understate gusts. Each row has a `resolution` column, full or thinned
-(thinned rows are never replaced by fewer readings, but a later full download of the same 10 minutes does replace them). Training should ignore the wind max/min of thinned rows.
+THINNED (about 1 reading per 3-4 minutes instead of every 11 s), so their wind average and direction are unreliable (2026-11-30 check: average off by up to 10.7 km/h, direction by up to 175 deg) and their max/min understate gusts. Each row has a `resolution` column, full or thinned
+(thinned rows are never replaced by fewer readings, but a later full download of the same 10 minutes does replace them). Training should ignore the wind of thinned rows (average and direction too, not only max/min).
 Run it at least every 30 days or readings are lost (it warns if there is a gap).
 One request per run. Any error or block stops the run; it never retries. Contact for the user-agent comes from the FFWX_CONTACT environment variable.
 Usage: python scripts/fetch_ffwx.py [--hours N]     (--hours overrides the automatic window)"""
@@ -24,7 +24,7 @@ def main():
     now = dt.datetime.now(dt.timezone.utc)
     hours, lost = ffwx.hours_to_request(last, now)
     if "--hours" in sys.argv: hours, lost = int(sys.argv[sys.argv.index("--hours") + 1]), False
-    if hours > 24: print(f"Window {hours} h: rows older than about 24 h come back thinned (marked resolution=thinned; their wind max/min understate gusts).")
+    if hours > 24: print(f"Window {hours} h: rows older than about 24 h come back thinned (marked resolution=thinned; their wind average, direction and gusts are unreliable).")
     if lost: print("WARNING: the newest saved row is more than 720 h old; readings between it and the start of this download are lost.")
     contact = os.environ.get("FFWX_CONTACT", "").strip()
     ua = "Bright paragliding forecast, personal use" + (f", contact {contact}" if contact else "")

@@ -6,7 +6,7 @@ flying_window_local: ["11:00", "16:00"]
 
 # status: "approx" = from the brief, not yet confirmed; "confirmed" = checked by Fabian
 points:
-  mystic_launch:   {lat: -36.75855, lon: 146.96575, role: launch, status: confirmed, note: "SAFA site guide; 797 m ASL, 477 m above landing"}
+  mystic_launch:   {lat: -36.75855, lon: 146.96575, role: launch, status: confirmed, bom_station: ffwx_1234, note: "SAFA site guide; 797 m ASL, 477 m above landing"}
   bright_valley:   {lat: -36.73, lon: 146.96, role: landing, status: approx}
   mount_hotham:    {lat: -36.98, lon: 147.13, role: ridge_ref,   status: approx, bom_station: 94906}
   falls_creek:     {lat: -36.87, lon: 147.28, role: ridge_ref,   status: approx, bom_station: 94903}

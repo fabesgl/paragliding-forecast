@@ -35,4 +35,9 @@ class T(unittest.TestCase):
         few = days_of(3, lambda o: o + noise[int(o) % 6], lambda o: o + 3 * noise[int(o) % 6])
         self.assertEqual(W.review({("temperature_2m", "1-2 days"): few})["temperature_2m"]["1-2 days"]["verdict"], "not enough data")
 
+class Stations(unittest.TestCase):
+    def test_mystic_freeflightwx_station_is_not_a_bom_station(self):
+        import yaml; cfg = yaml.safe_load((ROOT / "sites" / "bright.yaml").read_text()); pts = W.bom_points(cfg)
+        self.assertNotIn("mystic_launch", pts); self.assertEqual(set(pts), {"mount_hotham", "falls_creek", "upwind_nw"})
+
 if __name__ == "__main__": unittest.main()

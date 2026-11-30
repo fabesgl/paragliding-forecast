@@ -78,3 +78,35 @@ def merge(old, new):
     both = pd.concat([old, new], ignore_index=True)
     both = both.sort_values(["time_utc", "n_readings"], ascending=[True, False]).drop_duplicates("time_utc", keep="first")
     return both.sort_values("time_utc").reset_index(drop=True)
+
+
+# ---------------------------------------------------------------- Mystic station readings for the correction layer (observations/ffwx_1234.csv, BOM column layout)
+EXPECT_COLUMNS = ["Date_Time", "Windspeedmph", "WindspeedmphMax", "WindspeedmphMin", "Winddir", "realQNH", "Tempc", "DewPoint"]     # what the station's CSV must have
+BOM_COLS = ["obs_time_utc", "local_time", "air_temp", "apparent_t", "dewpt", "rel_hum", "wind_dir", "wind_spd_kmh", "gust_kmh", "press_qnh", "press_msl", "rain_trace", "cloud", "vis_km"]   # same as collect_bom.py
+
+
+def _num(x): return "" if x is None or pd.isna(x) else str(float(x))
+
+
+def bom_rows(ten):
+    """ten_minute() output -> rows in the BOM column layout, as dicts. ONLY resolution = full rows (thinned rows average a handful of readings: unreliable for wind average and
+    direction as well as gusts). The first and last 10-minute bins of a download are partial by construction (the window starts and ends mid-bin), so they are left out; the next
+    run's 24 h window re-covers them. obs_time_utc = bin start, with seconds. local_time = BOM style YYYYMMDDHHMMSS. wind_spd_kmh = 10-minute mean, gust_kmh = highest reading, press_qnh =
+    the station's pressure (hPa, as the page gives it; NOT converted to mean sea level). Every other column stays empty (press_msl too)."""
+    t = ten.sort_values("time_utc").reset_index(drop=True)
+    t = t.iloc[1:-1] if len(t) >= 3 else t.iloc[0:0]
+    out = []
+    for r in t[t["resolution"] == "full"].itertuples():
+        row = {c: "" for c in BOM_COLS}
+        row.update(obs_time_utc=r.time_utc.replace("Z", ":00Z"), local_time=r.time_local.replace("-", "").replace(" ", "").replace(":", "") + "00",
+                   air_temp=_num(r.temp_c), dewpt=_num(r.dew_point_c), wind_spd_kmh=_num(r.wind_avg_kmh), gust_kmh=_num(r.wind_max_kmh), press_qnh=_num(r.pressure_hpa))
+        out.append(row)
+    return out
+
+
+def append_new(existing, rows):
+    """existing: {obs_time_utc: row}. Adds the rows whose time is not saved yet (a saved row is never changed). Returns the number added."""
+    n = 0
+    for r in rows:
+        if r["obs_time_utc"] not in existing: existing[r["obs_time_utc"]] = r; n += 1
+    return n

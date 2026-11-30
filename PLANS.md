@@ -157,6 +157,10 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
+**Mystic station in the correction layer (2026-11-30):** the daily job saves the Mystic station (FreeFlightWx 1234) to `observations/ffwx_1234.csv` and the correction layer starts learning Mystic bins (30 days to start, then 10 checked days). Nothing is applied before that; the weighting review stays on BOM stations only.
+
+---
+
 ## What happens next
 
 Fixed dates already in `TODO.md`: about 2026-12-26 read the model-weighting review and decide; about 2026-12-28 run the Creo review; ask the Mystic station owner for readings. Nothing else is added here.
