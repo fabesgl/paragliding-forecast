@@ -13,12 +13,12 @@ Tick items off (`[x]`) as we finish them. Order = priority.
    - [ ] Correction review: about 30 + 10 days after the first Mystic day (first Mystic day = the date of the first `observations/ffwx_1234.csv` row): read the Mystic bins on the dashboard and decide whether the corrections stay on.
    - [ ] When the Mystic temperature correction goes active: check the dashboard's Mystic cloud base against what pilots report. If it reads several hundred metres too high, remove Mystic temperature/dew point from corrections.
    - [ ] By 2027-01-05, before any Mystic correction can go active: decide whether Creo gets corrected or uncorrected Mystic inputs.
+   - [ ] 2027-06: rerun the Mystic corrections benchmark (data/scoreboard/mystic_corr_test method, decision rule unchanged). If it passes, set apply_corrections: true on mystic_launch.
 7. [ ] ~2026-12-26: read the weighting review issue (opens by itself), decide whether to switch to `weighted`
 8. [ ] Check `sites/bright/calendar.yaml`: the 2026 Bright Open dates came from Visit Bright only, the public holidays were typed from memory (2026 AFL Friday is a guess), and `comp_distance_weight: 0.5` is a guess
 9. [ ] ~2026-12-28: run `scripts/creo_review.py` after saving and importing the flights for the logged days (`predictions/creo_log.csv`, shadow mode started 2026-11-27); decide whether Creo is better than the rules on days it never saw
 10. [x] Time gate on for walk-forward (done 2026-11-29: `creo_walkforward.py` test inputs gated, ECMWF delay 8.5 h; Part A is the gated headline, Part B has 0 gated days and stays as an ungated benchmark)
 11. [x] Receta + time gate (report mode) (done 2026-11-29: `src/pgforecast/receta.py`, `src/pgforecast/timegate.py`, `scripts/time_gate_report.py` → `data/receta/time_gate_report.md`; every result identical to the code before)
-
 12. [ ] ACCESS-G returns no data: in forecast_archive/2026-11-30T0226Z, bom_access_global is marked OK but has no values for any variable at any of the 7 points. Find since when, why the job marks it OK, and make the job report a model that returns no values as failed. Keeps data collection consistent.
 
 ## Ongoing

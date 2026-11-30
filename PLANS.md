@@ -84,9 +84,11 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ## 5. Rules — Built
 
-**What it does.** Your and your brother's flying limits, written as numbers. Each rule gives 0–100%; a day's score is its weakest rule. There is an XC score and an acro score, with hard no-go limits (for example a strong southerly aloft) that nothing else may override. Front detection (cold/warm) is shown as information only.
+**What it does.** Your and your brother's flying limits, written as numbers. Each rule gives 0–100%; a day's score is its weakest rule. There is an XC score and an acro score, with hard no-go limits that nothing else may override. The safety limits (rain in the window, CAPE, strong southerly aloft) are never fitted from data; gusts and the other limits may be (decided 2026-11-30). Front detection (cold/warm) is shown as information only.
 
 **State.** Live and stable since the westerly-wind change was reverted on 2026-11-27. How well it does against real flying is in `BASELINE.md` (rank correlation +0.64 on complete months since 2022).
+
+**Data-built XC rules (not live).** data-built XC rules (`scripts/rules_build.py`, built on 2022-2023, tested once on 2024-2026; results in `data/rules_build/`, local) beat the hand-written XC rules on measured inputs (station + BARRA-C2): rank correlation 0.749 vs 0.665, difference +0.083 (95% range +0.017 to +0.150, resampled by week). Kept: 850 hPa wind 16 / 24 km/h, sunshine 520 / 380 W/m2, thermals (no mixing height) 1.2 / 1.0 m/s, launch wind 20 / 32 km/h unchanged; hard limits rain, CAPE and southerly aloft unchanged. **Not live yet:** a test on forecast inputs comes first. See `scripts/rules_build.py` and `data/rules_build/`.
 
 **Known weak spots.** Winter ranks worst (rank correlation +0.44 in winter against +0.51 to +0.70 in the other seasons). Valley-wind strength is a default (6 km/h per m/s of thermal), not yet checked against real readings (needs 30 days from a station near Bright).
 
