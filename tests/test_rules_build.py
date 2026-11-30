@@ -1,0 +1,95 @@
+"""Run: PYTHONPATH=src .venv/bin/python -m unittest tests.test_rules_build -v   (pure maths on made-up data, no data files)"""
+import importlib.util, json, sys, tempfile, unittest
+from pathlib import Path
+import numpy as np, pandas as pd
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
+spec = importlib.util.spec_from_file_location("rules_build", ROOT / "scripts" / "rules_build.py"); RB = importlib.util.module_from_spec(spec); spec.loader.exec_module(RB)
+CFG = dict(margin=0.25, arc=[135, 247], min850=25)
+
+
+def fake_days(n=240, seed=0):
+    """Made-up build days: 'signal' separates good from bad (good days high), 'noise' does not."""
+    rng = np.random.default_rng(seed); band = rng.choice(["ge20", "5-20", "lt5", "free_not_flown"], n, p=[.4, .2, .2, .2])
+    rank = {"ge20": 3, "5-20": 2, "lt5": 1, "free_not_flown": 0}; r = np.array([rank[b] for b in band])
+    d = pd.DataFrame(dict(date=[f"202{2 + i % 2}-{1 + (i // 40) % 12:02d}-{1 + i % 28:02d}" for i in range(n)], band=band, best_km=np.where(r == 3, 40.0, np.where(r == 2, 10.0, np.where(r == 1, 2.0, 0.0))) + rng.random(n)))
+    d["year"] = d["date"].str[:4]; d["week"] = d["date"].map(RB.week_of)
+    d["signal"] = r * 10.0 + rng.normal(0, 4, n); d["noise"] = rng.normal(0, 1, n)
+    d["w850"] = 5.0; d["d850deg"] = 330.0; d["f_rain_barra"] = 1.0; d["f_cape_barra"] = 1.0
+    return d
+
+
+class T(unittest.TestCase):
+    def test_auc(self):
+        self.assertAlmostEqual(RB.auc([5, 6, 7], [1, 2, 3], "high"), 1.0); self.assertAlmostEqual(RB.auc([5, 6, 7], [1, 2, 3], "low"), 0.0)
+        self.assertAlmostEqual(RB.auc([1, 2], [1, 2], "high"), 0.5)                  # ties count half
+        self.assertTrue(np.isnan(RB.auc([], [1])))
+
+    def test_fit_limits_low_and_high(self):
+        good, gm = np.arange(0, 100.0), np.arange(0, 200.0)                         # good days 0-99, good+medium 0-199
+        lim, zero = RB.fit_limits(good, gm, "low", 1); self.assertAlmostEqual(lim, 89); self.assertAlmostEqual(zero, 195)
+        lim, zero = RB.fit_limits(good, gm, "high", 1); self.assertAlmostEqual(lim, 10); self.assertAlmostEqual(zero, 4)
+        lim, zero = RB.fit_limits(good, gm, "low", 5); self.assertEqual(lim % 5, 0); self.assertEqual(zero % 5, 0)
+
+    def test_fit_limits_cap_never_loosens(self):
+        good, gm = np.arange(0, 100.0), np.arange(0, 200.0)
+        lim, zero = RB.fit_limits(good, gm, "low", 1, cap_zero=45); self.assertEqual(zero, 45); self.assertLess(lim, zero)      # data wanted 195: capped at today's zero_at
+        lim, zero = RB.fit_limits(good, gm, "low", 1, cap_zero=300); self.assertAlmostEqual(zero, 195)                         # a tighter fit is kept
+
+    def test_zero_always_beyond_limit(self):
+        lim, zero = RB.fit_limits([5, 5, 5, 5], [5, 5, 5, 5], "low", 1); self.assertGreater(zero, lim)
+        lim, zero = RB.fit_limits([5, 5, 5, 5], [5, 5, 5, 5], "high", 1); self.assertLess(zero, lim)
+
+    def test_soft_rule_never_below_floor(self):
+        p = dict(limit=10, zero_at=20, soft=True); f = RB.factor_vec([5, 10, 15, 100, np.nan], p, "low", 0.25)
+        self.assertAlmostEqual(f[0], 1.0); self.assertGreater(f[1], 0.85); self.assertAlmostEqual(f[3], RB.SOFT_FLOOR); self.assertTrue(np.isnan(f[4]))
+        hard = RB.factor_vec([100], dict(limit=10, zero_at=20, soft=False), "low", 0.25); self.assertAlmostEqual(hard[0], 0.0)
+
+    def test_southerly_nogo(self):
+        r = RB.southerly_nogo([30, 30, 20, np.nan], [200, 330, 200, 200], [135, 247], 25)
+        self.assertEqual(list(r[:3]), [0.0, 1.0, 1.0]); self.assertTrue(np.isnan(r[3]))                # strong south = no-go; strong north or weak south is not
+
+    def test_screen_keeps_signal_drops_noise(self):
+        d = fake_days(); a = RB.screen(d, dict(name="s", col="signal", better="high")); b = RB.screen(d, dict(name="n", col="noise", better="high"))
+        self.assertTrue(a["passed"], a["why"]); self.assertGreater(a["auc"], 0.9); self.assertFalse(b["passed"])
+        self.assertEqual(RB.screen(d, dict(name="s", col="signal", better="data"))["better"], "high")        # data picks the side
+
+    def test_week_boot_range_brackets_estimate(self):
+        d = fake_days(); x = d["signal"].to_numpy(); g = (d["band"] == "ge20").to_numpy(); b = (d["band"] == "lt5").to_numpy()
+        lo, hi = RB.week_boot(d["week"].to_numpy(), lambda i: RB.auc(x[i][g[i]], x[i][b[i]], "high"), n=200)
+        est = RB.auc(x[g], x[b], "high"); self.assertLessEqual(lo, est); self.assertGreaterEqual(hi, lo); self.assertGreater(lo, 0.5)
+
+    def test_selection_keeps_signal_not_noise_and_needs_both_years(self):
+        d = fake_days(); d["weak"] = np.random.default_rng(9).normal(0, 1, len(d)); base = [dict(name="weak", kind="fit", col="weak", barra_col=None, better="low", step=0.1, current=(0, 0))]
+        sig = dict(name="signal", kind="fit", col="signal", barra_col=None, better="high", step=1, current=(0, 0)); noi = dict(name="noise", kind="fit", col="noise", barra_col=None, better="high", step=0.1, current=(0, 0))
+        kept, log = RB.select_rules(d, base, [sig, noi], {}, CFG)
+        self.assertEqual([k["name"] for k in kept], ["signal"]); self.assertEqual([e["kept"] for e in log], [True, False])
+
+    def test_zmla_rule_needs_extra_gain(self):
+        d = fake_days(); d["weak"] = np.random.default_rng(9).normal(0, 1, len(d)); d["signal2"] = d["signal"] + np.random.default_rng(5).normal(0, 1, len(d))              # almost a copy of an input already in
+        sig = dict(name="signal", kind="fit", col="signal", barra_col=None, better="high", step=1, current=(0, 0)); twin = dict(name="twin", kind="fit", col="signal2", barra_col=None, better="high", step=1, current=(0, 0), zmla=True)
+        weak = dict(name="weak", kind="fit", col="weak", barra_col=None, better="low", step=0.1, current=(0, 0)); kept, log = RB.select_rules(d, [weak], [sig, twin], {}, CFG); self.assertEqual([k["name"] for k in kept], ["signal"])
+
+    def test_build_days_only_drops_test_years(self):
+        d = pd.DataFrame(dict(date=["2023-12-31", "2024-01-01", "2025-03-03", "2022-05-05", "2022-06-06"], year=["2023", "2024", "2025", "2022", "2022"], both=[True, True, True, True, False],
+                              band=["ge20", "ge20", "lt5", "comp", "lt5"]))
+        out = RB.build_days_only(d); self.assertEqual(list(out["date"]), ["2023-12-31"]); self.assertTrue((out["date"] < "2024-01-01").all())
+
+    def test_frozen_hash_guard(self):
+        with tempfile.TemporaryDirectory() as t:
+            j, s = Path(t) / "f.json", Path(t) / "f.sha256"; j.write_text(json.dumps({"a": 1})); s.write_text(RB.sha256_of(j) + "  f.json\n")
+            self.assertEqual(RB.check_frozen(j, s), {"a": 1})
+            j.write_text(json.dumps({"a": 2}))
+            with self.assertRaises(SystemExit): RB.check_frozen(j, s)                                          # changed after freezing: stop
+            with self.assertRaises(SystemExit): RB.check_frozen(Path(t) / "none.json", s)
+
+    def test_score_rows_weakest_link_and_barra_swap(self):
+        d = pd.DataFrame(dict(a=[1.0, 50.0], a_b=[50.0, 1.0], w850=[5.0, 5.0], d850deg=[330.0, 330.0], f_rain_barra=[1.0, 1.0], f_cape_barra=[1.0, 0.5]))
+        rules = [dict(name="a", kind="fit", col="a", barra_col="a_b", better="low")]; params = {"a": dict(limit=10, zero_at=20, soft=False)}
+        st = RB.score_rows(d, rules, params, CFG); self.assertEqual(st[0], 100.0); self.assertEqual(st[1], 0.0)
+        ba = RB.score_rows(d, rules, params, CFG, "barra"); self.assertEqual(ba[0], 0.0); self.assertEqual(ba[1], 50.0)       # swapped input, and CAPE 0.5 is the weakest link
+        d["w850"] = 40.0; d["d850deg"] = 200.0; self.assertEqual(list(RB.score_rows(d, rules, params, CFG)), [0.0, 0.0])         # strong southerly aloft: no-go
+
+
+if __name__ == "__main__":
+    unittest.main()
