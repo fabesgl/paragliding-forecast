@@ -1,4 +1,4 @@
-version: rules-v3                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
+version: v3_pilot_rules                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
 
 # Flying rules for Mystic, Bright. Edit a number, save, and the next update uses it (no code changes needed).
 #

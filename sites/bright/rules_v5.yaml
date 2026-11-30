@@ -1,4 +1,4 @@
-version: rules-v5                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
+version: v5_hybrid_rules                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
 # CANDIDATE (hybrid XC set, built 2026-12-01 from rules-v4). NOT live and not read by the daily job; only scripts/rules_build.py forecast --rules and the tests read it.
 # Changes from v4: XC launch direction back on (with a NE-side reduction), shared rain zero_at 2.0 -> 1.0 mm, new XC cloud base rule.
 

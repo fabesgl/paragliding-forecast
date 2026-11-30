@@ -15,7 +15,7 @@ def _num(r, path, f):
 
 def validate(r, f="rules.yaml"):
     """Raises ValueError if a setting is missing, not a number, or on the wrong side of its limit."""
-    if not (isinstance(r.get("version"), str) and r["version"].strip()): raise ValueError(f"{f}: missing setting 'version' (the rules version tag, e.g. rules-v4)")
+    if not (isinstance(r.get("version"), str) and r["version"].strip()): raise ValueError(f"{f}: missing setting 'version' (the rules version tag, e.g. v3_pilot_rules)")
     for d in ("direction", "shared", "xc", "acro", "acro_window", "fronts", "smoothing", "estimates", "ratings"):
         if not isinstance(r.get(d), dict): raise ValueError(f"{f}: missing section '{d}'")
     for k in ("launch_arc_deg", "unflyable_arc_deg"):

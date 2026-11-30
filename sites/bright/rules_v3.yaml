@@ -1,6 +1,6 @@
 # FROZEN COPY of the hand-written rules (rules-v3), live until 2026-11-30. NOT read by the daily job.
 # Kept so scripts/rules_build.py and the tests can still score the old hand-written set. Never edit; the live rules are rules.yaml.
-version: rules-v3                # Rules version tag.
+version: v3_pilot_rules                # Rules version tag.
 
 # Flying rules for Mystic, Bright. Edit a number, save, and the next update uses it (no code changes needed).
 #

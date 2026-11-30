@@ -486,7 +486,7 @@ class V4(unittest.TestCase):
     def xcf(self, h, r=None): return {x["key"]: x for x in score_day(h, r or self.r, 797)["xc_rules"]}
 
     def test_version_tags(self):
-        self.assertEqual((self.r["version"], self.v3["version"]), ("rules-v4", "rules-v3"))
+        self.assertEqual((self.r["version"], self.v3["version"]), ("v4_flight_data_rules", "v3_pilot_rules"))
         r = copy.deepcopy(self.r); r.pop("version")
         with self.assertRaisesRegex(ValueError, "version"): validate(r)
 

@@ -18,7 +18,7 @@ def cbf(above_launch_m): return rule(win(temperature_2m=[20]*N, dew_point_2m=[20
 
 class V5Rules(unittest.TestCase):
     def test_version_and_loading(self):
-        self.assertEqual((V3["version"], V4["version"], V5["version"]), ("rules-v3", "rules-v4", "rules-v5"))
+        self.assertEqual((V3["version"], V4["version"], V5["version"]), ("v3_pilot_rules", "v4_flight_data_rules", "v5_hybrid_rules"))
     def test_ne_side_xc_only(self):
         self.assertEqual(xcdir(30, 10), 0.85); self.assertEqual(acrodir(30, 10), 1.0)
     def test_edges_of_ne_side(self):

@@ -1,6 +1,6 @@
 # FROZEN COPY of the data-built rules (rules-v4), live 2026-11-30 to 2026-12-01. NOT read by the daily job.
 # Kept so rules-v4 can be logged alongside the live rules. Never edit; the live rules are rules.yaml.
-version: rules-v4                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
+version: v4_flight_data_rules                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
 
 # Flying rules for Mystic, Bright. Edit a number, save, and the next update uses it (no code changes needed).
 # XC limits (xc block) were built from Mystic flight data (2022-2023, scripts/rules_build.py, frozen 2026-11-30, hash 97dc7ffa...c2a8); acro rules are hand-written.
