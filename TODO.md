@@ -11,6 +11,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 
 6. [~] Mystic station readings. Connected 2026-11-30: station 1234 = the Mystic page's station (confirmed by comparison); the daily job saves it to `observations/ffwx_1234.csv` (`scripts/collect_ffwx.py`) and `mystic_launch` has `bom_station: ffwx_1234`, so the correction layer learns there (30 days to start). `wind_dir` is written from the next run on (older rows stay empty). Still open: check the first GitHub run wrote the file.
    - [ ] Correction review: about 30 + 10 days after the first Mystic day (first Mystic day = the date of the first `observations/ffwx_1234.csv` row): read the Mystic bins on the dashboard and decide whether the corrections stay on.
+   - [ ] When the Mystic temperature correction goes active: check the dashboard's Mystic cloud base against what pilots report. If it reads several hundred metres too high, remove Mystic temperature/dew point from corrections.
    - [ ] By 2027-01-05, before any Mystic correction can go active: decide whether Creo gets corrected or uncorrected Mystic inputs.
 7. [ ] ~2026-12-26: read the weighting review issue (opens by itself), decide whether to switch to `weighted`
 8. [ ] Check `sites/bright/calendar.yaml`: the 2026 Bright Open dates came from Visit Bright only, the public holidays were typed from memory (2026 AFL Friday is a guess), and `comp_distance_weight: 0.5` is a guess
