@@ -13,7 +13,6 @@ as it was issued 1 and 2 days ahead, add the week, retrain, move on. The rules a
   Part A (Single Runs, issue time known) is gated. Part B (Previous Runs) has no issue time, so every Part B day is dropped by the gate ("too few days to score"); its ungated
   numbers are still shown, labelled "Inputs not time-gated: a benchmark, not a measure of day-ahead skill." A lead (or part) with fewer than 30 test days gets no number.
 Options: --embargo-days N   train only on days at least N days before the week (a check on labels that reach the archive late: flights are uploaded days after the day);
-         --old-westerly     score everything with the rules as they were before the westerly change (a check on that rule having been picked after seeing 2024-2026 flights);
          --out NAME         write data/creo/NAME.md instead of walkforward.md.
 Usage: python scripts/creo_walkforward.py [options]      Writes data/creo/walkforward.md"""
 import glob, importlib.util, json, sqlite3, sys
@@ -29,7 +28,6 @@ opt = lambda n, d: args[args.index(n) + 1] if n in args else d
 MIN_DAYS_SCORE = 30          # fewer test days than this: no number (the same threshold as creo_review.py MIN_DAYS_RANGE)
 UNGATED = receta.UNGATED_LABEL
 START = "2025-12-01"; MIN_TRAIN_DAYS = 300; EMBARGO = int(opt("--embargo-days", "0")); OUTNAME = opt("--out", "walkforward")
-if "--old-westerly" in args: M.rules["direction"].pop("westerly_launch", None)          # features, rules and training all use the old rule
 COLS = list(dict.fromkeys(M.VARS + CT.EXTRA))
 SR_MODELS = receta.MODELS_SINGLE_RUNS
 BLANK_B = ["wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "wind_direction_700hPa", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "boundary_layer_height"]   # not in the Previous Runs API

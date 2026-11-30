@@ -25,6 +25,16 @@ LEVELS = [("~1,000 m", 900), ("~1,500 m", 850), ("~2,000 m", 800), ("~3,000 m", 
 LEVEL_VARS = [f"{a}_{l}hPa" for _, l in LEVELS for a in ("wind_speed", "wind_direction", "geopotential_height")]
 cfg["notes"] = (ROOT / "sites" / site / "notes.md").read_text() if (ROOT / "sites" / site / "notes.md").exists() else ""   # local pilot knowledge (not used by the scoring)
 cfg["rules"] = load_rules(site)                         # sites/<site>/rules.yaml: every rule threshold lives there
+RULES_VERSION = cfg["rules"]["version"]                 # e.g. rules-v4: written next to every logged score so old and new rules are never mixed
+CREO_ON = str(cfg.get("creo", "on")).strip().lower() != "paused"      # sites/<site>.yaml creo: paused -> no Creo features, prediction, log row or panel
+print("rules:", RULES_VERSION, "| Creo:", "on" if CREO_ON else "paused")
+def add_version_column(path, cols):
+    """An existing log written before the rules_version column: rewrite it once with the column added (old rows = rules-v3, the rules live before the column existed)."""
+    if not path.exists(): return
+    with path.open(newline="") as f: rd = csv.DictReader(f); head = rd.fieldnames or []; rows = list(rd)
+    if "rules_version" in head: return
+    with path.open("w", newline="") as f:
+        w = csv.writer(f); w.writerow(cols); w.writerows([[r.get(c) or ("rules-v3" if c == "rules_version" else "") for c in cols] for r in rows])
 from pgforecast import summary as _summary
 _summary.configure(cfg["rules"])
 # Model weighting: 'weighted' = per-variable weights from sites/<site>/model_weights.json (ACCESS-G dropped); 'equal' = the plain average of the models, as before.
@@ -142,7 +152,7 @@ for day in [d for d in days if d >= today][:6]:
         h = {v: fill(idx, v, m) for v in VARS}
         per_model[m] = score_day(h, cfg["rules"], R.launch_height_m)
         try:
-            if creo: creo_feats.setdefault(day, []).append(creo.model_features(h, per_model[m], R.launch_height_m))
+            if creo and CREO_ON: creo_feats.setdefault(day, []).append(creo.model_features(h, per_model[m], R.launch_height_m))
         except Exception as e: print("Creo shadow: features failed for", day, m, type(e).__name__, e)      # shadow mode must never stop the job
     def avg(k):
         v = [p[k] for p in per_model.values() if p[k] is not None]; return round(sum(v)/len(v)) if v else None
@@ -170,8 +180,8 @@ for day in [d for d in days if d >= today][:6]:
         return score_day({v: blend.blend_series({m: mystic.get(f"{v}_{m}", [None] * len(times)) for m in per_model}, v, WTABLE, mode, idx) for v in VARS}, cfg["rules"], R.launch_height_m)
     sc_equal = blended_score(day_idx, "equal"); sc_weighted = blended_score(day_idx, "weighted") if WTABLE else None
     avg_xc, avg_acro = avg("xc"), avg("acro")                                      # the old way: score each model, then average the scores
-    wlog.append([day, WEIGHTING, avg_xc, avg_acro, sc_equal["xc"], sc_equal["acro"], sc_weighted["xc"] if sc_weighted else "", sc_weighted["acro"] if sc_weighted else "", "+".join(per_model)])
-    entry = dict(date=day, xc=avg_xc, acro=avg_acro, xc_range=[min(xcs, default=None), max(xcs, default=None)],
+    wlog.append([day, WEIGHTING, avg_xc, avg_acro, sc_equal["xc"], sc_equal["acro"], sc_weighted["xc"] if sc_weighted else "", sc_weighted["acro"] if sc_weighted else "", "+".join(per_model), RULES_VERSION])
+    entry = dict(date=day, rules_version=RULES_VERSION, xc=avg_xc, acro=avg_acro, xc_range=[min(xcs, default=None), max(xcs, default=None)],
         models={m: {"xc": p["xc"], "acro": p["acro"]} for m, p in per_model.items()},
         key=mean_key(per_model, best), xc_rules=merged("xc_rules"), acro_rules=merged("acro_rules"), winds=wind_table(day), hourly=hourly, front=fronts.label_day(front_list, day, cfg["rules"]["fronts"]))
     if WEIGHTING == "weighted":                                                    # published numbers come from the weighted blend
@@ -200,18 +210,19 @@ with logf.open("w", newline="") as f:
     w = csv.writer(f); w.writerow(LOG_COLS); w.writerows(old_rows)
     for d in out_days:                               # models = the ones that actually went into the scores (a model that failed to download or had no data is left out)
         lead = (dt.date.fromisoformat(d["date"]) - local_now.date()).days
-        w.writerow([now.strftime("%Y-%m-%dT%H:%MZ"), d["date"], lead, d["xc"], d["acro"], "rules-v3", "+".join(d["models"]), d["front"]["status"] or "none", d["front"]["kind"] or "", d["front"]["time"] or ""])
+        w.writerow([now.strftime("%Y-%m-%dT%H:%MZ"), d["date"], lead, d["xc"], d["acro"], RULES_VERSION, "+".join(d["models"]), d["front"]["status"] or "none", d["front"]["kind"] or "", d["front"]["time"] or ""])
 wf = OUT/"predictions"/"weighting_log.csv"           # the three ways of combining the models, side by side, for the one-month review (scripts/weighting_review.py)
-W_COLS = ["made_at_utc", "target_date", "lead_days", "setting", "xc_avg_of_models", "acro_avg_of_models", "xc_blend_equal", "acro_blend_equal", "xc_blend_weighted", "acro_blend_weighted", "models"]
-new_file = not wf.exists()
+W_COLS = ["made_at_utc", "target_date", "lead_days", "setting", "xc_avg_of_models", "acro_avg_of_models", "xc_blend_equal", "acro_blend_equal", "xc_blend_weighted", "acro_blend_weighted", "models", "rules_version"]
+add_version_column(wf, W_COLS); new_file = not wf.exists()
 with wf.open("a", newline="") as f:
     w = csv.writer(f)
     if new_file: w.writerow(W_COLS)
     for r in wlog: w.writerow([now.strftime("%Y-%m-%dT%H:%MZ"), r[0], (dt.date.fromisoformat(r[0]) - local_now.date()).days, *r[1:]])
 # 3b. Creo (beta): predict each day's best distance, log it next to the rules' XC % (the shadow log, kept for creo_review.py) and give the dashboard a rating word and a short why (never km).
 # It never changes a score, and a failure here never stops the job: the panel is just left out.
-CREO_COLS = ["made_at_utc", "target_date", "lead_days", "rules_xc_pct", "creo_km", "creo_raw_km", "no_go", "n_models", "model"]
+CREO_COLS = ["made_at_utc", "target_date", "lead_days", "rules_xc_pct", "creo_km", "creo_raw_km", "no_go", "n_models", "model", "rules_version"]
 try:
+    if not CREO_ON: raise RuntimeError("paused in sites/" + site + ".yaml (retrain pending for " + RULES_VERSION + ")")
     import hashlib, lightgbm as lgb
     if creo is None: raise ImportError("creo helpers need numpy")
     cm = ROOT / "sites" / site / "creo_model.txt"
@@ -232,8 +243,8 @@ try:
                                      d["xc"], creo.reasons(weather, p_["day"], key, n=6, aloft=aloft), nogo, (key or {}).get("ceiling_asl_m"), (key or {}).get("thermal_ms"))
             d["creo"] = dict(rating=word, lines=lines, text=" ".join(lines))
         except Exception as e: print("Creo panel failed for", d["date"], type(e).__name__, e)
-        crows.append([now.strftime("%Y-%m-%dT%H:%MZ"), d["date"], (dt.date.fromisoformat(d["date"]) - local_now.date()).days, d["xc"], round(p_["creo_km"], 1), round(p_["creo_raw_km"], 1), int(p_["no_go"]), len(fs), version])
-    cf_ = OUT/"predictions"/"creo_log.csv"; new_ = not cf_.exists()
+        crows.append([now.strftime("%Y-%m-%dT%H:%MZ"), d["date"], (dt.date.fromisoformat(d["date"]) - local_now.date()).days, d["xc"], round(p_["creo_km"], 1), round(p_["creo_raw_km"], 1), int(p_["no_go"]), len(fs), version, RULES_VERSION])
+    cf_ = OUT/"predictions"/"creo_log.csv"; add_version_column(cf_, CREO_COLS); new_ = not cf_.exists()
     with cf_.open("a", newline="") as f:
         w = csv.writer(f)
         if new_: w.writerow(CREO_COLS)

@@ -15,6 +15,7 @@ def _num(r, path, f):
 
 def validate(r, f="rules.yaml"):
     """Raises ValueError if a setting is missing, not a number, or on the wrong side of its limit."""
+    if not (isinstance(r.get("version"), str) and r["version"].strip()): raise ValueError(f"{f}: missing setting 'version' (the rules version tag, e.g. rules-v4)")
     for d in ("direction", "shared", "xc", "acro", "acro_window", "fronts", "smoothing", "estimates", "ratings"):
         if not isinstance(r.get(d), dict): raise ValueError(f"{f}: missing section '{d}'")
     for k in ("launch_arc_deg", "unflyable_arc_deg"):
@@ -25,17 +26,21 @@ def validate(r, f="rules.yaml"):
     if not (isinstance(sl, dict) and isinstance(sl.get("arc_deg"), list) and len(sl["arc_deg"]) == 2 and all(isinstance(x, (int, float)) and 0 <= x <= 360 for x in sl["arc_deg"])): raise ValueError(f"{f}: direction.southerly_launch.arc_deg must be [from, to] in degrees 0-360")
     if _num(r, ("direction", "southerly_launch", "valley_wind_kmh_per_thermal_ms"), f) < 0: raise ValueError(f"{f}: direction.southerly_launch.valley_wind_kmh_per_thermal_ms must be 0 or more")
     if _num(r, ("direction", "southerly_launch", "fade_kmh"), f) <= 0: raise ValueError(f"{f}: direction.southerly_launch.fade_kmh must be above 0")
-    wl = r["direction"].get("westerly_launch")                             # optional (XC only)
-    if wl is not None and not (isinstance(wl, dict) and isinstance(wl.get("arc_deg"), list) and len(wl["arc_deg"]) == 2 and all(isinstance(x, (int, float)) and 0 <= x <= 360 for x in wl["arc_deg"])):
-        raise ValueError(f"{f}: direction.westerly_launch.arc_deg must be [from, to] in degrees 0-360")
+    x = r["xc"]                                                            # XC rules are optional one by one: only the sections present are scored
+    for k in ("southerly_aloft", "launch_direction"):
+        if k in x and not isinstance(x[k], bool): raise ValueError(f"{f}: xc.{k} must be true or false")
+    if not any(k in x for k in ("launch_wind", "gusts", "wind_850", "ceiling", "sunshine", "thermals")): raise ValueError(f"{f}: the xc section has no rules")
+    if "thermals" in x and not isinstance(x["thermals"].get("uses_mixing_height") if isinstance(x["thermals"], dict) else None, bool):
+        raise ValueError(f"{f}: xc.thermals.uses_mixing_height must be true or false")
     under = [("shared", "rain", "limit_mm", "zero_at_mm"), ("shared", "cape", "limit", "zero_at")] + [
-        ("xc", "launch_wind", "limit_kmh", "zero_at_kmh"), ("xc", "gusts", "limit_kmh", "zero_at_kmh"), ("xc", "wind_850", "limit_kmh", "zero_at_kmh"),
+        ("xc", b, "limit_kmh", "zero_at_kmh") for b in ("launch_wind", "gusts", "wind_850") if b in x] + [
         ("acro", "launch_wind", "limit_kmh", "zero_at_kmh"), ("acro", "gusts", "limit_kmh", "zero_at_kmh"), ("acro", "wind_850", "limit_kmh", "zero_at_kmh"),
         ("acro", "shear", "limit_kmh", "zero_at_kmh")]
     for a, b, lim, zero in under:                                       # "stay under": zero point must be higher than the limit
         l, z = _num(r, (a, b, lim), f), _num(r, (a, b, zero), f)
         if not z > l: raise ValueError(f"{f}: {a}.{b}.{zero} ({z}) must be higher than {lim} ({l})")
-    for b, lim, zero in (("ceiling", "min_asl_m", "zero_at_asl_m"), ("thermals", "min_ms", "zero_at_ms")):   # "stay over": zero point must be lower
+    for b, lim, zero in (("ceiling", "min_asl_m", "zero_at_asl_m"), ("sunshine", "min_wm2", "zero_at_wm2"), ("thermals", "min_ms", "zero_at_ms")):   # "stay over": zero point must be lower
+        if b not in x: continue
         l, z = _num(r, ("xc", b, lim), f), _num(r, ("xc", b, zero), f)
         if not z < l: raise ValueError(f"{f}: xc.{b}.{zero} ({z}) must be lower than {lim} ({l})")
     a = r["acro"]
@@ -75,12 +80,13 @@ def validate(r, f="rules.yaml"):
     if not 0 < pd <= 1: raise ValueError(f"{f}: ratings.pulled_down_below must be above 0 and at most 1")
     return r
 
-def load_rules(site, root=None):
-    path = Path(root or ROOT) / "sites" / site / "rules.yaml"
+def load_rules(site, root=None, file="rules.yaml"):
+    """The site's live rules. file="rules_v3.yaml" loads the frozen hand-written set (rules-v3), used only by rules_build.py and the tests."""
+    path = Path(root or ROOT) / "sites" / site / file
     if not path.exists(): raise FileNotFoundError(f"No rule settings for site '{site}': expected {path}")
     return validate(yaml.safe_load(path.read_text()), str(path))
 
 def limits(rules):
-    """The hard limits the AI second opinion must respect, read from the same settings the scoring uses."""
-    g = lambda d: {"wind": rules[d]["launch_wind"]["limit_kmh"], "gust": rules[d]["gusts"]["limit_kmh"], "w850": rules[d]["wind_850"]["limit_kmh"]}
+    """The hard limits the (retired) AI second opinion must respect, read from the same settings the scoring uses. A rule missing from a discipline is left out."""
+    g = lambda d: {k: rules[d][sec]["limit_kmh"] for k, sec in (("wind", "launch_wind"), ("gust", "gusts"), ("w850", "wind_850")) if sec in rules[d]}
     return {"xc": g("xc"), "acro": g("acro"), "rain_mm": rules["shared"]["rain"]["limit_mm"]}

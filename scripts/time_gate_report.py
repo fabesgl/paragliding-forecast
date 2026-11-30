@@ -57,8 +57,8 @@ def main():
     hist_g = TG.classify(hist, TG.day_ahead_cutoffs(hist["date"], 1), "none")
     barra_g = TG.classify(bh, TG.day_ahead_cutoffs(bh["date"], 1), "barra")
 
-    # scoreboard (hist) and rule_tests read the same rows
-    for use in ("scoreboard (hist)", "rule_tests"):
+    # scoreboard (hist)
+    for use in ("scoreboard (hist)",):
         add(use, "src_forecast_hist (Mystic, 4 models, window)", "input", hist_g, hist["date"], "L1")
         add(use, "BARRA-C2 (B score, 13 variables, window)", "input", barra_g, bh["date"], "L9", "B is 'the rules on the weather that happened': after the cut-off by design")
         add_counts(use, "flights + XContest day status", "truth (not gated)", None, "L5", f"{len(xf) + len(gf)} flight rows, {n_status} day-status labels")

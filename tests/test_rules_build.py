@@ -118,3 +118,41 @@ class T(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class LiveMatchesBuild(unittest.TestCase):
+    """rules-v4: the live XC % (rules.py score_day on sites/bright/rules.yaml) equals rules_build.py's scorer with the frozen limits, on the same model-day inputs."""
+    RULES = [dict(name="launch_wind", kind="fit", col="ws_station", barra_col="ws_barra", better="low"), dict(name="wind_850", kind="fit", col="w850", barra_col=None, better="low"),
+             dict(name="sunshine", kind="fit", col="rsds", barra_col=None, better="high"), dict(name="thermals_no_mixing_height", kind="fit", col="thermals_nozmla", barra_col=None, better="high")]
+    PARAMS = {"launch_wind": dict(limit=20, zero_at=32, soft=False), "wind_850": dict(limit=16, zero_at=24, soft=False),
+              "sunshine": dict(limit=520, zero_at=380, soft=False), "thermals_no_mixing_height": dict(limit=1.2, zero_at=1.0, soft=False)}
+
+    def test_same_score_on_random_days(self):
+        from pgforecast.rules import score_day
+        from pgforecast.rules_config import load_rules
+        live = load_rules("bright"); rng = np.random.default_rng(7); rows, want, weakest = [], [], []
+        for _ in range(400):
+            n = 6; u = lambda a, b: [float(x) for x in rng.uniform(a, b, n)]
+            h = dict(wind_speed_10m=u(0, 35), wind_direction_10m=u(0, 360), wind_gusts_10m=u(5, 50), wind_speed_850hPa=[float(rng.uniform(0, 40))] * n,
+                     wind_direction_850hPa=[float(rng.uniform(0, 360))] * n, wind_speed_700hPa=u(0, 50), temperature_2m=u(10, 35), dew_point_2m=u(-5, 20),
+                     boundary_layer_height=u(300, 3500) if rng.random() < .7 else [None] * n, shortwave_radiation=u(100, 1000), cape=u(0, 2500),
+                     cloud_cover_low=u(0, 100), precipitation=[float(x) for x in rng.choice([0, 0, 0, 0.1, 0.5], n)])
+            if rng.random() < .1: h["wind_speed_850hPa"] = [None] * n
+            r = RB.model_day_row(h, self.RULES, 797)
+            if r is None: continue
+            sc = score_day(h, live, 797); rows.append(r); want.append(sc["xc"])
+            weakest.append(min((x for x in sc["xc_rules"] if x["factor"] is not None), key=lambda x: x["factor"])["key"])
+        got = [int(x) for x in RB.score_rows(pd.DataFrame(rows), self.RULES, self.PARAMS, CFG)]
+        self.assertGreater(len(rows), 300)
+        for g, w, k in zip(got, want, weakest):
+            # rules_build.py reads the rain and CAPE factors from the rule table, where they are rounded to 3 decimals: when one of them is the weakest rule
+            # its score can be 1 point off the live (unrounded) one. Everything else must match exactly.
+            if k in ("rain", "cape"): self.assertLessEqual(abs(g - w), 1)
+            else: self.assertEqual(g, w, k)
+        self.assertGreater(len(set(want)), 20)                                     # the days spread over the scale, not all 0 or 100
+
+    def test_params_are_the_frozen_ones(self):
+        fz = RB.OUT / "frozen_limits.json"
+        if not fz.exists(): self.skipTest("frozen_limits.json is local (data/)")
+        rules, params, cfg = RB.frozen_setup()
+        self.assertEqual(params, self.PARAMS); self.assertEqual([(e["name"], e["col"], e["better"]) for e in rules], [(e["name"], e["col"], e["better"]) for e in self.RULES]); self.assertEqual(cfg, CFG)

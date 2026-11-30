@@ -6,7 +6,7 @@ import requests
 from pgforecast import ai_opinion as A
 
 from pgforecast.rules_config import load_rules
-RULES = load_rules("bright")
+RULES = load_rules("bright", file="rules_v3.yaml")          # the retired AI opinion is tied to the hand-written v3 XC rules (gusts, ceiling)
 CFG = {"name": "Bright", "launch_height_m": 797, "launch_above_landing_m": 477, "rules": RULES}
 DAY = {"date": "2026-11-26", "xc": 57, "acro": 34, "xc_range": [20, 97], "models": {"gfs_seamless": {"xc": 88, "acro": 72}},
        "key": {"wind_kmh": 8.2, "gust_kmh": 26.0, "wind_dir": "N"}, "xc_rules": [{"label": "Gusts", "value": "26 km/h", "factor": 0.58}], "acro_rules": []}

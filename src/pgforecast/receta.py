@@ -61,7 +61,6 @@ def cutoff_day_ahead(target_date, lead=1):
 GATE_USES = {
     "scoreboard (hist)": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1 (the dashboard's 'tomorrow')", barra="B score: same cut-off", labels="truth (not gated)"),
     "scoreboard (prev d1/d2)": dict(inputs="src_forecast_prev", cutoff="day-ahead at the row's own lead", labels="truth (not gated)"),
-    "rule_tests": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", barra="same cut-off", labels="truth (not gated)"),
     "Creo training: creo_test (LOYO)": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", labels="start of the test year (local)"),
     "Creo training: creo_train": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1", labels="the training run (now)"),
     "Creo walk-forward: train side": dict(inputs="src_forecast_hist", cutoff="day-ahead lead 1 of the week's first day", labels="same cut-off"),

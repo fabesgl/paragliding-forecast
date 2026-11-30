@@ -1,6 +1,7 @@
 """Run: .venv/bin/python -m unittest tests.test_rules_config -v
 The GOLDEN numbers below were produced by the scoring code BEFORE the thresholds were moved into sites/bright/rules.yaml,
-so these tests prove the move changed no score."""
+so these tests prove the move changed no score. Since rules-v4 (2026-11-30) the XC golden numbers are checked on the frozen
+hand-written set (sites/bright/rules_v3.yaml), and the live acro rules must still score exactly what v3 scored."""
 import copy, re, sys, tempfile, unittest, yaml
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
@@ -261,22 +262,10 @@ GOLDEN = {
  }
 }
 
-class T(unittest.TestCase):
-    def setUp(self): self.rules = load_rules("bright")
+V3 = lambda: load_rules("bright", file="rules_v3.yaml")
 
-    def test_westerly_launch_is_xc_only_and_needs_the_valley_wind(self):
-        """The OPTIONAL direction.westerly_launch setting (tried 2026-11-27, reverted the same day; the code stays): a W/WNW 10 m wind is launchable for XC when the valley wind beats it (same check as a southerly). Acro keeps scoring it 0."""
-        dirs = lambda r, k: {x["key"]: x["factor"] for x in r[k]}["direction"]
-        live = self.rules; self.rules = {**live, "direction": {**live["direction"], "westerly_launch": {"arc_deg": [247, 315]}}}          # switch it on for this test only
-        strong = score_day(win(wind_direction_10m=[280]*N, wind_speed_10m=[8]*N), self.rules, 797)         # good thermals, light westerly: valley wind wins
-        self.assertGreater(dirs(strong, "xc_rules"), 0.9); self.assertEqual(dirs(strong, "acro_rules"), 0.0)
-        weak = score_day(win(wind_direction_10m=[280]*N, wind_speed_10m=[20]*N), self.rules, 797)          # a 20 km/h westerly beats the valley wind: still 0 for XC
-        self.assertEqual(dirs(weak, "xc_rules"), 0.0); self.assertEqual(dirs(weak, "acro_rules"), 0.0)
-        south_syn = score_day(win(wind_direction_10m=[280]*N, wind_speed_10m=[8]*N, wind_speed_850hPa=[30]*N, wind_direction_850hPa=[200]*N), self.rules, 797)
-        self.assertEqual(dirs(south_syn, "xc_rules"), 0.0)                                                 # a strong southerly aloft stays a no-go
-        off = live; self.assertEqual(dirs(score_day(win(wind_direction_10m=[280]*N, wind_speed_10m=[8]*N), off, 797), "xc_rules"), 0.0)       # without the setting (the live rules) nothing changes
-        bad = {**self.rules, "direction": {**self.rules["direction"], "westerly_launch": {"arc_deg": [247]}}}
-        with self.assertRaises(ValueError): validate(bad)
+class T(unittest.TestCase):
+    def setUp(self): self.rules = V3()          # the frozen hand-written set (rules-v3)
 
     def test_xc_and_old_acro_rules_unchanged_from_before_the_move(self):
         """Every rule scores exactly what it did before the move, EXCEPT rain, which now scores 100% (not 97%) when there is none, and the new acro rules.
@@ -405,7 +394,7 @@ class Acro(unittest.TestCase):
         bad(lambda r: r["acro"].pop("strong_thermals"), "missing setting")
 
     def test_ai_prompt_carries_the_pilot_notes(self):
-        cfg = {"name": "Bright", "launch_height_m": 797, "launch_above_landing_m": 477, "rules": self.r}
+        cfg = {"name": "Bright", "launch_height_m": 797, "launch_above_landing_m": 477, "rules": V3()}          # the retired AI opinion is tied to the v3 XC rules
         notes = (ROOT / "sites" / "bright" / "notes.md").read_text(); self.assertIn("acro box", notes); self.assertIn("Buffalo", notes)
         p = system_prompt(dict(cfg, notes=notes)); self.assertIn("LOCAL KNOWLEDGE", p); self.assertIn("acro box is on the north side", p); self.assertLess(p.index("HARD LIMITS"), p.index("LOCAL KNOWLEDGE"))
         self.assertNotIn("LOCAL KNOWLEDGE", system_prompt(cfg))
@@ -418,7 +407,7 @@ from pgforecast import valley
 def south(speed, th_sw=900, blh=2800, w850=10, d850=180, **o):
     return win(wind_speed_10m=[speed] * N, wind_direction_10m=[180] * N, wind_gusts_10m=[speed + 4] * N, wind_speed_850hPa=[w850] * N, wind_direction_850hPa=[d850] * N,
                shortwave_radiation=[th_sw] * N, boundary_layer_height=[blh] * N, **o)
-def dirf(h, rules): return {x["key"]: x for x in score_day(h, rules, 797)["xc_rules"]}["direction"]["factor"]
+def dirf(h, rules): return {x["key"]: x for x in score_day(h, rules, 797)["acro_rules"]}["direction"]["factor"]      # launch direction is an acro rule since rules-v4 (XC: v3 only)
 
 class Valley(unittest.TestCase):
     def setUp(self): self.r = load_rules("bright")
@@ -427,7 +416,7 @@ class Valley(unittest.TestCase):
         self.assertEqual(rain_factor(0, 0.2, 2.0, 0.25), 1.0); self.assertAlmostEqual(rain_factor(0.2, 0.2, 2.0, 0.25), 0.896, places=3)
         self.assertAlmostEqual(rain_factor(0.5, 0.2, 2.0, 0.25), 0.741, places=3); self.assertEqual(rain_factor(2.0, 0.2, 2.0, 0.25), 0.0)
         xs = [rain_factor(x / 10, 0.2, 2.0, 0.25) for x in range(0, 25)]; self.assertTrue(all(a >= b for a, b in zip(xs, xs[1:])))      # smooth, never rises with more rain
-        self.assertEqual(score_day(win(), self.r, 797)["xc"], 100); self.assertEqual(score_day(win(), self.r, 797)["acro"], 100 - 0 if score_day(win(), self.r, 797)["acro"] == 100 else score_day(win(), self.r, 797)["acro"])
+        self.assertEqual(score_day(win(), V3(), 797)["xc"], 100); self.assertEqual(score_day(win(), self.r, 797)["acro"], 100 - 0 if score_day(win(), self.r, 797)["acro"] == 100 else score_day(win(), self.r, 797)["acro"])
 
     def test_southerly_ok_when_valley_wind_beats_it(self):
         # thermals ~1.9 m/s -> valley wind ~11 km/h
@@ -450,7 +439,7 @@ class Valley(unittest.TestCase):
         h = south(10); h["shortwave_radiation"] = [900, 900, 900, 300, 100, 0]; h["boundary_layer_height"] = [2800, 2800, 2800, 900, 400, 100]     # heating fades late in the window
         f = dirf(h, self.r); self.assertTrue(0.3 < f < 0.7, f)                                       # about half the hours pass
         r = score_day(south(8), self.r, 797); self.assertEqual({x["key"]: x["factor"] for x in r["acro_rules"]}["direction"], 1.0)
-        self.assertIn("valley wind should win", [x["want"] for x in score_day(south(8), self.r, 797)["xc_rules"] if x["key"] == "direction"][0])
+        self.assertIn("valley wind should win", [x["want"] for x in score_day(south(8), self.r, 797)["acro_rules"] if x["key"] == "direction"][0])
 
     def test_new_settings_are_checked(self):
         for mut, expect in ((lambda r: r["direction"]["southerly_launch"].update(fade_kmh=0), "fade_kmh must be above 0"),
@@ -486,3 +475,78 @@ class Valley(unittest.TestCase):
         self.assertAlmostEqual(valley.north_kmh(10, 0), 10); self.assertAlmostEqual(valley.north_kmh(10, 180), 0); self.assertAlmostEqual(valley.north_kmh(10, 45), 7.07, places=2)
 
 if __name__ == "__main__": unittest.main()
+
+
+# ---- rules-v4 (2026-11-30): data-built XC set; acro unchanged
+import json
+
+class V4(unittest.TestCase):
+    def setUp(self): self.r = load_rules("bright"); self.v3 = V3(); S.configure(self.r)
+
+    def xcf(self, h, r=None): return {x["key"]: x for x in score_day(h, r or self.r, 797)["xc_rules"]}
+
+    def test_version_tags(self):
+        self.assertEqual((self.r["version"], self.v3["version"]), ("rules-v4", "rules-v3"))
+        r = copy.deepcopy(self.r); r.pop("version")
+        with self.assertRaisesRegex(ValueError, "version"): validate(r)
+
+    def test_xc_rules_are_the_new_set_only(self):
+        self.assertEqual(list(self.xcf(win())), ["southerly_aloft", "wind", "w850", "sunshine", "thermals", "cape", "rain"])
+        x = self.r["xc"]
+        self.assertEqual((x["launch_wind"]["limit_kmh"], x["launch_wind"]["zero_at_kmh"], x["wind_850"]["limit_kmh"], x["wind_850"]["zero_at_kmh"],
+                          x["sunshine"]["min_wm2"], x["sunshine"]["zero_at_wm2"], x["thermals"]["min_ms"], x["thermals"]["zero_at_ms"], x["thermals"]["uses_mixing_height"]),
+                         (20, 32, 16, 24, 520, 380, 1.2, 1.0, False))
+        self.assertNotIn("gusts", x); self.assertNotIn("ceiling", x); self.assertNotIn("launch_direction", x)
+
+    def test_xc_limits_equal_the_frozen_file(self):
+        fz = ROOT / "data" / "rules_build" / "frozen_limits.json"
+        if not fz.exists(): self.skipTest("frozen_limits.json is local (data/)")
+        names = {"launch_wind": ("launch_wind", "limit_kmh", "zero_at_kmh"), "wind_850": ("wind_850", "limit_kmh", "zero_at_kmh"),
+                 "sunshine": ("sunshine", "min_wm2", "zero_at_wm2"), "thermals_no_mixing_height": ("thermals", "min_ms", "zero_at_ms")}
+        d = json.loads(fz.read_text()); self.assertEqual({e["name"] for e in d["rules"]}, set(names))
+        for e in d["rules"]:
+            sec, a, b = names[e["name"]]; self.assertEqual((self.r["xc"][sec][a], self.r["xc"][sec][b]), (e["limit"], e["zero_at"]), e["name"])
+        self.assertEqual((d["cfg"]["arc"], d["cfg"]["min850"], d["cfg"]["margin"]),
+                         (self.r["direction"]["unflyable_arc_deg"], self.r["direction"]["unflyable_min_850_kmh"], self.r["smoothing"]["full_score_margin"]))
+
+    def test_acro_is_unchanged_from_v3(self):
+        for name, h in list(SCEN.items()) + [("south_valley", south(10)), ("aloft_west", aloft(sp9=18, d9=280, sp8=20, d8=285, sp80=22, d80=290))]:
+            a, b = score_day(h, self.r, 797), score_day(h, self.v3, 797)
+            self.assertEqual((a["acro"], a["acro_rules"]), (b["acro"], b["acro_rules"]), name)
+            self.assertEqual({k: v for k, v in a["key"].items() if k != "thermal_xc_ms"}, {k: v for k, v in b["key"].items() if k != "thermal_xc_ms"}, name)
+
+    def test_southerly_aloft_is_the_only_xc_direction_rule(self):
+        syn = self.xcf(SCEN["south_synoptic"]); self.assertEqual(syn["southerly_aloft"]["factor"], 0.0); self.assertEqual(score_day(SCEN["south_synoptic"], self.r, 797)["xc"], 0)
+        self.assertEqual(self.xcf(win(wind_speed_850hPa=[25] * N, wind_direction_850hPa=[200] * N))["southerly_aloft"]["factor"], 1.0)      # at 25 km/h, not over it
+        self.assertEqual(self.xcf(win(wind_speed_850hPa=[30] * N, wind_direction_850hPa=[300] * N))["southerly_aloft"]["factor"], 1.0)      # strong but not southerly
+        self.assertIsNone(self.xcf(win(wind_speed_850hPa=[None] * N))["southerly_aloft"]["factor"])                                       # no 850 hPa data: no verdict
+        wrong = score_day(win(wind_direction_10m=[100] * N, wind_speed_10m=[10] * N), self.r, 797)      # an easterly at launch: acro direction 0, XC no longer cares
+        self.assertEqual({x["key"]: x["factor"] for x in wrong["acro_rules"]}["direction"], 0.0); self.assertGreater(wrong["xc"], 90)
+        off = copy.deepcopy(self.r); off["xc"]["southerly_aloft"] = False; self.assertNotIn("southerly_aloft", self.xcf(win(), off))
+
+    def test_xc_thermals_ignore_mixing_height_and_acro_keeps_it(self):
+        for h in (win(), SCEN["weak_thermals"], SCEN["no_blh_no_cape"], win(boundary_layer_height=[600] * N)):
+            r = score_day(h, self.r, 797); blank = dict(h, boundary_layer_height=[None] * N)
+            nz = score_day(blank, self.r, 797)["key"]["thermal_ms"]            # how rules_build.py computed "thermals without mixing height"
+            self.assertAlmostEqual(r["key"]["thermal_xc_ms"], nz, places=12); self.assertAlmostEqual(self.xcf(h)["thermals"]["num"], nz, places=12)
+        low = win(boundary_layer_height=[600] * N); self.assertNotAlmostEqual(score_day(low, self.r, 797)["key"]["thermal_ms"], score_day(low, self.r, 797)["key"]["thermal_xc_ms"])
+
+    def test_sunshine_rule(self):
+        self.assertEqual(self.xcf(win(shortwave_radiation=[380] * N))["sunshine"]["factor"], 0.0)
+        self.assertAlmostEqual(self.xcf(win(shortwave_radiation=[520] * N))["sunshine"]["factor"], 0.896, places=3)
+        self.assertEqual(self.xcf(win(shortwave_radiation=[800] * N))["sunshine"]["factor"], 1.0)
+        bad = copy.deepcopy(self.r); bad["xc"]["sunshine"]["zero_at_wm2"] = 600
+        with self.assertRaisesRegex(ValueError, "xc.sunshine.zero_at_wm2 .* must be lower"): validate(bad)
+        bad = copy.deepcopy(self.r); bad["xc"]["thermals"].pop("uses_mixing_height")
+        with self.assertRaisesRegex(ValueError, "uses_mixing_height"): validate(bad)
+
+    def test_wording(self):
+        dim = score_day(win(shortwave_radiation=[300] * N), self.r, 797)
+        self.assertIn("Weak sunshine (about 300 W/m²)", S.nogo_text(dim["xc_rules"]))
+        syn = score_day(SCEN["south_synoptic"], self.r, 797); self.assertEqual(syn["xc"], 0)
+        self.assertTrue(S.nogo_text(syn["xc_rules"]).startswith("Strong southerly aloft (30 km/h at 850 hPa)"))   # leads, even though the 850 hPa wind rule is 0 too
+        day = dict(score_day(win(), self.r, 797), models={"gfs": {}}, hourly=[], xc_range=[0, 0])
+        self.assertIn(f"at about {day['key']['thermal_xc_ms']:.1f} m/s", S.xc_text(day))
+
+    def test_limits_leave_out_missing_xc_rules(self):
+        self.assertEqual(limits(self.r)["xc"], {"wind": 20, "w850": 16}); self.assertEqual(limits(self.v3)["xc"], {"wind": 20, "gust": 25, "w850": 25})

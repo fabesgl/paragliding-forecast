@@ -5,7 +5,7 @@ Three stages (run in this order, from the project root with PYTHONPATH=src):
          runs the IGC estimate-vs-tracks check, writes data/rules_build/{step1_screen.csv, build_report.md, igc_check.md, frozen_limits.json, frozen_limits.sha256}.
   test   checks the frozen limits are unchanged, then scores the new set on 2024-2026 against the hand-written set, ONCE (a second run needs --force).
 The decision rule is fixed: the new set wins only if its rank correlation is higher AND the whole 95% range of the difference (resampled by ISO week) is above zero.
-Hand-written set = the live rules scored on BARRA-C2 (the scoreboard's B score). No pilot names or IDs are written anywhere (IGC data are used per day, aggregated).
+Hand-written set = the frozen rules-v3 copy (sites/bright/rules_v3.yaml; the live rules until 2026-11-30) scored on BARRA-C2 (the scoreboard's B score). No pilot names or IDs are written anywhere (IGC data are used per day, aggregated).
   forecast  report only: the frozen new set and the hand-written set scored on FORECAST inputs (hist = main, decides; Single Runs time-gated = secondary), plus the forecast-vs-BARRA scale check -> data/rules_build/forecast_test/. Refits nothing.
 Usage: python scripts/rules_build.py days|build|test [--force]|forecast"""
 import datetime as dt, hashlib, json, sys
@@ -240,7 +240,7 @@ def make_days():
     from pgforecast import receta, ffwx, forecast_error as FE, sourcetables as ST
     from pgforecast.rules import score_day, _window_features
     from pgforecast.rules_config import load_rules
-    R = receta.site("bright"); rules = load_rules("bright"); LAUNCH = R.launch_height_m; H0, H1 = R.window_hours; OUT.mkdir(parents=True, exist_ok=True)
+    R = receta.site("bright"); rules = load_rules("bright", file=HANDWRITTEN); LAUNCH = R.launch_height_m; H0, H1 = R.window_hours; OUT.mkdir(parents=True, exist_ok=True)
 
     lab = label_days(R); lab = lab[lab["band"].notna()].reset_index(drop=True); lab_dates = set(lab["date"])
 
@@ -306,7 +306,7 @@ def make_days():
 # ---------------------------------------------------------------- stage: build (2022-2023 only)
 def rule_cfg():
     from pgforecast.rules_config import load_rules
-    r = load_rules("bright"); d = r["direction"]
+    r = load_rules("bright", file=HANDWRITTEN); d = r["direction"]
     return dict(margin=r["smoothing"]["full_score_margin"], arc=d["unflyable_arc_deg"], min850=d["unflyable_min_850_kmh"])
 
 
@@ -466,20 +466,21 @@ def model_day_row(h, rules, launch):
     """One model's day (dict of hourly lists in the rules' variable names) -> the hand-written XC % and the inputs the new set reads
     (launch wind as ws_station, w850, d850deg, rsds, thermals without mixing height, rain and CAPE factors). None if the rules give no score."""
     from pgforecast.rules import score_day, _window_features
-    rb = score_day(h, rules_live(), launch)
+    rb = score_day(h, rules_handwritten(), launch)
     if rb["xc"] is None: return None
-    h2 = dict(h); h2["boundary_layer_height"] = [None] * len(h["wind_speed_10m"]); k2 = score_day(h2, rules_live(), launch)["key"]; k = rb["key"]
-    f = _window_features(h, launch, rules_live()["estimates"]); fb = {x["key"]: x["factor"] for x in rb["xc_rules"]}
+    h2 = dict(h); h2["boundary_layer_height"] = [None] * len(h["wind_speed_10m"]); k2 = score_day(h2, rules_handwritten(), launch)["key"]; k = rb["key"]
+    f = _window_features(h, launch, rules_handwritten()["estimates"]); fb = {x["key"]: x["factor"] for x in rb["xc_rules"]}
     return dict(xc_old=rb["xc"], ws_station=k["wind_kmh"], w850=k["wind850_kmh"], d850deg=f["d850"], rsds=k["sw_wm2"], thermals_nozmla=k2["thermal_ms"],
                 f_rain_barra=fb.get("rain"), f_cape_barra=fb.get("cape"))
 
 
-_LIVE = {}
-def rules_live():
-    if "r" not in _LIVE:
+HANDWRITTEN = "rules_v3.yaml"       # the hand-written set this script compares against: the frozen rules-v3 copy (live until 2026-11-30), not the live rules.yaml
+_HW = {}
+def rules_handwritten():
+    if "r" not in _HW:
         from pgforecast.rules_config import load_rules
-        _LIVE["r"] = load_rules("bright")
-    return _LIVE["r"]
+        _HW["r"] = load_rules("bright", file=HANDWRITTEN)
+    return _HW["r"]
 
 
 def score_forecast_frame(df, models, R, rules, params, cfg):
@@ -514,7 +515,7 @@ def MIN_HOURS_SCORED():
 
 def rating(p):
     """The dashboard's words from the live rating cut-offs: good / marginal / poor (poor = no-go side)."""
-    r = rules_live()["ratings"]; return "good" if p >= r["good_min_pct"] else "marginal" if p >= r["marginal_min_pct"] else "poor"
+    r = rules_handwritten()["ratings"]; return "good" if p >= r["good_min_pct"] else "marginal" if p >= r["marginal_min_pct"] else "poor"
 
 
 def compare(day, truth_col="best_km", n=TEST_BOOT_N):
@@ -606,7 +607,7 @@ def write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, s
     f3 = lambda v: f"{v:+.3f}"; m = res["main"]; ma = res["main_all_days"]; bands = main_df["band"].value_counts().to_dict()
     L = [receta.UNGATED_LABEL, "", "# Data-built XC rules vs hand-written rules, on FORECAST inputs", "",
          f"Run {res['run_on']}. Report only: no live rule, rules.yaml, dashboard or Creo changed. Frozen limits (`data/rules_build/frozen_limits.json`) hash checked (97dc7ffa...c2a8); nothing refitted. "
-         f"New set: {', '.join(e['name'] for e in rules)} (+ the fixed rain, CAPE and southerly-aloft no-go). Hand-written set: the live `rules.yaml` XC rules. "
+         f"New set: {', '.join(e['name'] for e in rules)} (+ the fixed rain, CAPE and southerly-aloft no-go). Hand-written set: the frozen rules-v3 XC rules (`sites/bright/rules_v3.yaml`). "
          "Both are scored the scoreboard-A way: each model scored over the flying window, then the models averaged (gaps filled from the other models). No pilot names or IDs.", "",
          f"Days: Receta's day labels, 2024-2026, complete months only, unknown months out, tandems out, Bright Open days out; not flown = 0 km. Same day set as the BARRA test (flown, or a weekend/holiday with nobody flying): "
          f"good >=20 km {bands.get('ge20', 0)}, medium {bands.get('5-20', 0)}, flown <5 km {bands.get('lt5', 0)}, free not flown {bands.get('free_not_flown', 0)}. Score = rank correlation of XC % with best distance; 95% range from {TEST_BOOT_N} paired resamples of whole ISO weeks.", "",

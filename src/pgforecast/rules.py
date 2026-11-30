@@ -1,5 +1,6 @@
-"""Hand-written rules: turn one model's hourly forecast for one day into XC % and acro %.
-Not learned from data, not calibrated. The numbers are an honest first guess for Mystic."""
+"""The rules: turn one model's hourly forecast for one day into XC % and acro %.
+XC limits come from Mystic flight data (scripts/rules_build.py, rules-v4); acro rules are hand-written. Every number lives in sites/<site>/rules.yaml.
+Which XC rules apply is read from the xc block: a rule is scored only if its section is there (so the frozen rules_v3.yaml still scores exactly as v3)."""
 import math
 
 def _mean(xs):
@@ -94,7 +95,7 @@ def _window_features(h, launch_elev, est):
     ws, wd, gu = col("wind_speed_10m"), col("wind_direction_10m"), col("wind_gusts_10m")
     w8, d8, w7 = col("wind_speed_850hPa"), col("wind_direction_850hPa"), col("wind_speed_700hPa")
     t, td, blh, sw = col("temperature_2m"), col("dew_point_2m"), col("boundary_layer_height"), col("shortwave_radiation")
-    shear, ceil, therm, therm_h = [], [], [], [None] * n
+    shear, ceil, therm, therm_nz, therm_h = [], [], [], [], [None] * n
     for i in range(n):
         if None not in (ws[i], wd[i], w8[i], d8[i]):          # vector wind difference, 10 m vs 850 hPa
             u1, v1 = -ws[i]*math.sin(math.radians(wd[i])), -ws[i]*math.cos(math.radians(wd[i]))
@@ -108,10 +109,13 @@ def _window_features(h, launch_elev, est):
             zi = blh[i] if blh[i] is not None else min(cb, cap)
             H = heat * max(sw[i], 0) / 1200.0                                     # sensible heat flux, K m/s (rough: a share of the sunshine)
             therm.append(climb * (9.81 / 300.0 * H * max(zi, 0)) ** (1 / 3)); therm_h[i] = therm[-1]      # typical climb ~ a share of Deardorff w*
+        if sw[i] is not None and cb is not None:                                  # the same estimate WITHOUT mixing height: climbs reach cloud base, capped (XC rules-v4)
+            H = heat * max(sw[i], 0) / 1200.0
+            therm_nz.append(climb * (9.81 / 300.0 * H * max(min(cb, cap), 0)) ** (1 / 3))
     return dict(ws=_mean(ws), wd=_vec_mean_dir(ws, wd), gust=max([g for g in gu if g is not None], default=None),
                 w850=_mean(w8), d850=_vec_mean_dir(w8, d8), w700=_mean(w7), shear=_mean(shear),
                 cb=_mean([cbm*(a-b) for a, b in zip(t, td) if a is not None and b is not None]),
-                ceiling=_mean(ceil), blh=_mean(blh), sw=_mean(sw), therm=_mean(therm),
+                ceiling=_mean(ceil), blh=_mean(blh), sw=_mean(sw), therm=_mean(therm), therm_nz=_mean(therm_nz),
                 cape=_mean(col("cape")), low=_mean(col("cloud_cover_low")),
                 rain=(sum(x for x in col("precipitation") if x is not None) if any(x is not None for x in col("precipitation")) else None),
                 pairs=[(s_, d_) for s_, d_ in zip(ws, wd) if s_ is not None and d_ is not None],
@@ -133,16 +137,15 @@ def score_day(h, rules, launch_elev):
     d, sh, xr, ar, mg = rules["direction"], rules["shared"], rules["xc"], rules["acro"], rules["smoothing"]["full_score_margin"]
     f = _window_features(h, launch_elev, rules["estimates"])
     sl = d["southerly_launch"]; k_valley, fade = sl["valley_wind_kmh_per_thermal_ms"], sl["fade_kmh"]
-    wl = d.get("westerly_launch")                                    # optional, XC only: a westerly at launch is OK when the valley wind beats it, like a southerly
     syn_bad = f["w850"] is not None and f["d850"] is not None and _in_arc(f["d850"], tuple(d["unflyable_arc_deg"])) and f["w850"] > d["unflyable_min_850_kmh"]
-    def direction_rule(westerly):
-        """(factor, text). 100% when the wind is in the launch arc or near calm. A southerly (and, if `westerly`, a W/WNW wind) is OK when the (estimated)
+    def direction_rule():
+        """(factor, text). 100% when the wind is in the launch arc or near calm. A southerly is OK when the (estimated)
         thermic valley wind beats it, fading over +/- fade km/h. Else 0%. A strong southerly aloft stays a no-go whatever the valley wind does."""
         valley_ok = False
         def hour_direction(s_, dd, th):
             nonlocal valley_ok
             if _in_arc(dd, tuple(d["launch_arc_deg"])) or s_ < d["calm_below_kmh"]: return 1.0
-            if _in_arc(dd, tuple(sl["arc_deg"])) or (westerly and wl and _in_arc(dd, tuple(wl["arc_deg"]))):
+            if _in_arc(dd, tuple(sl["arc_deg"])):
                 x = _smooth((k_valley * (th or 0.0) - s_ + fade) / (2 * fade)); valley_ok |= x > 0.5; return x
             return 0.0
         in_arc = _mean([hour_direction(s_, dd, th) for s_, dd, th in f["hours"] if s_ is not None and dd is not None])
@@ -150,7 +153,7 @@ def score_day(h, rules, launch_elev):
         text = (f"strong {compass(f['d850'])} wind aloft" if syn_bad else f"wind {compass(f['wd'])} at launch, valley wind should win" if valley_ok and f["wd"] is not None
                 else f"wind {compass(f['wd'])} at launch" if f["wd"] is not None else "no data")
         return value, text
-    dir_xc, txt_xc = direction_rule(True); dir_acro, txt_acro = direction_rule(False)
+    dir_acro, txt_acro = direction_rule()                            # acro always; XC only when the xc block says launch_direction: true (rules-v3)
     g = lambda x: f"{x:g}"                                           # 20 -> '20', 1.5 -> '1.5'
     under = lambda x, v: below(x, v[0], v[1], mg)
     direction_row = lambda v, t: ("direction", "Wind direction", (None, "", 0, t), v)
@@ -158,12 +161,24 @@ def score_day(h, rules, launch_elev):
     cape = ("cape", "CAPE (overdevelopment)", (f["cape"], "", 0, f" (want <{g(sh['cape']['limit'])})"), under(f["cape"], (sh["cape"]["limit"], sh["cape"]["zero_at"])))
     def kmh(key, label, val, sec, name):
         c = sec[name]; return (key, label, (val, " km/h", 0, f" (want <{g(c['limit_kmh'])})"), under(val, (c["limit_kmh"], c["zero_at_kmh"])))
-    ce, th = xr["ceiling"], xr["thermals"]
-    xc = [direction_row(dir_xc, txt_xc)] + [
-        kmh("wind", "Launch wind", f["ws"], xr, "launch_wind"), kmh("gust", "Gusts", f["gust"], xr, "gusts"), kmh("w850", "850 hPa wind", f["w850"], xr, "wind_850"),
-        ("ceiling", "Cloud base / thermal top", (f["ceiling"], " m ASL", 0, f" (want >{g(ce['min_asl_m'])})"), above(f["ceiling"], ce["min_asl_m"], ce["zero_at_asl_m"], mg)),
-        ("thermals", "Thermal strength (est.)", (f["therm"], " m/s", 1, f" (want >{g(th['min_ms'])})"), above(f["therm"], th["min_ms"], th["zero_at_ms"], mg)),
-        cape, rain]
+    xc = []                                                          # only the rules present in the xc block, in this order
+    if xr.get("southerly_aloft"):                                    # hard limit, same test as acro's: 0 when the 850 hPa wind is from the southerly arc and too strong
+        sa = None if f["w850"] is None or f["d850"] is None else (0.0 if syn_bad else 1.0)
+        xc.append(("southerly_aloft", "Strong southerly aloft", (f["w850"], " km/h", 0, f" from {compass(f['d850'])} (no-go from {compass(d['unflyable_arc_deg'][0])}-{compass(d['unflyable_arc_deg'][1])} over {g(d['unflyable_min_850_kmh'])} km/h)" if f["d850"] is not None else ""), sa))
+    if xr.get("launch_direction"): xc.append(direction_row(dir_acro, txt_acro))
+    if "launch_wind" in xr: xc.append(kmh("wind", "Launch wind", f["ws"], xr, "launch_wind"))
+    if "gusts" in xr: xc.append(kmh("gust", "Gusts", f["gust"], xr, "gusts"))
+    if "wind_850" in xr: xc.append(kmh("w850", "850 hPa wind", f["w850"], xr, "wind_850"))
+    if "ceiling" in xr:
+        ce = xr["ceiling"]; xc.append(("ceiling", "Cloud base / thermal top", (f["ceiling"], " m ASL", 0, f" (want >{g(ce['min_asl_m'])})"), above(f["ceiling"], ce["min_asl_m"], ce["zero_at_asl_m"], mg)))
+    if "sunshine" in xr:
+        su = xr["sunshine"]; xc.append(("sunshine", "Sunshine", (f["sw"], " W/m²", 0, f" (want >{g(su['min_wm2'])})"), above(f["sw"], su["min_wm2"], su["zero_at_wm2"], mg)))
+    therm_xc = f["therm"]
+    if "thermals" in xr:
+        th = xr["thermals"]; therm_xc = f["therm"] if th["uses_mixing_height"] else f["therm_nz"]
+        xc.append(("thermals", "Thermal strength (est.)" if th["uses_mixing_height"] else "Thermal strength (est., from sunshine and cloud base)",
+                   (therm_xc, " m/s", 1, f" (want >{g(th['min_ms'])})"), above(therm_xc, th["min_ms"], th["zero_at_ms"], mg)))
+    xc += [cape, rain]
     an, aw, ast, ah = ar["northerly_aloft"], ar["westerly_aloft"], ar["strong_thermals"], ar["height"]
     al = _aloft(h, ar["aloft"]["levels_hpa"], aw["weights"]); gain = None if f["ceiling"] is None else f["ceiling"] - launch_elev
     soft = lambda x, lim, zero, fl: None if x is None else max(fl, below(x, lim, zero, mg))
@@ -182,6 +197,6 @@ def score_day(h, rules, launch_elev):
     pack = lambda rs: [dict(key=k, label=l, num=v[0], unit=v[1], nd=v[2], want=v[3], factor=None if x is None else round(x, 3)) for k, l, v, x in rs]
     key = dict(wind_kmh=f["ws"], wind_dir=compass(f["wd"]), gust_kmh=f["gust"], wind850_kmh=f["w850"], wind850_dir=compass(f["d850"]),
                wind700_kmh=f["w700"], shear_kmh=f["shear"], ceiling_asl_m=f["ceiling"], cloudbase_agl_m=f["cb"], blh_m=f["blh"],
-               thermal_ms=f["therm"], sw_wm2=f["sw"], cape=f["cape"], rain_mm=f["rain"], low_cloud_pct=f["low"],
+               thermal_ms=f["therm"], thermal_xc_ms=therm_xc, sw_wm2=f["sw"], cape=f["cape"], rain_mm=f["rain"], low_cloud_pct=f["low"],
                aloft_kmh=al["speed"], aloft_u=al["u"], aloft_v=al["v"], north_aloft_kmh=al["north"], west_aloft_kmh=al["west"], climb_gain_m=gain)
     return dict(xc=pct(total(xc)), acro=pct(total(acro)), key=key, xc_rules=pack(xc), acro_rules=pack(acro))

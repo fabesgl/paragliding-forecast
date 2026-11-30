@@ -24,7 +24,8 @@ def phrase(r):
             "shear": f"{n:.0f} km/h of wind shear up to 850 hPa", "ceiling": f"thermals topping out near {round(n, -2):,.0f} m",
             "thermals": f"weak thermals (about {n:.1f} m/s)", "cape": f"overdevelopment risk (CAPE {n:.0f})", "rain": f"{n:.1f} mm of rain",
             "north_aloft": f"northerly wind aloft ({n:.0f} km/h)", "west_aloft": f"westerly wind aloft ({n:.0f} km/h, rough off Buffalo)",
-            "thermals_strong": f"very strong thermals (about {n:.1f} m/s)", "height": f"climbs reaching about {n:,.0f} m above launch"}.get(k, r["label"].lower())
+            "thermals_strong": f"very strong thermals (about {n:.1f} m/s)", "height": f"climbs reaching about {n:,.0f} m above launch",
+            "sunshine": f"weak sunshine (about {n:.0f} W/m²)", "southerly_aloft": f"strong southerly aloft ({n:.0f} km/h at 850 hPa)"}.get(k, r["label"].lower())
 
 def limiters(rules, below=None):
     below = PULLED_BELOW if below is None else below
@@ -72,7 +73,7 @@ def xc_text(day):
     k, lab, lim = day["key"], label(day["xc"]), limiters(day["xc_rules"])
     w = best_window(day["hourly"])
     top = f"thermals reaching about {round(k['ceiling_asl_m'], -2):,.0f} m" if k.get("ceiling_asl_m") else "usable thermals"
-    clim = f" at about {k['thermal_ms']:.1f} m/s" if k.get("thermal_ms") else ""
+    clim = f" at about {k['thermal_xc_ms']:.1f} m/s" if k.get("thermal_xc_ms") else ""        # the estimate the XC thermals rule scores
     if nogo(day["xc"]): return nogo_text(day["xc_rules"])
     if lab == "good":
         return f"{top[0].upper() + top[1:]}{clim}." + (f" Best window {w}." if w else "") + (f" Watch {phrase(lim[0])}." if lim else "")
