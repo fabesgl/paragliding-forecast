@@ -19,5 +19,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 10. [x] Time gate on for walk-forward (done 2026-11-29: `creo_walkforward.py` test inputs gated, ECMWF delay 8.5 h; Part A is the gated headline, Part B has 0 gated days and stays as an ungated benchmark)
 11. [x] Receta + time gate (report mode) (done 2026-11-29: `src/pgforecast/receta.py`, `src/pgforecast/timegate.py`, `scripts/time_gate_report.py` → `data/receta/time_gate_report.md`; every result identical to the code before)
 
+12. [ ] ACCESS-G returns no data: in forecast_archive/2026-11-30T0226Z, bom_access_global is marked OK but has no values for any variable at any of the 7 points. Find since when, why the job marks it OK, and make the job report a model that returns no values as failed. Keeps data collection consistent.
+
 ## Ongoing
 - [ ] Keep CLAUDE.md, README and tests current
