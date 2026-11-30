@@ -26,10 +26,16 @@ def validate(r, f="rules.yaml"):
     if not (isinstance(sl, dict) and isinstance(sl.get("arc_deg"), list) and len(sl["arc_deg"]) == 2 and all(isinstance(x, (int, float)) and 0 <= x <= 360 for x in sl["arc_deg"])): raise ValueError(f"{f}: direction.southerly_launch.arc_deg must be [from, to] in degrees 0-360")
     if _num(r, ("direction", "southerly_launch", "valley_wind_kmh_per_thermal_ms"), f) < 0: raise ValueError(f"{f}: direction.southerly_launch.valley_wind_kmh_per_thermal_ms must be 0 or more")
     if _num(r, ("direction", "southerly_launch", "fade_kmh"), f) <= 0: raise ValueError(f"{f}: direction.southerly_launch.fade_kmh must be above 0")
+    ne = r["direction"].get("xc_ne_side")                                   # optional (rules-v5): XC-only reduction for the NNE-NE side of the launch arc
+    if ne is not None:
+        lo, hi, sc = (_num(r, ("direction", "xc_ne_side", k), f) for k in ("from_deg_above", "to_deg", "score"))
+        if not 0 <= lo < hi <= 360: raise ValueError(f"{f}: direction.xc_ne_side needs 0 <= from_deg_above < to_deg <= 360")
+        if not 0 <= sc <= 1: raise ValueError(f"{f}: direction.xc_ne_side.score must be from 0 to 1")
     x = r["xc"]                                                            # XC rules are optional one by one: only the sections present are scored
     for k in ("southerly_aloft", "launch_direction"):
         if k in x and not isinstance(x[k], bool): raise ValueError(f"{f}: xc.{k} must be true or false")
-    if not any(k in x for k in ("launch_wind", "gusts", "wind_850", "ceiling", "sunshine", "thermals")): raise ValueError(f"{f}: the xc section has no rules")
+    if "cloud_base" in x and _num(r, ("xc", "cloud_base", "full_score_above_launch_m"), f) <= 0: raise ValueError(f"{f}: xc.cloud_base.full_score_above_launch_m must be above 0")
+    if not any(k in x for k in ("launch_wind", "gusts", "wind_850", "ceiling", "sunshine", "thermals", "cloud_base")): raise ValueError(f"{f}: the xc section has no rules")
     if "thermals" in x and not isinstance(x["thermals"].get("uses_mixing_height") if isinstance(x["thermals"], dict) else None, bool):
         raise ValueError(f"{f}: xc.thermals.uses_mixing_height must be true or false")
     under = [("shared", "rain", "limit_mm", "zero_at_mm"), ("shared", "cape", "limit", "zero_at")] + [
