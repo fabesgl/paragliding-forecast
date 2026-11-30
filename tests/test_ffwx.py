@@ -53,4 +53,46 @@ class T(unittest.TestCase):
         self.assertEqual(ffwx.hours_to_request(h(800), now), (720, True))
 
 
+def one(**kw):
+    base = dict(Date_Time="2026-11-27 09:10:00", Windspeedmph=10.0, WindspeedmphMax=12.0, WindspeedmphMin=8.0, Winddir=90, realQNH=102400, Tempc=20.0, DewPoint=10.0)
+    base.update(kw); return pd.DataFrame([base])
+
+
+class Impossible(unittest.TestCase):
+    def test_temp_limits(self):
+        for v, kept in ((-15.0, True), (50.0, True), (-15.1, False), (50.1, False)):
+            d, n = ffwx.drop_impossible(one(Tempc=v, DewPoint=-20.0)); self.assertEqual(d["Tempc"].notna().iloc[0], kept); self.assertEqual(n["temp"], 0 if kept else 1)
+        self.assertEqual(d["Windspeedmph"].iloc[0], 10.0)                        # other values stay
+
+    def test_all_temp_readings_dropped_gives_empty_air_temp(self):
+        r = pd.concat([one(Tempc=60.0, Date_Time="2026-11-27 09:10:00"), one(Tempc=-30.0, Date_Time="2026-11-27 09:10:11")]); d, n = ffwx.drop_impossible(r)
+        self.assertEqual(n["temp"], 2); self.assertTrue(pd.isna(ffwx.ten_minute(d).iloc[0]["temp_c"]))
+        t = ffwx.ten_minute(d); t = pd.concat([t.assign(time_utc="2026-11-26T22:00Z"), t, t.assign(time_utc="2026-11-26T22:20Z")], ignore_index=True)
+        self.assertEqual(ffwx.bom_rows(t.assign(resolution="full"), set())[0]["air_temp"], "")
+
+    def test_dew_point_limits(self):
+        for kw, kept in ((dict(DewPoint=-40.0, Tempc=0.0), True), (dict(DewPoint=-40.1, Tempc=0.0), False), (dict(DewPoint=40.0, Tempc=45.0), True), (dict(DewPoint=40.1, Tempc=45.0), False),
+                         (dict(DewPoint=21.0, Tempc=20.0), True), (dict(DewPoint=21.1, Tempc=20.0), False)):
+            d, n = ffwx.drop_impossible(one(**kw)); self.assertEqual(d["DewPoint"].notna().iloc[0], kept, kw); self.assertTrue(d["Tempc"].notna().iloc[0])      # only the dew point goes
+
+    def test_wind_speed_limits_kmh(self):
+        ok, bad = 250 / ffwx.MPH, 250 / ffwx.MPH + 0.01
+        d, n = ffwx.drop_impossible(one(Windspeedmph=ok, WindspeedmphMax=ok, WindspeedmphMin=0.0)); self.assertEqual(n["wind_range"], 0); self.assertTrue(d[["Windspeedmph", "WindspeedmphMax", "WindspeedmphMin"]].notna().all(axis=None))
+        d, n = ffwx.drop_impossible(one(WindspeedmphMax=bad)); self.assertTrue(pd.isna(d["WindspeedmphMax"].iloc[0])); self.assertEqual(d["Windspeedmph"].iloc[0], 10.0); self.assertEqual(n["wind_range"], 1)
+        d, n = ffwx.drop_impossible(one(WindspeedmphMin=-0.1)); self.assertTrue(pd.isna(d["WindspeedmphMin"].iloc[0])); self.assertEqual(n["wind_range"], 1)
+
+    def test_max_below_min_drops_all_three(self):
+        d, n = ffwx.drop_impossible(one(WindspeedmphMax=5.0, WindspeedmphMin=6.0)); self.assertEqual(n["wind_max_lt_min"], 1)
+        self.assertTrue(d[["Windspeedmph", "WindspeedmphMax", "WindspeedmphMin"]].isna().all(axis=None)); self.assertEqual(d["Tempc"].iloc[0], 20.0)
+        d, n = ffwx.drop_impossible(one(WindspeedmphMax=6.0, WindspeedmphMin=6.0)); self.assertEqual(n["wind_max_lt_min"], 0)       # equal is fine
+
+    def test_qnh_limits_in_hpa(self):
+        for v, kept in ((93000, True), (108000, True), (92999, False), (108001, False)):
+            d, n = ffwx.drop_impossible(one(realQNH=v)); self.assertEqual(d["realQNH"].notna().iloc[0], kept)
+
+    def test_clean_input_unchanged_and_line(self):
+        r = one(); d, n = ffwx.drop_impossible(r); self.assertEqual(sum(n.values()), 0); self.assertEqual(d.iloc[0].to_dict(), r.iloc[0].to_dict())
+        self.assertEqual(ffwx.dropped_line(n), "Impossible-value check, readings dropped: temp 0, dew 0, wind_range 0, wind_max_lt_min 0, qnh 0.")
+
+
 if __name__ == "__main__": unittest.main()

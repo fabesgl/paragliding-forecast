@@ -299,7 +299,7 @@ Which script reads and writes what. `Committed` stores are marked (c); everythin
 | Script | Reads | Writes |
 |---|---|---|
 | `collect_bom.py` | BOM feed; `sites/bright.yaml` | `observations/` (c) |
-| `collect_ffwx.py` | FreeFlightWx table (h=24); `sites/bright.yaml` | `observations/ffwx_1234.csv` (c) |
+| `collect_ffwx.py` | FreeFlightWx table (h=24); `sites/bright.yaml` | `observations/ffwx_1234.csv` (c). Impossible-value check (2026-11-30): before averaging, `ffwx.drop_impossible` blanks impossible raw values (one reading at a time, never corrected): temp outside -15 to 50 C; dew point outside -40 to 40 or more than 1 C above that reading's temp; any wind speed outside 0 to 250 km/h; wind Max below Min drops all three speeds; realQNH (Pa in the table) outside 930 to 1080 hPa. Limits are design assumptions in `ffwx.LIMITS`. `collect_ffwx.py` prints the counts. Rows already saved are not changed. |
 | `check_observations.py` | `observations/` | — |
 | `update_corrections.py` | `forecast_archive/`, `observations/`, `corrections/corrections.json`, `sites/bright.yaml` | `corrections/corrections.json` (c) |
 | `weighting_review.py` | `forecast_archive/`, `observations/`, `sites/bright/model_weights.json` | `corrections/weighting_review.json` (c); GitHub issue |

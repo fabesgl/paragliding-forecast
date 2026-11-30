@@ -1,6 +1,6 @@
 """Save the Mystic weather station's last 24 h (FreeFlightWx) to observations/ffwx_1234.csv in the BOM column layout, so the correction layer can learn at the launch.
 Run by the GitHub job after the BOM step (on the laptop it writes to data/local_out/observations/). One request (h=24, no retry). Only full-resolution 10-minute rows are written,
-never thinned ones; the first and last bin of the download are partial and left out. Append only, de-duplicated by time; re-running adds nothing twice.
+never thinned ones; readings with impossible values are blanked first (ffwx.drop_impossible, counts printed); the first and last bin of the download are partial and left out. Append only, de-duplicated by time; re-running adds nothing twice.
 If the newest saved row is more than 24 h old it warns that readings were missed (the gap is not filled). Any failure exits non-zero and writes nothing; the job step is continue-on-error.
 The user-agent contact comes from FFWX_CONTACT (a GitHub secret); it is sent to the station but never printed.
 The output file name is the `bom_station` of mystic_launch in sites/<site>.yaml (ffwx_1234).
@@ -20,6 +20,7 @@ def collect(csv_text, out_file, now):
     import pandas as pd
     raw = pd.read_csv(io.StringIO(csv_text)); missing = [c for c in ffwx.EXPECT_COLUMNS if c not in raw.columns]
     if missing or raw.empty: raise ValueError(f"the CSV has no data or lacks columns {missing}")
+    raw, dropped = ffwx.drop_impossible(raw); print(ffwx.dropped_line(dropped))      # on the RAW readings, before they are averaged
     ten = ffwx.ten_minute(raw); rows = ffwx.bom_rows(ten, ffwx.dir_bins(raw))
     print(f"Downloaded {len(raw):,} readings = {len(ten):,} ten-minute rows ({(ten['resolution'] == 'full').sum():,} full, {(ten['resolution'] == 'thinned').sum():,} thinned); {len(rows):,} complete full rows to save.")
     if not rows: raise ValueError("no complete full-resolution rows in the download")

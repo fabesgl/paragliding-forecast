@@ -9,6 +9,9 @@ from pgforecast import receta
 
 MPH = 1.609344
 FULL_MAX_GAP_S = 30      # a 10-minute row is "full" when its readings are at most this far apart (median); the station logs every ~11 s, long downloads are thinned to ~1 per 3-4 min
+# Impossible-value limits for the RAW station readings (drop_impossible). DESIGN ASSUMPTIONS, set wide on purpose: they catch only physically impossible values, not unusual weather.
+LIMITS = {"temp_c": (-15.0, 50.0), "dew_point_c": (-40.0, 40.0), "dew_above_temp_c": 1.0, "wind_kmh": (0.0, 250.0), "qnh_hpa": (930.0, 1080.0)}
+RULE_NAMES = ("temp", "dew", "wind_range", "wind_max_lt_min", "qnh")
 COLUMNS = ["time_utc", "time_local", "resolution", "n_readings", "wind_min_kmh", "wind_avg_kmh", "wind_max_kmh", "wind_dir_deg", "temp_c", "dew_point_c", "pressure_hpa"]
 
 
@@ -53,6 +56,28 @@ def ten_minute(csv_df, tz=None):
     out["time_utc"] = out["bin"].dt.strftime("%Y-%m-%dT%H:%MZ")
     out["time_local"] = [b.astimezone(z).strftime("%Y-%m-%d %H:%M") for b in out["bin"]]
     return out[COLUMNS]
+
+
+def drop_impossible(raw):
+    """The raw station table -> (copy with impossible values set to NaN, {rule: number of readings it dropped}). One reading at a time; never corrects, clips or guesses; other values of
+    the reading stay. Rules: temp outside LIMITS; dew point outside its range or more than 1 deg above that reading's temperature (only compared when the temperature itself passed);
+    any wind speed (mph in the table, limit in km/h) outside 0 to 250; Max below Min drops all three wind speeds; realQNH (Pa in the table) outside 930 to 1080 hPa. Winddir is checked in dir_bins()."""
+    d = raw.copy(); n = {}
+    for c in ("Windspeedmph", "WindspeedmphMax", "WindspeedmphMin", "realQNH", "Tempc", "DewPoint"): d[c] = pd.to_numeric(d[c], errors="coerce")
+    lo, hi = LIMITS["temp_c"]; bad = d["Tempc"].notna() & ~d["Tempc"].between(lo, hi); n["temp"] = int(bad.sum()); d.loc[bad, "Tempc"] = np.nan
+    lo, hi = LIMITS["dew_point_c"]; bad = d["DewPoint"].notna() & (~d["DewPoint"].between(lo, hi) | (d["DewPoint"] > d["Tempc"] + LIMITS["dew_above_temp_c"])); n["dew"] = int(bad.sum()); d.loc[bad, "DewPoint"] = np.nan
+    w = ["Windspeedmph", "WindspeedmphMax", "WindspeedmphMin"]; lo, hi = LIMITS["wind_kmh"]
+    out = pd.concat([d[c].notna() & ~(d[c] * MPH).between(lo, hi) for c in w], axis=1).any(axis=1)
+    for c in w: d.loc[d[c].notna() & ~(d[c] * MPH).between(lo, hi), c] = np.nan
+    n["wind_range"] = int(out.sum())
+    swap = d["WindspeedmphMax"] < d["WindspeedmphMin"]; n["wind_max_lt_min"] = int(swap.sum()); d.loc[swap, w] = np.nan
+    lo, hi = LIMITS["qnh_hpa"]; bad = d["realQNH"].notna() & ~(d["realQNH"] / 100.0).between(lo, hi); n["qnh"] = int(bad.sum()); d.loc[bad, "realQNH"] = np.nan
+    return d, n
+
+
+def dropped_line(n):
+    """One log line with the counts only."""
+    return "Impossible-value check, readings dropped: " + ", ".join(f"{k} {n.get(k, 0)}" for k in RULE_NAMES) + "."
 
 
 def with_resolution(df):
@@ -117,7 +142,7 @@ def bom_rows(ten, dir_valid=None):
     for r in t[t["resolution"] == "full"].itertuples():
         row = {c: "" for c in BOM_COLS}
         row.update(obs_time_utc=r.time_utc.replace("Z", ":00Z"), local_time=r.time_local.replace("-", "").replace(" ", "").replace(":", "") + "00",
-                   air_temp=_num(r.temp_c), dewpt=_num(r.dew_point_c), wind_dir=compass(r.wind_dir_deg) if dir_valid is not None and r.time_utc in dir_valid and not r.wind_avg_kmh == 0 else "",
+                   air_temp=_num(r.temp_c), dewpt=_num(r.dew_point_c), wind_dir=compass(r.wind_dir_deg) if dir_valid is not None and r.time_utc in dir_valid and not pd.isna(r.wind_avg_kmh) and not r.wind_avg_kmh == 0 else "",
                    wind_spd_kmh=_num(r.wind_avg_kmh), gust_kmh=_num(r.wind_max_kmh), press_qnh=_num(r.pressure_hpa))
         out.append(row)
     return out

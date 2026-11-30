@@ -164,3 +164,5 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 ## What happens next
 
 Fixed dates already in `TODO.md`: about 2026-12-26 read the model-weighting review and decide; about 2026-12-28 run the Creo review; ask the Mystic station owner for readings. Nothing else is added here.
+
+**Mystic impossible-value check (2026-11-30):** Impossible-value check (2026-11-30): before averaging, `ffwx.drop_impossible` blanks impossible raw values (one reading at a time, never corrected): temp outside -15 to 50 C; dew point outside -40 to 40 or more than 1 C above that reading's temp; any wind speed outside 0 to 250 km/h; wind Max below Min drops all three speeds; realQNH (Pa in the table) outside 930 to 1080 hPa. Limits are design assumptions in `ffwx.LIMITS`. `collect_ffwx.py` prints the counts. Rows already saved are not changed.
