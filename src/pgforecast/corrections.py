@@ -90,6 +90,11 @@ def apply_hourly(state, model, point, hourly):
             if t[i] is not None and td[i] is not None and td[i] > t[i]: td[i] = t[i]    # dew point can never exceed the temperature
     return n
 
+def apply_point(state, models, point, point_cfg, hourly):
+    """apply_hourly for every model at one point, unless the point is learn-only (apply_corrections: false in the site file)."""
+    if (point_cfg or {}).get("apply_corrections", True) is False: return 0
+    return sum(apply_hourly(state, m, point, hourly) for m in models)
+
 def summary(state):
     """Counts for the dashboard header."""
     c = {"learning": 0, "validating": 0, "active": 0, "off": 0}

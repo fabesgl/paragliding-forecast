@@ -228,7 +228,7 @@ First-report finding (ECMWF at 9 h): every ECMWF Single Runs row was blocked by 
 | `rules.py` | `score_day(h, rules, launch_elev)` → XC %, acro %, per-rule factors, key numbers; `acro_window_score`; smoothing functions `below`/`above`; rough thermal and cloud-base estimates (`_window_features`) | job, scoreboard, Creo scripts |
 | `rules_config.py` | Load and validate `rules.yaml`; `limits()` for the (retired) AI opinion | job, scripts |
 | `blend.py` | Per-variable weighted blend of models (circular mean for directions) | job, weighting_review |
-| `corrections.py` | Rolling bias bins (add/multiply), status learning → validating → active/off, `apply_hourly` | job |
+| `corrections.py` | Rolling bias bins (add/multiply), status learning → validating → active/off, `apply_hourly`; `apply_point` skips points with `apply_corrections: false` (Mystic: learn-only, decided 2026-11-30 after the flights benchmark; bins and dashboard table stay, nothing is applied, so Creo gets uncorrected Mystic inputs; a Mystic variable may be applied only after it passes a flights benchmark) | job |
 | `fronts.py` | Cold/warm front detection from model-average pressure, 850 hPa temperature and wind direction; day labels pre/post-frontal | job (info only) |
 | `valley.py` | Valley-wind calibration maths (`MIN_DAYS = 30`) | calibrate script |
 | `summary.py` | Plain-English day text, `NOGO_BELOW = 15`, best window, deal-breaker | job, render |

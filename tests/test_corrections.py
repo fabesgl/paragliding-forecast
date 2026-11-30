@@ -15,6 +15,19 @@ def day_samples(rng, bias_by_sector, dirs=("N", "S"), noise=0.8):
         out.append(dict(dir=deg, fc={"temperature_2m": truth - b + rng.gauss(0, noise)}, ob={"temperature_2m": truth}))
     return out
 
+class LearnOnly(unittest.TestCase):
+    def state(self):
+        st = C.new_state()
+        for pt in ("a", "b"): st["bins"][C.bin_key("gfs", pt, "temperature_2m", "all")] = dict(kind="add", corr=2.0, n_days=60, eval_days=20, mae_raw=4.0, mae_corr=2.0)
+        return st
+    def test_active_bin_not_applied_when_learn_only(self):
+        st = self.state(); self.assertEqual(C.status(st["bins"][C.bin_key("gfs", "a", "temperature_2m", "all")]), "active")
+        h = lambda: {"temperature_2m_gfs": [10.0, 11.0], "wind_direction_10m_gfs": [0, 0]}
+        ha, hb, hc = h(), h(), h()
+        self.assertEqual(C.apply_point(st, ["gfs"], "a", {"apply_corrections": False}, ha), 0); self.assertEqual(ha["temperature_2m_gfs"], [10.0, 11.0])
+        self.assertEqual(C.apply_point(st, ["gfs"], "b", {}, hb), 2); self.assertEqual(hb["temperature_2m_gfs"], [12.0, 13.0])
+        self.assertEqual(C.apply_point(st, ["gfs"], "b", {"apply_corrections": True}, hc), 2)
+
 class T(unittest.TestCase):
     def run_days(self, n, bias, seed=1, dirs=("N", "S")):
         rng = random.Random(seed); st = C.new_state()

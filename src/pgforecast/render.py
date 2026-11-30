@@ -127,7 +127,7 @@ def corrections_block(state, cfg, calib=None):
                 cells.append(f'<td class="{"on" if st == "active" else "off" if st == "off" else ""}">{val}<small>{note}</small></td>')
             rows.append(f'<tr><td>{labels[var]}</td>{"".join(cells)}</tr>')
         sect = sorted({kk.split("|")[3] for kk, b in state["bins"].items() if kk.split("|")[1] == k and kk.split("|")[3] != "all" and corr.status(b) == "active"})
-        sid = str(p["bom_station"]); title = f'FreeFlightWx {sid[5:]} (Mystic)' if sid.startswith("ffwx_") else f'{p.get("note") or k.replace("_", " ").title()} (BOM {sid})'
+        sid = str(p["bom_station"]); title = f'FreeFlightWx {sid[5:]} (Mystic)' + (' \u2013 learning only, not applied to the forecast' if p.get("apply_corrections", True) is False else '') if sid.startswith("ffwx_") else f'{p.get("note") or k.replace("_", " ").title()} (BOM {sid})'
         out.append(f'<h4>{E(title)}</h4><table class="tbl"><tr><th></th>' + "".join(f"<th>{n}</th>" for n in names.values()) + "</tr>" + "".join(rows) + "</table>" +
                    (f'<p class="note">Direction-specific corrections in use for: {", ".join(sect)}.</p>' if sect else ""))
     if calib:
@@ -136,7 +136,8 @@ def corrections_block(state, cfg, calib=None):
                    f'Checking it against {E(str(calib.get("station")))} ({E(calib.get("station_note", "")[:60])}): {n} of {calib.get("min_days", 30)} usable dry days collected'
                    + (f'; so far the observed figure is {k} km/h per m/s (R² {calib.get("r2")}). Nothing is changed automatically.' if k is not None and calib.get("ready") else ". Nothing is changed automatically.") + '</p>')
     own = any(str(p.get("bom_station", "")).startswith("ffwx_") for p in cfg["points"].values())
-    out.append('<p class="note">Mystic is corrected from the FreeFlightWx station at the launch once its table shows a correction in use; until then it is not corrected. Tables show observed minus forecast at each station, 09:00-17:00.</p>' if own else
+    learn_only = any(str(p.get("bom_station", "")).startswith("ffwx_") and p.get("apply_corrections", True) is False for p in cfg["points"].values())
+    out.append('<p class="note">Mystic is learning only: its table is kept up to date from the FreeFlightWx station, but no correction is applied to the Mystic forecast (not applied until a flights benchmark says it helps). Tables show observed minus forecast at each station, 09:00-17:00.</p>' if learn_only else '<p class="note">Mystic is corrected from the FreeFlightWx station at the launch once its table shows a correction in use; until then it is not corrected. Tables show observed minus forecast at each station, 09:00-17:00.</p>' if own else
                '<p class="note">Mystic has no weather station, so nothing is corrected at the launch point yet. Tables show observed minus forecast at the nearest BOM stations, 09:00-17:00.</p>')
     return "".join(out)
 

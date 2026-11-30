@@ -159,7 +159,7 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
-**Mystic station in the correction layer (2026-11-30):** the daily job saves the Mystic station (FreeFlightWx 1234) to `observations/ffwx_1234.csv` and the correction layer starts learning Mystic bins (30 days to start, then 10 checked days). Nothing is applied before that; the weighting review stays on BOM stations only. `wind_dir` of those rows is filled from the next run on (BOM 16-point words; empty for calm or no direction; no backfill; no reader uses it).
+**Mystic station in the correction layer (2026-11-30):** the daily job saves the Mystic station (FreeFlightWx 1234) to `observations/ffwx_1234.csv` and the correction layer starts learning Mystic bins (30 days to start, then 10 checked days). **Learn-only since 2026-11-30:** `apply_corrections: false` on `mystic_launch`; nothing at Mystic is ever applied (benchmark: wind/gust corrections -0.016 on the rules' ranking) until a flights benchmark passes (rerun 2027-06). The weighting review stays on BOM stations only. `wind_dir` of those rows is filled from the next run on (BOM 16-point words; empty for calm or no direction; no backfill; no reader uses it).
 
 ---
 

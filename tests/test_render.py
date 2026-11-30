@@ -22,5 +22,7 @@ class T(unittest.TestCase):
         cfg = {"points": {"falls_creek": {"bom_station": 94903, "note": "Falls"}, "mystic_launch": {"bom_station": "ffwx_1234"}}}
         h = R.corrections_block(state, cfg); self.assertIn("FreeFlightWx 1234 (Mystic)", h); self.assertIn("BOM 94903", h); self.assertNotIn("BOM ffwx_1234", h); self.assertNotIn("no weather station", h)
         self.assertIn("Mystic is corrected from the FreeFlightWx station", h)
+        cfg["points"]["mystic_launch"]["apply_corrections"] = False
+        lo = R.corrections_block(state, cfg); self.assertIn("learning only, not applied to the forecast", lo); self.assertIn("Mystic is learning only", lo)
         old = R.corrections_block(state, {"points": {"falls_creek": {"bom_station": 94903}}}); self.assertIn("Mystic has no weather station", old)
 if __name__ == "__main__": unittest.main()

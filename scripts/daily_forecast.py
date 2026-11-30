@@ -74,8 +74,7 @@ cf = OUT/"corrections"/"corrections.json"
 cstate = json.loads(cf.read_text()) if cf.exists() else corr.new_state()
 n_corrected = 0
 for pk in keys:
-    for m in MODELS:
-        n_corrected += corr.apply_hourly(cstate, m, pk, raw[keys.index(pk)]["hourly"])
+    n_corrected += corr.apply_point(cstate, MODELS, pk, cfg["points"][pk], raw[keys.index(pk)]["hourly"])   # learn-only points (apply_corrections: false) are skipped
 print("corrected values:", n_corrected, corr.summary(cstate))
 # 2. score Mystic for each model and day
 mystic = raw[keys.index("mystic_launch")]["hourly"]
