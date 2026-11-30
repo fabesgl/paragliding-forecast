@@ -3,8 +3,8 @@ The daily job logs, for every forecast day, the rules' XC % and Creo's predicted
 This scores both against what really happened with the scoreboard's method: rank correlation with the day's best distance (nobody flew = 0 km), the same days for both,
 a resampled 95% range of the difference, and bands. One row per forecast lead (lead 1 = made the day before, the dashboard's "tomorrow"); for each day and lead the LATEST log row counts.
 Only days whose flights are imported, in months with complete XContest data, with a known distance, are scored.
-Rules versions are never mixed: only rows of ONE rules version are scored (rules_version column; rows from before the column = rules-v3). Default = the version of the newest row.
-Usage: python scripts/creo_review.py [--log predictions/creo_log.csv] [--rules rules-v3]       Writes data/creo/review.md"""
+Rules versions are never mixed: only rows of ONE rules version are scored (rules_version column; rows from before the column = rules-v3; old tags are mapped to the new ones by TAG_ALIASES, so rules-v3 and v3_pilot_rules count as one set). Default = the version of the newest row.
+Usage: python scripts/creo_review.py [--log predictions/creo_log.csv] [--rules v3_pilot_rules]       Writes data/creo/review.md"""
 import importlib.util, json, sys
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -13,9 +13,13 @@ args = sys.argv[1:]
 LOG = Path(args[args.index("--log") + 1]) if "--log" in args else ROOT / "predictions" / "creo_log.csv"
 if not LOG.exists(): sys.exit(f"No Creo log at {LOG}. The daily job writes it; run `git pull` first (it appears after the first job run with Creo shadow mode on).")
 log = pd.read_csv(LOG)
-log["rules_version"] = log["rules_version"].fillna("rules-v3") if "rules_version" in log else "rules-v3"
+TAG_ALIASES = {"rules-v3": "v3_pilot_rules", "rules-v4": "v4_flight_data_rules"}       # old tag -> new tag (renamed 2026-12-01); the log rows keep the old spelling, the review maps them
+tag = lambda t: TAG_ALIASES.get(t, t)
+log["rules_version"] = (log["rules_version"].fillna("rules-v3") if "rules_version" in log else "rules-v3")
+log["rules_version"] = log["rules_version"].map(tag)
 ALL_VERSIONS = sorted(log["rules_version"].unique())
-RULES_VERSION = args[args.index("--rules") + 1] if "--rules" in args else log.sort_values("made_at_utc")["rules_version"].iloc[-1] if len(log) else "rules-v3"
+RULES_VERSION = args[args.index("--rules") + 1] if "--rules" in args else log.sort_values("made_at_utc")["rules_version"].iloc[-1] if len(log) else "v3_pilot_rules"
+RULES_VERSION = tag(RULES_VERSION)                      # --rules accepts either spelling
 log = log[log["rules_version"] == RULES_VERSION]
 log = log[log["lead_days"] >= 1].reset_index(drop=True)      # lead 0 rows can be made during or after the flying window: only forecasts made the day before or earlier count
 if log.empty: sys.exit(f"The Creo log has no lead 1+ rows for {RULES_VERSION}.")

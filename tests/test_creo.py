@@ -32,7 +32,6 @@ class T(unittest.TestCase):
         d, lo, hi = creo.bootstrap_diff(truth, good, bad, n=200); self.assertGreater(d, 0); self.assertGreater(lo, 0)
 
 
-if __name__ == "__main__": unittest.main()
 
 
 class Panel(unittest.TestCase):
@@ -158,3 +157,39 @@ class MissingFeature(unittest.TestCase):
         self.assertEqual(p["creo_raw_km"], 9.411248817913823)
         del base["rule_direction"]
         with self.assertRaises(creo.MissingFeatureError): creo.predict_day(b, [dict(base), dict(base)], "2026-12-05", 70)
+
+
+class ReviewTagAliases(unittest.TestCase):
+    """creo_review.py: rows tagged rules-v3 and v3_pilot_rules are one rules set (head of the script run on a temp log)."""
+    def _head(self, rows, extra=()):
+        import tempfile, sys as _sys, pandas as _pd
+        from pathlib import Path as _P
+        root = _P(__file__).resolve().parent.parent
+        src = (root / "scripts" / "creo_review.py").read_text().split("sys.argv = [")[0]
+        d = _P(tempfile.mkdtemp()); f = d / "log.csv"; _pd.DataFrame(rows).to_csv(f, index=False)
+        old = _sys.argv
+        try:
+            _sys.argv = ["creo_review", "--log", str(f), *extra]; g = {"__file__": str(root / "scripts" / "creo_review.py")}
+            exec(compile(src, "creo_review_head", "exec"), g)
+        finally: _sys.argv = old
+        return g
+    ROWS = [dict(made_at_utc="2026-11-27T09:00Z", target_date="2026-11-28", lead_days=1, rules_version="rules-v3"),
+            dict(made_at_utc="2026-11-28T09:00Z", target_date="2026-11-29", lead_days=1, rules_version="rules-v3"),
+            dict(made_at_utc="2026-12-02T09:00Z", target_date="2026-12-03", lead_days=1, rules_version="v3_pilot_rules"),
+            dict(made_at_utc="2026-12-02T09:00Z", target_date="2026-12-04", lead_days=2, rules_version="v3_pilot_rules"),
+            dict(made_at_utc="2026-12-02T09:00Z", target_date="2026-12-02", lead_days=0, rules_version="v3_pilot_rules")]
+
+    def test_old_and_new_v3_tags_score_together_by_default(self):
+        g = self._head(self.ROWS)
+        self.assertEqual(g["RULES_VERSION"], "v3_pilot_rules"); self.assertEqual(len(g["log"]), 4)      # the lead 0 row is ignored
+
+    def test_rules_flag_accepts_either_spelling(self):
+        for spelling in ("rules-v3", "v3_pilot_rules"):
+            g = self._head(self.ROWS, ["--rules", spelling]); self.assertEqual(g["RULES_VERSION"], "v3_pilot_rules"); self.assertEqual(len(g["log"]), 4)
+
+    def test_v4_stays_separate(self):
+        g = self._head(self.ROWS + [dict(made_at_utc="2026-11-30T09:00Z", target_date="2026-12-01", lead_days=1, rules_version="rules-v4")], ["--rules", "rules-v4"])
+        self.assertEqual((g["RULES_VERSION"], len(g["log"])), ("v4_flight_data_rules", 1))
+
+
+if __name__ == "__main__": unittest.main()

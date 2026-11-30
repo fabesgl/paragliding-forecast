@@ -373,7 +373,7 @@ Chain for the live product: `collect_bom` → `update_corrections` → `daily_fo
 | `rules-v4` | `v4_flight_data_rules` | `sites/bright/rules_v4.yaml` (frozen) |
 | `rules-v5` | `v5_hybrid_rules` | `sites/bright/rules_v5.yaml` (candidate, failed its test, not live) |
 
-Naming pattern for future versions: `vN_refit_YYYY-MM` (N = the next version number, YYYY-MM = the month the refit was built). Existing log rows (`log.csv`, `weighting_log.csv`, `creo_log.csv`, and any others) keep the old tags and were not rewritten; new rows carry the new tag, so a log holds both spellings of v3 (`rules-v3` before 2026-12-01, `v3_pilot_rules` after). The 2026-11-30 to 2026-12-01 rows tagged `rules-v4` were live v4.
+Naming pattern for future versions: `vN_refit_YYYY-MM` (N = the next version number, YYYY-MM = the month the refit was built). Existing log rows (`log.csv`, `weighting_log.csv`, `creo_log.csv`, and any others) keep the old tags and were not rewritten; new rows carry the new tag, so a log holds both spellings of v3 (`rules-v3` before 2026-12-01, `v3_pilot_rules` after). Old tags are mapped to the new ones in `scripts/creo_review.py` (`TAG_ALIASES`), so the review counts both spellings as one set.
 
 Score of a rule: 100 % comfortably inside the limit, ≈ 90 % at the limit, 0 % at `zero_at`; day score = weakest rule (`rules.py:36-46`, `rules.py:133`). Smoothing margin `full_score_margin: 0.25` (`rules.yaml:108`, and default argument `rules.py:36, 42`).
 
