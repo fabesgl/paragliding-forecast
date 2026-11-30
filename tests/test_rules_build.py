@@ -90,6 +90,31 @@ class T(unittest.TestCase):
         ba = RB.score_rows(d, rules, params, CFG, "barra"); self.assertEqual(ba[0], 0.0); self.assertEqual(ba[1], 50.0)       # swapped input, and CAPE 0.5 is the weakest link
         d["w850"] = 40.0; d["d850deg"] = 200.0; self.assertEqual(list(RB.score_rows(d, rules, params, CFG)), [0.0, 0.0])         # strong southerly aloft: no-go
 
+    def test_scale_check_medians_and_shares(self):
+        dates = [f"2022-01-{i:02d}" for i in range(1, 11)]
+        fc = pd.DataFrame(dict(date=dates * 2, model=["a"] * 10 + ["b"] * 10, w850=[10.0] * 20, rsds=[600.0] * 20, thermals_nozmla=[1.5] * 20))          # two models average to the same value
+        ba = pd.DataFrame(dict(date=dates, w850=[20.0] * 10, rsds=[500.0] * 10, thermals_nozmla=[1.5] * 10))
+        rules = [dict(name="wind_850", unit="km/h", better="low", limit=16, zero_at=24), dict(name="sunshine", unit="W/m2", better="high", limit=520, zero_at=380),
+                 dict(name="thermals_no_mixing_height", unit="m/s", better="high", limit=1.2, zero_at=1.0)]
+        r = RB.scale_check(fc, ba, rules).set_index("input")
+        self.assertEqual(r.loc["wind_850", "median_difference"], -10.0); self.assertEqual(r.loc["wind_850", "past_limit_forecast"], 0.0); self.assertEqual(r.loc["wind_850", "past_limit_barra"], 1.0)
+        self.assertEqual(r.loc["sunshine", "past_limit_barra"], 1.0); self.assertEqual(r.loc["sunshine", "past_zero_barra"], 0.0); self.assertEqual(r.loc["thermals_no_mixing_height", "median_difference"], 0.0)
+
+    def test_compare_sign_and_weeks(self):
+        rng = np.random.default_rng(3); n = 120; km = rng.choice([0.0, 3.0, 12.0, 40.0], n); dates = [(pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n)]
+        good = km + rng.normal(0, 1, n); bad = rng.normal(0, 30, n)
+        r = RB.compare(pd.DataFrame(dict(date=dates, best_km=km, xc_new=good, xc_old=bad)), n=200)
+        self.assertGreater(r["diff"], 0); self.assertGreater(r["lo"], 0); self.assertEqual(r["days"], n); self.assertGreater(r["new"], r["old"])
+        r2 = RB.compare(pd.DataFrame(dict(date=dates, best_km=km, xc_new=bad, xc_old=good)), n=200); self.assertLess(r2["diff"], 0); self.assertLess(r2["hi"], 0)
+
+    def test_frozen_setup_stops_on_changed_limits(self):
+        with tempfile.TemporaryDirectory() as t:
+            old = RB.OUT; RB.OUT = Path(t)
+            try:
+                (Path(t) / "frozen_limits.json").write_text("{}"); (Path(t) / "frozen_limits.sha256").write_text("0" * 64 + "  frozen_limits.json")
+                with self.assertRaises(SystemExit): RB.frozen_setup()
+            finally: RB.OUT = old
+
 
 if __name__ == "__main__":
     unittest.main()

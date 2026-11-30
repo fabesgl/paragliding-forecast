@@ -6,7 +6,8 @@ Three stages (run in this order, from the project root with PYTHONPATH=src):
   test   checks the frozen limits are unchanged, then scores the new set on 2024-2026 against the hand-written set, ONCE (a second run needs --force).
 The decision rule is fixed: the new set wins only if its rank correlation is higher AND the whole 95% range of the difference (resampled by ISO week) is above zero.
 Hand-written set = the live rules scored on BARRA-C2 (the scoreboard's B score). No pilot names or IDs are written anywhere (IGC data are used per day, aggregated).
-Usage: python scripts/rules_build.py days|build|test [--force]"""
+  forecast  report only: the frozen new set and the hand-written set scored on FORECAST inputs (hist = main, decides; Single Runs time-gated = secondary), plus the forecast-vs-BARRA scale check -> data/rules_build/forecast_test/. Refits nothing.
+Usage: python scripts/rules_build.py days|build|test [--force]|forecast"""
 import datetime as dt, hashlib, json, sys
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -221,6 +222,18 @@ def build_days_only(df):
     df["year"] = df["year"].astype(str); df["week"] = df["date"].map(week_of); return df.reset_index(drop=True)
 
 
+def label_days(R):
+    """Receta's day labels (complete months only, unknown months out, tandems out) with `free` and the `band` (comp / free_not_flown / flown_km_unknown / lt5 / 5-20 / ge20; None = not flown on a weekday)."""
+    from pgforecast import receta
+    lab, _, _ = R.day_labels(receta.LABEL_START, "mystic"); lab = lab[lab["month_complete"]].copy(); lab["free"] = lab["date"].map(R.is_free_day)
+    def band(r):
+        if r.comp: return "comp"
+        if not r.flown: return "free_not_flown" if r.free else None
+        if pd.isna(r.best_km): return "flown_km_unknown"
+        return "lt5" if r.best_km < 5 else ("5-20" if r.best_km < receta.XC_KM else "ge20")
+    lab["band"] = lab.apply(band, axis=1); return lab.reset_index(drop=True)
+
+
 # ---------------------------------------------------------------- stage: days (data building; reuses the rules-check method)
 def make_days():
     import importlib.util, sqlite3
@@ -229,13 +242,7 @@ def make_days():
     from pgforecast.rules_config import load_rules
     R = receta.site("bright"); rules = load_rules("bright"); LAUNCH = R.launch_height_m; H0, H1 = R.window_hours; OUT.mkdir(parents=True, exist_ok=True)
 
-    lab, _, _ = R.day_labels(receta.LABEL_START, "mystic"); lab = lab[lab["month_complete"]].copy(); lab["free"] = lab["date"].map(R.is_free_day)
-    def band(r):
-        if r.comp: return "comp"
-        if not r.flown: return "free_not_flown" if r.free else None
-        if pd.isna(r.best_km): return "flown_km_unknown"
-        return "lt5" if r.best_km < 5 else ("5-20" if r.best_km < receta.XC_KM else "ge20")
-    lab["band"] = lab.apply(band, axis=1); lab = lab[lab["band"].notna()].reset_index(drop=True); lab_dates = set(lab["date"])
+    lab = label_days(R); lab = lab[lab["band"].notna()].reset_index(drop=True); lab_dates = set(lab["date"])
 
     con = sqlite3.connect(f"file:{ROOT / 'data/source_tables.sqlite'}?mode=ro", uri=True); ST.require_fresh("src_obs_ffwx_raw")
     q = """SELECT valid_time_utc t, windspeed_mph, windspeed_mph_max, windspeed_mph_min, winddir FROM src_obs_ffwx_raw
@@ -440,9 +447,198 @@ def test(force=False):
     open(OUT / "test_report.md", "w").write("\n".join(L) + "\n"); print("\n".join(L))
 
 
+# ---------------------------------------------------------------- stage: forecast (report only; frozen limits, nothing refitted)
+FC_OUT = OUT / "forecast_test"; FC_VARS = ["wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "wind_direction_700hPa", "temperature_2m",
+    "dew_point_2m", "cloud_cover_low", "cape", "boundary_layer_height", "shortwave_radiation", "precipitation"]
+MIN_FC_DAYS = 30
+INPUT_COLS = dict(w850="wind_850", rsds="sunshine", thermals_nozmla="thermals_no_mixing_height")      # the new set's inputs that are not launch wind, and their rule names
+
+
+def frozen_setup():
+    """(rules, params, cfg) of the frozen new set, after the hash check. Nothing is refitted."""
+    fz = check_frozen(OUT / "frozen_limits.json", OUT / "frozen_limits.sha256")
+    rules = [dict(name=e["name"], kind=e["kind"], col=e["col"], barra_col=e["barra_col"], better=e["better"], unit=e["unit"]) for e in fz["rules"]]
+    params = {e["name"]: dict(limit=e["limit"], zero_at=e["zero_at"], soft=e["soft"]) for e in fz["rules"] if e["kind"] != "share"}
+    return rules, params, fz["cfg"]
+
+
+def model_day_row(h, rules, launch):
+    """One model's day (dict of hourly lists in the rules' variable names) -> the hand-written XC % and the inputs the new set reads
+    (launch wind as ws_station, w850, d850deg, rsds, thermals without mixing height, rain and CAPE factors). None if the rules give no score."""
+    from pgforecast.rules import score_day, _window_features
+    rb = score_day(h, rules_live(), launch)
+    if rb["xc"] is None: return None
+    h2 = dict(h); h2["boundary_layer_height"] = [None] * len(h["wind_speed_10m"]); k2 = score_day(h2, rules_live(), launch)["key"]; k = rb["key"]
+    f = _window_features(h, launch, rules_live()["estimates"]); fb = {x["key"]: x["factor"] for x in rb["xc_rules"]}
+    return dict(xc_old=rb["xc"], ws_station=k["wind_kmh"], w850=k["wind850_kmh"], d850deg=f["d850"], rsds=k["sw_wm2"], thermals_nozmla=k2["thermal_ms"],
+                f_rain_barra=fb.get("rain"), f_cape_barra=fb.get("cape"))
+
+
+_LIVE = {}
+def rules_live():
+    if "r" not in _LIVE:
+        from pgforecast.rules_config import load_rules
+        _LIVE["r"] = load_rules("bright")
+    return _LIVE["r"]
+
+
+def score_forecast_frame(df, models, R, rules, params, cfg):
+    """df: hourly forecast rows in the flying window (columns model, date, time_utc + FC_VARS). Each model is scored with each rule set over the window (gaps filled from the other
+    models, as the scoreboard and the dashboard do); returns the long table (date, model, inputs, xc_old, xc_new) and the per-day table (date, n_models, xc_old, xc_new = mean over models, rounded)."""
+    rows = []
+    for date, g in df.groupby("date"):
+        hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].drop_duplicates("time_utc").set_index("time_utc").reindex(hours) for m in models if (g["model"] == m).any()}
+        for m, p in piv.items():
+            if p["wind_speed_10m"].notna().sum() < MIN_HOURS_SCORED(): continue
+            h = {}
+            for v in FC_VARS:
+                own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
+                for i, x in enumerate(own):
+                    if pd.isna(x):
+                        vals = [o[i] for o in others if not pd.isna(o[i])]; x = sum(vals) / len(vals) if vals else None
+                    col.append(None if x is None or pd.isna(x) else float(x))
+                h[v] = col
+            r = model_day_row(h, rules, R.launch_height_m)
+            if r is not None: rows.append(dict(date=date, model=m, **r))
+    long = pd.DataFrame(rows)
+    if long.empty: return long, pd.DataFrame(columns=["date", "n_models", "xc_old", "xc_new"])
+    long["xc_new"] = score_rows(long, rules, params, cfg)
+    day = long.groupby("date").agg(n_models=("model", "size"), xc_old=("xc_old", "mean"), xc_new=("xc_new", "mean")).reset_index()
+    day["xc_old"], day["xc_new"] = day["xc_old"].round(), day["xc_new"].round(); return long, day
+
+
+def MIN_HOURS_SCORED():
+    from pgforecast import receta
+    return receta.MIN_HOURS_SCORED
+
+
+def rating(p):
+    """The dashboard's words from the live rating cut-offs: good / marginal / poor (poor = no-go side)."""
+    r = rules_live()["ratings"]; return "good" if p >= r["good_min_pct"] else "marginal" if p >= r["marginal_min_pct"] else "poor"
+
+
+def compare(day, truth_col="best_km", n=TEST_BOOT_N):
+    """New minus hand-written rank correlation with best distance, and its 95% range from resamples of whole ISO weeks (creo.cluster_bootstrap_diff)."""
+    from pgforecast import creo
+    d, lo, hi = creo.cluster_bootstrap_diff(day["date"].map(week_of).to_numpy(), day[truth_col].to_numpy(float), day["xc_new"], day["xc_old"], n=n)
+    return dict(days=int(len(day)), new=sp(day["xc_new"], day[truth_col]), old=sp(day["xc_old"], day[truth_col]), diff=float(d), lo=float(lo), hi=float(hi))
+
+
+def scale_check(long_fc, bd, rules_new):
+    """Forecast inputs vs BARRA inputs on the same days (build years). long_fc: per model-day forecast inputs; bd: days.csv rows with BARRA inputs.
+    Returns one row per input: medians, the median paired difference, and the share of days past the limit and past zero_at on each source."""
+    fc = long_fc.groupby("date")[list(INPUT_COLS)].mean().reset_index(); out = []
+    for col, name in INPUT_COLS.items():
+        e = next(x for x in rules_new if x["name"] == name); lim, zero, better = e["limit"], e["zero_at"], e["better"]
+        m = fc[["date", col]].merge(bd[["date", col]], on="date", suffixes=("_fc", "_ba")).dropna()
+        past = lambda x, t: float((x >= t).mean() if better == "low" else (x <= t).mean())
+        out.append(dict(input=name, unit=e["unit"], days=len(m), limit=lim, zero_at=zero, median_forecast=float(m[col + "_fc"].median()), median_barra=float(m[col + "_ba"].median()),
+                        median_difference=float((m[col + "_fc"] - m[col + "_ba"]).median()), past_limit_forecast=past(m[col + "_fc"], lim), past_limit_barra=past(m[col + "_ba"], lim),
+                        past_zero_forecast=past(m[col + "_fc"], zero), past_zero_barra=past(m[col + "_ba"], zero)))
+    return pd.DataFrame(out)
+
+
+def single_run_frames(R, models, cols):
+    """{lead: hourly rows} from src_forecast_single (the 00 UTC run of each day): the run of day R gives lead 1 for R+1 and lead 2 for R+2, flying-window hours only."""
+    from pgforecast import sourcetables as ST
+    s = ST.forecast_single(models, cols); s["run"] = pd.to_datetime(s["issue_time_utc"].dt.strftime("%Y-%m-%dT%H:%M")).dt.normalize(); s["time_utc"] = ST.naive(s)
+    s = s[["issue_time_utc", "run", "model", "time_utc"] + cols]; out = {1: [], 2: []}
+    for _, day in s.groupby("issue_time_utc", sort=True):
+        for m in models:
+            df = day[day["model"] == m][["issue_time_utc", "model", "time_utc"] + cols]
+            if df.empty: continue
+            for lead in out: out[lead].append(df[df["time_utc"].dt.normalize() == day["run"].iloc[0] + pd.Timedelta(days=lead)])
+    return {lead: R.window(pd.concat(p, ignore_index=True)) for lead, p in out.items() if p}
+
+
+def fmt_cmp(r, f=lambda v: f"{v:+.3f}"):
+    return f"| {r['days']} | {r['new']:.3f} | {r['old']:.3f} | {f(r['diff'])} | {f(r['lo'])} to {f(r['hi'])} |"
+
+
+def forecast():
+    from pgforecast import receta, sourcetables as ST, timegate as TG
+    rules, params, cfg = frozen_setup(); R = receta.site("bright"); FC_OUT.mkdir(parents=True, exist_ok=True)
+    ST.require_fresh("src_forecast_hist", "src_forecast_single", "src_flight_xcontest", "src_flight_igc")
+    lab = label_days(R); lab = lab[lab["date"] >= TEST_FIRST]; lab["best_km"] = lab["best_km"].astype(float)
+    tr = lab[lab["band"].isin(BANDS_USED)].dropna(subset=["best_km"]); tr_all = lab[lab["band"].isin(BANDS_USED) | lab["band"].isna()].dropna(subset=["best_km"])       # tr = the same day set as the first test; tr_all adds weekday not-flown days
+
+    # 1. MAIN: short-lead archive (hist), 2024 on
+    hist = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, FC_VARS, since=TEST_FIRST)); hist = R.window(hist)
+    hist = hist[hist["date"].isin(set(tr_all["date"]))]; long_h, day_h = score_forecast_frame(hist, receta.MODELS_DAILY, R, rules, params, cfg)
+    main_df = day_h.merge(tr[["date", "best_km", "band"]], on="date"); main_df["year"] = main_df["date"].str[:4]
+    all_df = day_h.merge(tr_all[["date", "best_km", "band"]], on="date")
+    main = compare(main_df); main_all = compare(all_df); wins = main["diff"] > 0 and main["lo"] > 0
+    by_year = {y: dict(days=len(g), new=sp(g["xc_new"], g["best_km"]), old=sp(g["xc_old"], g["best_km"])) for y, g in main_df.groupby("year")}
+    main_df["rating_old"], main_df["rating_new"] = main_df["xc_old"].map(rating), main_df["xc_new"].map(rating)
+    moves = pd.crosstab(main_df["rating_old"], main_df["rating_new"]).reindex(index=["good", "marginal", "poor"], columns=["good", "marginal", "poor"], fill_value=0)
+    zeroed = main_df[(main_df["xc_new"] == 0) & (main_df["best_km"] >= receta.XC_KM)][["date", "best_km", "xc_old", "xc_new"]]
+    old_zero_flown = int(((main_df["xc_old"] == 0) & (main_df["best_km"] >= receta.XC_KM)).sum()); n_ge20 = int((main_df["best_km"] >= receta.XC_KM).sum())
+
+    # 2. SECONDARY: single runs, time-gated, leads 1 and 2
+    sec = {}; gate_txt = {}
+    frames = single_run_frames(R, receta.MODELS_SINGLE_RUNS, FC_VARS)
+    for lead, raw in sorted(frames.items()):
+        kept, st = TG.gate_frame(raw, "issue", lead); gate_txt[lead] = st
+        kept = kept[kept["date"].isin(set(tr["date"]))]; _, dd = score_forecast_frame(kept, receta.MODELS_SINGLE_RUNS, R, rules, params, cfg)
+        d = dd.merge(tr[["date", "best_km", "band"]], on="date"); d["lead"] = lead; sec[lead] = d
+    sec_rows = {lead: (compare(d) if len(d) >= MIN_FC_DAYS else dict(days=len(d))) for lead, d in sec.items()}
+    sec_dates = set.intersection(*[set(d["date"]) for d in sec.values()]) if sec else set()          # like for like: the short-lead archive, the same days, the same three models
+    same = None
+    if len(sec_dates) >= MIN_FC_DAYS:
+        _, dh3 = score_forecast_frame(hist[hist["date"].isin(sec_dates)], receta.MODELS_SINGLE_RUNS, R, rules, params, cfg); same = compare(dh3.merge(tr[["date", "best_km"]], on="date"))
+
+    # 3. scale check, build years
+    bd = pd.read_csv(OUT / "days.csv"); bd = bd[bd["year"].astype(str).isin(BUILD_YEARS) & bd["band"].isin(BANDS_USED)]
+    hb = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, FC_VARS, since="2022-01-01")); hb = R.window(hb); hb = hb[hb["date"].isin(set(bd["date"])) & (hb["date"] < TEST_FIRST)]
+    long_b, _ = score_forecast_frame(hb, receta.MODELS_DAILY, R, rules, params, cfg)
+    sc = scale_check(long_b, bd, [e | params[e["name"]] for e in rules if e["name"] in INPUT_COLS.values()])
+
+    # write
+    out = main_df.copy(); out.to_csv(FC_OUT / "days_main.csv", index=False); pd.concat(sec.values()).to_csv(FC_OUT / "days_single_runs.csv", index=False); sc.to_csv(FC_OUT / "scale_check.csv", index=False)
+    res = dict(run_on=dt.datetime.now().strftime("%Y-%m-%d %H:%M"), main=main, main_all_days=main_all, wins=bool(wins), by_year=by_year, single_runs=sec_rows,
+               same_days_hist=same, moves=moves.to_dict(), zeroed_flown_20=zeroed.to_dict("records"), old_zero_flown_20=old_zero_flown, flown_20_days=n_ge20)
+    (FC_OUT / "result.json").write_text(json.dumps(res, indent=1, default=float))
+    write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, sec_rows, gate_txt, same)
+
+
+def write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, sec_rows, gate_txt, same):
+    from pgforecast import receta
+    f3 = lambda v: f"{v:+.3f}"; m = res["main"]; ma = res["main_all_days"]; bands = main_df["band"].value_counts().to_dict()
+    L = [receta.UNGATED_LABEL, "", "# Data-built XC rules vs hand-written rules, on FORECAST inputs", "",
+         f"Run {res['run_on']}. Report only: no live rule, rules.yaml, dashboard or Creo changed. Frozen limits (`data/rules_build/frozen_limits.json`) hash checked (97dc7ffa...c2a8); nothing refitted. "
+         f"New set: {', '.join(e['name'] for e in rules)} (+ the fixed rain, CAPE and southerly-aloft no-go). Hand-written set: the live `rules.yaml` XC rules. "
+         "Both are scored the scoreboard-A way: each model scored over the flying window, then the models averaged (gaps filled from the other models). No pilot names or IDs.", "",
+         f"Days: Receta's day labels, 2024-2026, complete months only, unknown months out, tandems out, Bright Open days out; not flown = 0 km. Same day set as the BARRA test (flown, or a weekend/holiday with nobody flying): "
+         f"good >=20 km {bands.get('ge20', 0)}, medium {bands.get('5-20', 0)}, flown <5 km {bands.get('lt5', 0)}, free not flown {bands.get('free_not_flown', 0)}. Score = rank correlation of XC % with best distance; 95% range from {TEST_BOOT_N} paired resamples of whole ISO weeks.", "",
+         "## 1. MAIN test (decides): short-lead archive (`src_forecast_hist`), 2024-2026", "", "**Inputs not time-gated: a benchmark.**", "",
+         "| days | new set | hand-written | difference (new minus hand-written) | 95% range |", "|---|---|---|---|---|", fmt_cmp(m), "",
+         f"**Decision rule (fixed beforehand): the new set goes live only if its rank correlation is higher AND the whole 95% range of the difference is above zero. Result: {'THE NEW SET PASSES.' if res['wins'] else 'THE NEW SET DOES NOT PASS.'}** "
+         f"(Difference {f3(m['diff'])}, range {f3(m['lo'])} to {f3(m['hi'])}.)", "",
+         "Report only: the same test over every labelled day, adding weekdays when nobody flew:", "", "| days | new set | hand-written | difference | 95% range |", "|---|---|---|---|---|", fmt_cmp(ma), "",
+         "### Per year", "", "| year | days | new set | hand-written |", "|---|---|---|---|"] + [f"| {y} | {v['days']} | {v['new']:.3f} | {v['old']:.3f} |" for y, v in res["by_year"].items()] + [
+         "", "### Days that change band (good 65%+ / marginal 35-64% / poor under 35%: the dashboard's words; poor includes the no-go days)", "", f"Rows = hand-written, columns = new set. {int(moves.values.sum() - sum(moves.values[i][i] for i in range(3)))} of {int(moves.values.sum())} days change band.", "",
+         "| hand-written \\ new | good | marginal | poor |", "|---|---|---|---|"] + [f"| {r} | " + " | ".join(str(int(moves.loc[r, c])) for c in moves.columns) + " |" for r in moves.index] + [
+         "", f"### Days the new set zeroes that someone flew {receta.XC_KM:.0f} km or more", "", f"New set: {len(zeroed)} of {res['flown_20_days']} such days. Hand-written set scores 0 on {res['old_zero_flown_20']} of them.", ""]
+    if len(zeroed): L += ["| date | best km | hand-written % | new % |", "|---|---|---|---|"] + [f"| {r.date} | {r.best_km:.0f} | {r.xc_old:.0f} | {r.xc_new:.0f} |" for r in zeroed.itertuples()] + [""]
+    L += ["## 2. SECONDARY (report only): time-gated day-ahead, Single Runs (00 UTC runs, 2026-04 onwards)", "",
+          f"GFS, ECMWF 0.25, ICON. A model's day counts only if every flying-window hour passes the time gate (known by 08:45 UTC on day D-N); a day with no model left is dropped. Fewer than {MIN_FC_DAYS} test days: \"too few days to score\". Does not decide anything.", ""]
+    for lead in sorted(sec_rows):
+        r = sec_rows[lead]; st = gate_txt[lead]
+        L += [f"### Lead {lead} day{'s' if lead > 1 else ''} ahead", "", f"Days with forecasts {st['days_before']}, after the gate {st['days_after']}; model-days kept: " + ", ".join(f"{k} {a}/{b}" for k, (a, b) in st["models"].items()) + f". Test days with labels: {r['days']}.", ""]
+        L += (["| days | new set | hand-written | difference | 95% range |", "|---|---|---|---|---|", fmt_cmp(r), ""] if "new" in r else ["Too few days to score.", ""])
+    if same: L += ["### For comparison: the short-lead archive on the same days and the same three models (not time-gated)", "", "| days | new set | hand-written | difference | 95% range |", "|---|---|---|---|---|", fmt_cmp(same), "",
+          "Lead 1 and lead 2 use the same days, so they are not independent evidence. This row shows whether the gap to the main test comes from the shorter span of days (April-November 2026, winter/spring) or from the forecast lead.", ""]
+    L += ["## 3. SCALE CHECK (report only; build years 2022-2023): forecast vs BARRA-C2 inputs on the same days", "",
+          "Forecast = the mean over the models of each model's window value (the `src_forecast_hist` archive); BARRA = the value the limits were fitted on (`days.csv`). *Past limit* / *past zero* = share of days on the bad side of the rule's limit / zero point.", "",
+          "| input | unit | days | limit | zero at | median forecast | median BARRA | median (forecast minus BARRA) | past limit: forecast | past limit: BARRA | past zero: forecast | past zero: BARRA |", "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    L += [f"| {r.input} | {r.unit} | {r.days} | {r.limit:g} | {r.zero_at:g} | {r.median_forecast:.2f} | {r.median_barra:.2f} | {r.median_difference:+.2f} | {100*r.past_limit_forecast:.0f}% | {100*r.past_limit_barra:.0f}% | {100*r.past_zero_forecast:.0f}% | {100*r.past_zero_barra:.0f}% |" for r in sc.itertuples()]
+    (FC_OUT / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]; stage = a[0] if a else ""
     if stage == "days": make_days()
     elif stage == "build": build()
     elif stage == "test": test(force="--force" in a)
+    elif stage == "forecast": forecast()
     else: sys.exit(__doc__)
