@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-01T01:21Z",
+ "updated": "2026-12-01T08:46Z",
  "min_days": 30,
  "n_days": 6,
  "ready": false,
@@ -12,8 +12,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.1,
-    "p_weighted_better": 0.58,
+    "mean_improvement_pct": 0.5,
+    "p_weighted_better": 0.73,
     "verdict": "not enough data"
    },
    "3-5 days": {
@@ -23,8 +23,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -1.2,
-    "p_weighted_better": 0.3,
+    "mean_improvement_pct": -0.3,
+    "p_weighted_better": 0.37,
     "verdict": "not enough data"
    }
   },
@@ -36,8 +36,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -0.1,
-    "p_weighted_better": 0.43,
+    "mean_improvement_pct": -0.2,
+    "p_weighted_better": 0.42,
     "verdict": "not enough data"
    },
    "3-5 days": {
@@ -60,7 +60,7 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": -2.5,
+    "mean_improvement_pct": -3.1,
     "p_weighted_better": 0.31,
     "verdict": "not enough data"
    },
@@ -71,8 +71,8 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 2.4,
-    "p_weighted_better": 0.67,
+    "mean_improvement_pct": 3.2,
+    "p_weighted_better": 0.7,
     "verdict": "not enough data"
    }
   },
@@ -95,17 +95,17 @@
      "mount_hotham",
      "upwind_nw"
     ],
-    "mean_improvement_pct": 0.3,
-    "p_weighted_better": 0.7,
+    "mean_improvement_pct": -0.1,
+    "p_weighted_better": 0.53,
     "verdict": "not enough data"
    }
   }
  },
  "score_differences": {
   "n": 30,
-  "mean_abs_xc_diff_avg_vs_weighted": 8.5,
-  "mean_abs_xc_diff_equal_blend_vs_weighted": 7.8,
-  "mean_abs_xc_diff_avg_vs_equal_blend": 12.1
+  "mean_abs_xc_diff_avg_vs_weighted": 7.7,
+  "mean_abs_xc_diff_equal_blend_vs_weighted": 7.9,
+  "mean_abs_xc_diff_avg_vs_equal_blend": 11.5
  },
  "notified": false
 }

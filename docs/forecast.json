@@ -1,13 +1,13 @@
 {
- "updated_local": "Tue 01 Dec 2026 12:22 AEDT",
+ "updated_local": "Tue 01 Dec 2026 19:46 AEDT",
  "days": [
   {
    "date": "2026-12-01",
-   "rules_version": "v3_pilot_rules",
-   "xc": 72,
-   "acro": 72,
+   "rules_version": "v3.1_pilot_rules",
+   "xc": 96,
+   "acro": 74,
    "xc_range": [
-    47,
+    95,
     96
    ],
    "models": {
@@ -16,37 +16,37 @@
      "acro": 96
     },
     "ecmwf_ifs025": {
-     "xc": 47,
-     "acro": 47
+     "xc": 96,
+     "acro": 50
     },
     "icon_seamless": {
-     "xc": 73,
-     "acro": 73
+     "xc": 95,
+     "acro": 75
     }
    },
    "key": {
-    "wind_kmh": 8.627777777777778,
+    "wind_kmh": 8.344444444444443,
     "wind_dir": "NNW",
-    "gust_kmh": 22.433333333333334,
-    "wind850_kmh": 12.033333333333331,
+    "gust_kmh": 22.099999999999998,
+    "wind850_kmh": 11.555555555555555,
     "wind850_dir": "NNW",
-    "wind700_kmh": 15.21111111111111,
-    "shear_kmh": 3.67378221432156,
-    "ceiling_asl_m": 2251.027777777778,
-    "cloudbase_agl_m": 1747.2222222222224,
-    "blh_m": 1509.1666666666667,
-    "thermal_ms": 1.5968332152630342,
-    "thermal_xc_ms": 1.5968332152630342,
-    "sw_wm2": 970.5,
+    "wind700_kmh": 14.438888888888888,
+    "shear_kmh": 3.379776164518777,
+    "ceiling_asl_m": 2294.5,
+    "cloudbase_agl_m": 1820.138888888889,
+    "blh_m": 1504.1666666666667,
+    "thermal_ms": 1.5994478418159501,
+    "thermal_xc_ms": 1.5994478418159501,
+    "sw_wm2": 978.7222222222222,
     "cape": 3.3333333333333335,
     "rain_mm": 0.0,
-    "low_cloud_pct": 9.722222222222223,
-    "aloft_kmh": 9.146867507104782,
-    "aloft_u": 4.299559991060809,
-    "aloft_v": -8.003406142212496,
-    "north_aloft_kmh": 8.013600857296844,
-    "west_aloft_kmh": 5.379814814814814,
-    "climb_gain_m": 1454.0277777777776
+    "low_cloud_pct": 4.944444444444445,
+    "aloft_kmh": 8.951882415874906,
+    "aloft_u": 3.5548305256017065,
+    "aloft_v": -8.185061431434976,
+    "north_aloft_kmh": 8.185061431434976,
+    "west_aloft_kmh": 3.15641975308642,
+    "climb_gain_m": 1497.5
    },
    "xc_rules": [
     {
@@ -62,27 +62,17 @@
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 8.627777777777778,
+     "num": 8.344444444444443,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
      "factor": 1.0,
-     "value": "9 km/h (want <20)"
-    },
-    {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 22.433333333333334,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.732,
-     "value": "22 km/h (want <25)"
+     "value": "8 km/h (want <20)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 12.033333333333331,
+     "num": 11.555555555555555,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
@@ -92,21 +82,31 @@
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 2251.027777777778,
+     "num": 2294.5,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
-     "factor": 0.999,
-     "value": "2251 m ASL (want >2000)"
+     "factor": 1.0,
+     "value": "2294 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 1820.138888888889,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "1820 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.5968332152630342,
+     "num": 1.5994478418159501,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
-     "factor": 0.958,
+     "factor": 0.96,
      "value": "1.6 m/s (want >1.5)"
     },
     {
@@ -144,27 +144,27 @@
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 8.627777777777778,
+     "num": 8.344444444444443,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
      "factor": 1.0,
-     "value": "9 km/h (want <15)"
+     "value": "8 km/h (want <15)"
     },
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 22.433333333333334,
+     "num": 22.099999999999998,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.732,
+     "factor": 0.75,
      "value": "22 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 12.033333333333331,
+     "num": 11.555555555555555,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
@@ -174,37 +174,37 @@
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 3.67378221432156,
+     "num": 3.379776164518777,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
      "factor": 1.0,
-     "value": "4 km/h (want <15)"
+     "value": "3 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 8.013600857296844,
+     "num": 8.185061431434976,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
-     "factor": 0.979,
+     "factor": 0.984,
      "value": "8 km/h (mild penalty above 5)"
     },
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 5.379814814814814,
+     "num": 3.15641975308642,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
-     "factor": 0.935,
-     "value": "5 km/h (want <8)"
+     "factor": 0.997,
+     "value": "3 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.5968332152630342,
+     "num": 1.5994478418159501,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
@@ -214,12 +214,12 @@
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 1454.0277777777776,
+     "num": 1497.5,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
-     "factor": 0.926,
-     "value": "1454 m (want >1400)"
+     "factor": 0.959,
+     "value": "1498 m (want >1400)"
     },
     {
      "key": "cape",
@@ -249,7 +249,18 @@
      "cells": [
       {
        "kmh": 7,
-       "deg": 360,
+       "deg": 0,
+       "compass": "N",
+       "arrow": "\u2193",
+       "models": [
+        "gfs_seamless",
+        "ecmwf_ifs025",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 8,
+       "deg": 352,
        "compass": "N",
        "arrow": "\u2193",
        "models": [
@@ -260,18 +271,7 @@
       },
       {
        "kmh": 9,
-       "deg": 353,
-       "compass": "N",
-       "arrow": "\u2193",
-       "models": [
-        "gfs_seamless",
-        "ecmwf_ifs025",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 9,
-       "deg": 348,
+       "deg": 349,
        "compass": "NNW",
        "arrow": "\u2193",
        "models": [
@@ -290,11 +290,11 @@
     },
     {
      "label": "~1,000 m",
-     "height_m": 1070,
+     "height_m": 1069,
      "cells": [
       {
        "kmh": 9,
-       "deg": 5,
+       "deg": 2,
        "compass": "N",
        "arrow": "\u2193",
        "models": [
@@ -303,8 +303,8 @@
        ]
       },
       {
-       "kmh": 12,
-       "deg": 352,
+       "kmh": 11,
+       "deg": 350,
        "compass": "N",
        "arrow": "\u2193",
        "models": [
@@ -313,8 +313,8 @@
        ]
       },
       {
-       "kmh": 14,
-       "deg": 346,
+       "kmh": 13,
+       "deg": 345,
        "compass": "NNW",
        "arrow": "\u2193",
        "models": [
@@ -334,8 +334,8 @@
      "height_m": 1548,
      "cells": [
       {
-       "kmh": 11,
-       "deg": 353,
+       "kmh": 10,
+       "deg": 360,
        "compass": "N",
        "arrow": "\u2193",
        "models": [
@@ -345,7 +345,7 @@
        ]
       },
       {
-       "kmh": 12,
+       "kmh": 11,
        "deg": 349,
        "compass": "N",
        "arrow": "\u2193",
@@ -379,8 +379,8 @@
      "height_m": 2050,
      "cells": [
       {
-       "kmh": 10,
-       "deg": 263,
+       "kmh": 8,
+       "deg": 259,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -389,8 +389,8 @@
        ]
       },
       {
-       "kmh": 9,
-       "deg": 295,
+       "kmh": 7,
+       "deg": 302,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -399,8 +399,8 @@
        ]
       },
       {
-       "kmh": 10,
-       "deg": 310,
+       "kmh": 9,
+       "deg": 318,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -417,11 +417,11 @@
     },
     {
      "label": "~3,000 m",
-     "height_m": 3147,
+     "height_m": 3146,
      "cells": [
       {
-       "kmh": 23,
-       "deg": 210,
+       "kmh": 22,
+       "deg": 209,
        "compass": "SSW",
        "arrow": "\u2197",
        "models": [
@@ -431,9 +431,9 @@
        ]
       },
       {
-       "kmh": 16,
-       "deg": 211,
-       "compass": "SSW",
+       "kmh": 15,
+       "deg": 215,
+       "compass": "SW",
        "arrow": "\u2197",
        "models": [
         "gfs_seamless",
@@ -443,8 +443,8 @@
       },
       {
        "kmh": 10,
-       "deg": 235,
-       "compass": "SW",
+       "deg": 242,
+       "compass": "WSW",
        "arrow": "\u2197",
        "models": [
         "gfs_seamless",
@@ -474,38 +474,38 @@
     },
     {
      "h": 11,
-     "xc": 72,
-     "acro": 58
+     "xc": 77,
+     "acro": 60
     },
     {
      "h": 12,
-     "xc": 76,
-     "acro": 67
+     "xc": 93,
+     "acro": 73
     },
     {
      "h": 13,
-     "xc": 74,
-     "acro": 70
+     "xc": 98,
+     "acro": 79
     },
     {
      "h": 14,
-     "xc": 73,
-     "acro": 70
+     "xc": 100,
+     "acro": 78
     },
     {
      "h": 15,
-     "xc": 73,
-     "acro": 73
+     "xc": 99,
+     "acro": 75
     },
     {
      "h": 16,
-     "xc": 73,
-     "acro": 73
+     "xc": 97,
+     "acro": 74
     },
     {
      "h": 17,
-     "xc": 76,
-     "acro": 76
+     "xc": 87,
+     "acro": 75
     }
    ],
    "front": {
@@ -515,68 +515,59 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Good",
-    "lines": [
-     "Similar past days went XC (20 km+) about 8 times in 10.",
-     "Best: 11am\u20136pm, climbs to about 2,300 m at 1.6 m/s, helped by a westerly wind aloft (9 km/h at about 2,300 m).",
-     "Watch: nothing stands out."
-    ],
-    "text": "Similar past days went XC (20 km+) about 8 times in 10. Best: 11am\u20136pm, climbs to about 2,300 m at 1.6 m/s, helped by a westerly wind aloft (9 km/h at about 2,300 m). Watch: nothing stands out."
-   },
    "summary": {
-    "xc": "Thermals reaching about 2,300 m at about 1.6 m/s. Best window 11am\u20136pm. Watch gusts near 22 km/h.",
-    "acro": "NNW aloft at 9 km/h. Smooth, steady air expected: launch wind 9 km/h, shear 4 km/h aloft. Best acro window 11am\u20136pm.",
-    "pulled": "gusts near 22 km/h (-27%)",
-    "agreement": "models differ"
+    "xc": "Thermals reaching about 2,300 m at about 1.6 m/s. Best window 11am\u20136pm.",
+    "acro": "NNW aloft at 9 km/h. Smooth, steady air expected: launch wind 8 km/h, shear 3 km/h aloft. Best acro window 11am\u20136pm.",
+    "pulled": "acro gusts near 22 km/h (-25%)",
+    "agreement": "models agree"
    }
   },
   {
    "date": "2026-12-02",
-   "rules_version": "v3_pilot_rules",
-   "xc": 13,
-   "acro": 4,
+   "rules_version": "v3.1_pilot_rules",
+   "xc": 49,
+   "acro": 3,
    "xc_range": [
-    0,
-    39
+    28,
+    74
    ],
    "models": {
     "gfs_seamless": {
-     "xc": 39,
-     "acro": 11
+     "xc": 44,
+     "acro": 10
     },
     "ecmwf_ifs025": {
-     "xc": 0,
+     "xc": 74,
      "acro": 0
     },
     "icon_seamless": {
-     "xc": 0,
+     "xc": 28,
      "acro": 0
     }
    },
    "key": {
-    "wind_kmh": 13.549999999999999,
+    "wind_kmh": 13.316666666666665,
     "wind_dir": "NW",
-    "gust_kmh": 40.666666666666664,
-    "wind850_kmh": 34.0,
+    "gust_kmh": 39.96666666666666,
+    "wind850_kmh": 32.68888888888889,
     "wind850_dir": "NW",
-    "wind700_kmh": 63.077777777777776,
-    "shear_kmh": 20.93887015090539,
-    "ceiling_asl_m": 3011.1666666666665,
-    "cloudbase_agl_m": 2513.8888888888887,
-    "blh_m": 2214.1666666666665,
-    "thermal_ms": 1.8221344699187438,
-    "thermal_xc_ms": 1.8221344699187438,
-    "sw_wm2": 979.9444444444445,
-    "cape": 5.555555555555556,
+    "wind700_kmh": 62.083333333333336,
+    "shear_kmh": 19.83972965842896,
+    "ceiling_asl_m": 2964.5,
+    "cloudbase_agl_m": 2588.1944444444443,
+    "blh_m": 2167.5,
+    "thermal_ms": 1.8058225718667613,
+    "thermal_xc_ms": 1.8058225718667613,
+    "sw_wm2": 974.1666666666666,
+    "cape": 6.111111111111111,
     "rain_mm": 0.0,
     "low_cloud_pct": 0.0,
-    "aloft_kmh": 34.561438497936564,
-    "aloft_u": 24.803314737947186,
-    "aloft_v": -24.063996439231985,
-    "north_aloft_kmh": 24.063996439231985,
-    "west_aloft_kmh": 10.293827160493828,
-    "climb_gain_m": 2214.1666666666665
+    "aloft_kmh": 33.954378010718266,
+    "aloft_u": 23.610734347677113,
+    "aloft_v": -24.398191749072325,
+    "north_aloft_kmh": 24.398191749072325,
+    "west_aloft_kmh": 6.26512345679012,
+    "climb_gain_m": 2167.5
    },
    "xc_rules": [
     {
@@ -586,53 +577,53 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.889,
+     "factor": 1.0,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 13.549999999999999,
+     "num": 13.316666666666665,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
      "factor": 1.0,
-     "value": "14 km/h (want <20)"
-    },
-    {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 40.666666666666664,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.13,
-     "value": "41 km/h (want <25)"
+     "value": "13 km/h (want <20)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 34.0,
+     "num": 32.68888888888889,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.414,
-     "value": "34 km/h (want <25)"
+     "factor": 0.488,
+     "value": "33 km/h (want <25)"
     },
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 3011.1666666666665,
+     "num": 2964.5,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
      "factor": 1.0,
-     "value": "3011 m ASL (want >2000)"
+     "value": "2964 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 2588.1944444444443,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "2588 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.8221344699187438,
+     "num": 1.8058225718667613,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
@@ -642,7 +633,7 @@
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 5.555555555555556,
+     "num": 6.111111111111111,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
@@ -674,47 +665,47 @@
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 13.549999999999999,
+     "num": 13.316666666666665,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.92,
-     "value": "14 km/h (want <15)"
+     "factor": 0.933,
+     "value": "13 km/h (want <15)"
     },
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 40.666666666666664,
+     "num": 39.96666666666666,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.13,
-     "value": "41 km/h (want <25)"
+     "factor": 0.138,
+     "value": "40 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 34.0,
+     "num": 32.68888888888889,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
-     "factor": 0.102,
-     "value": "34 km/h (want <20)"
+     "factor": 0.172,
+     "value": "33 km/h (want <20)"
     },
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 20.93887015090539,
+     "num": 19.83972965842896,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.588,
-     "value": "21 km/h (want <15)"
+     "factor": 0.642,
+     "value": "20 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 24.063996439231985,
+     "num": 24.398191749072325,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
@@ -724,17 +715,17 @@
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 10.293827160493828,
+     "num": 6.26512345679012,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
-     "factor": 0.742,
-     "value": "10 km/h (want <8)"
+     "factor": 0.933,
+     "value": "6 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.8221344699187438,
+     "num": 1.8058225718667613,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
@@ -744,17 +735,17 @@
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 2214.1666666666665,
+     "num": 2167.5,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
      "factor": 1.0,
-     "value": "2214 m (want >1400)"
+     "value": "2168 m (want >1400)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 5.555555555555556,
+     "num": 6.111111111111111,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
@@ -779,7 +770,7 @@
      "cells": [
       {
        "kmh": 11,
-       "deg": 342,
+       "deg": 344,
        "compass": "NNW",
        "arrow": "\u2193",
        "models": [
@@ -790,7 +781,7 @@
       },
       {
        "kmh": 14,
-       "deg": 321,
+       "deg": 320,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -823,8 +814,8 @@
      "height_m": 1023,
      "cells": [
       {
-       "kmh": 21,
-       "deg": 333,
+       "kmh": 22,
+       "deg": 336,
        "compass": "NNW",
        "arrow": "\u2198",
        "models": [
@@ -833,7 +824,7 @@
        ]
       },
       {
-       "kmh": 30,
+       "kmh": 31,
        "deg": 316,
        "compass": "NW",
        "arrow": "\u2198",
@@ -844,7 +835,7 @@
       },
       {
        "kmh": 30,
-       "deg": 315,
+       "deg": 316,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -861,11 +852,11 @@
     },
     {
      "label": "~1,500 m",
-     "height_m": 1509,
+     "height_m": 1510,
      "cells": [
       {
-       "kmh": 32,
-       "deg": 318,
+       "kmh": 30,
+       "deg": 319,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -876,7 +867,7 @@
       },
       {
        "kmh": 34,
-       "deg": 313,
+       "deg": 314,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -886,8 +877,8 @@
        ]
       },
       {
-       "kmh": 35,
-       "deg": 312,
+       "kmh": 34,
+       "deg": 314,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -909,8 +900,18 @@
      "height_m": 2015,
      "cells": [
       {
-       "kmh": 49,
-       "deg": 306,
+       "kmh": 47,
+       "deg": 308,
+       "compass": "NW",
+       "arrow": "\u2198",
+       "models": [
+        "gfs_seamless",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 38,
+       "deg": 313,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -920,17 +921,7 @@
       },
       {
        "kmh": 39,
-       "deg": 312,
-       "compass": "NW",
-       "arrow": "\u2198",
-       "models": [
-        "gfs_seamless",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 39,
-       "deg": 315,
+       "deg": 316,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -947,11 +938,11 @@
     },
     {
      "label": "~3,000 m",
-     "height_m": 3108,
+     "height_m": 3109,
      "cells": [
       {
-       "kmh": 70,
-       "deg": 300,
+       "kmh": 68,
+       "deg": 302,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -961,19 +952,19 @@
        ]
       },
       {
-       "kmh": 65,
+       "kmh": 63,
+       "deg": 297,
+       "compass": "WNW",
+       "arrow": "\u2198",
+       "models": [
+        "gfs_seamless",
+        "ecmwf_ifs025",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 57,
        "deg": 295,
-       "compass": "WNW",
-       "arrow": "\u2198",
-       "models": [
-        "gfs_seamless",
-        "ecmwf_ifs025",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 59,
-       "deg": 294,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -999,43 +990,43 @@
     },
     {
      "h": 10,
-     "xc": 39,
-     "acro": 16
+     "xc": 42,
+     "acro": 20
     },
     {
      "h": 11,
-     "xc": 22,
-     "acro": 16
+     "xc": 65,
+     "acro": 25
     },
     {
      "h": 12,
-     "xc": 18,
-     "acro": 6
+     "xc": 60,
+     "acro": 8
     },
     {
      "h": 13,
-     "xc": 13,
+     "xc": 43,
      "acro": 2
     },
     {
      "h": 14,
-     "xc": 15,
-     "acro": 4
+     "xc": 41,
+     "acro": 3
     },
     {
      "h": 15,
-     "xc": 0,
+     "xc": 41,
      "acro": 0
     },
     {
      "h": 16,
-     "xc": 0,
+     "xc": 42,
      "acro": 0
     },
     {
      "h": 17,
-     "xc": 0,
-     "acro": 0
+     "xc": 46,
+     "acro": 1
     }
    ],
    "front": {
@@ -1045,25 +1036,16 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Poor",
-    "lines": [
-     "Similar past days rarely went XC (20 km+).",
-     "Watch: a north-westerly wind aloft (63 km/h at about 3,000 m).",
-     "Best: 10\u201311am, climbs to about 3,000 m at 1.8 m/s."
-    ],
-    "text": "Similar past days rarely went XC (20 km+). Watch: a north-westerly wind aloft (63 km/h at about 3,000 m). Best: 10\u201311am, climbs to about 3,000 m at 1.8 m/s."
-   },
    "summary": {
-    "xc": "Gusts near 41 km/h; also 34 km/h wind at 850 hPa.",
-    "acro": "34 km/h wind at 850 hPa; also gusts near 41 km/h.",
-    "pulled": "XC gusts near 41 km/h (-87%) \u00b7 acro 34 km/h wind at 850 hPa (-90%)",
+    "xc": "Flyable, but 33 km/h wind at 850 hPa. Best window 11am\u20131pm.",
+    "acro": "Gusts near 40 km/h; also 33 km/h wind at 850 hPa.",
+    "pulled": "XC 33 km/h wind at 850 hPa (-51%) \u00b7 acro gusts near 40 km/h (-86%)",
     "agreement": "models differ"
    }
   },
   {
    "date": "2026-12-03",
-   "rules_version": "v3_pilot_rules",
+   "rules_version": "v3.1_pilot_rules",
    "xc": 0,
    "acro": 0,
    "xc_range": [
@@ -1085,28 +1067,28 @@
     }
    },
    "key": {
-    "wind_kmh": 13.71111111111111,
+    "wind_kmh": 15.427777777777777,
     "wind_dir": "NW",
-    "gust_kmh": 53.76666666666667,
-    "wind850_kmh": 47.36666666666667,
+    "gust_kmh": 53.03333333333333,
+    "wind850_kmh": 49.68333333333333,
     "wind850_dir": "NW",
-    "wind700_kmh": 85.71666666666665,
-    "shear_kmh": 34.94502627030795,
-    "ceiling_asl_m": 2477.694444444445,
-    "cloudbase_agl_m": 2337.5,
-    "blh_m": 1755.8333333333333,
-    "thermal_ms": 1.5827227823056769,
-    "thermal_xc_ms": 1.5827227823056769,
-    "sw_wm2": 860.8333333333334,
-    "cape": 9.444444444444445,
+    "wind700_kmh": 82.71666666666667,
+    "shear_kmh": 35.71365451199121,
+    "ceiling_asl_m": 3126.7222222222226,
+    "cloudbase_agl_m": 2570.8333333333335,
+    "blh_m": 2504.1666666666665,
+    "thermal_ms": 1.8095068823208171,
+    "thermal_xc_ms": 1.8095068823208171,
+    "sw_wm2": 874.4444444444443,
+    "cape": 13.333333333333334,
     "rain_mm": 0.0,
-    "low_cloud_pct": 0.8333333333333334,
-    "aloft_kmh": 48.92331084207012,
-    "aloft_u": 38.00937593334954,
-    "aloft_v": -30.731665720316425,
-    "north_aloft_kmh": 30.731665720316425,
-    "west_aloft_kmh": 36.237962962962946,
-    "climb_gain_m": 1680.6944444444446
+    "low_cloud_pct": 0.2777777777777778,
+    "aloft_kmh": 50.55520095158233,
+    "aloft_u": 38.34553457419206,
+    "aloft_v": -32.943178177082224,
+    "north_aloft_kmh": 32.943178177082224,
+    "west_aloft_kmh": 32.5117901234568,
+    "climb_gain_m": 2329.722222222222
    },
    "xc_rules": [
     {
@@ -1116,68 +1098,68 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.778,
+     "factor": 1.0,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 13.71111111111111,
+     "num": 15.427777777777777,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
      "factor": 1.0,
-     "value": "14 km/h (want <20)"
-    },
-    {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 53.76666666666667,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.0,
-     "value": "54 km/h (want <25)"
+     "value": "15 km/h (want <20)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 47.36666666666667,
+     "num": 49.68333333333333,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.004,
-     "value": "47 km/h (want <25)"
+     "factor": 0.0,
+     "value": "50 km/h (want <25)"
     },
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 2477.694444444445,
+     "num": 3126.7222222222226,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
      "factor": 1.0,
-     "value": "2478 m ASL (want >2000)"
+     "value": "3127 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 2570.8333333333335,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "2571 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.5827227823056769,
+     "num": 1.8095068823208171,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
-     "factor": 0.949,
-     "value": "1.6 m/s (want >1.5)"
+     "factor": 1.0,
+     "value": "1.8 m/s (want >1.5)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 9.444444444444445,
+     "num": 13.333333333333334,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "9 (want <800)"
+     "value": "13 (want <800)"
     },
     {
      "key": "rain",
@@ -1204,92 +1186,92 @@
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 13.71111111111111,
+     "num": 15.427777777777777,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.911,
-     "value": "14 km/h (want <15)"
+     "factor": 0.831,
+     "value": "15 km/h (want <15)"
     },
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 53.76666666666667,
+     "num": 53.03333333333333,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
      "factor": 0.0,
-     "value": "54 km/h (want <25)"
+     "value": "53 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 47.36666666666667,
+     "num": 49.68333333333333,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
      "factor": 0.0,
-     "value": "47 km/h (want <20)"
+     "value": "50 km/h (want <20)"
     },
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 34.94502627030795,
+     "num": 35.71365451199121,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.006,
-     "value": "35 km/h (want <15)"
+     "factor": 0.0,
+     "value": "36 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 30.731665720316425,
+     "num": 32.943178177082224,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
-     "factor": 0.893,
-     "value": "31 km/h (mild penalty above 5)"
+     "factor": 0.901,
+     "value": "33 km/h (mild penalty above 5)"
     },
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 36.237962962962946,
+     "num": 32.5117901234568,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
      "factor": 0.3,
-     "value": "36 km/h (want <8)"
+     "value": "33 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.5827227823056769,
+     "num": 1.8095068823208171,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
      "factor": 1.0,
-     "value": "1.6 m/s (want <2.5)"
+     "value": "1.8 m/s (want <2.5)"
     },
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 1680.6944444444446,
+     "num": 2329.722222222222,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
-     "factor": 0.996,
-     "value": "1681 m (want >1400)"
+     "factor": 1.0,
+     "value": "2330 m (want >1400)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 9.444444444444445,
+     "num": 13.333333333333334,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "9 (want <800)"
+     "value": "13 (want <800)"
     },
     {
      "key": "rain",
@@ -1308,8 +1290,8 @@
      "height_m": null,
      "cells": [
       {
-       "kmh": 10,
-       "deg": 355,
+       "kmh": 11,
+       "deg": 357,
        "compass": "N",
        "arrow": "\u2193",
        "models": [
@@ -1320,9 +1302,9 @@
       },
       {
        "kmh": 14,
-       "deg": 335,
+       "deg": 342,
        "compass": "NNW",
-       "arrow": "\u2198",
+       "arrow": "\u2193",
        "models": [
         "gfs_seamless",
         "ecmwf_ifs025",
@@ -1330,8 +1312,8 @@
        ]
       },
       {
-       "kmh": 14,
-       "deg": 314,
+       "kmh": 18,
+       "deg": 309,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1350,11 +1332,11 @@
     },
     {
      "label": "~1,000 m",
-     "height_m": 1008,
+     "height_m": 1004,
      "cells": [
       {
-       "kmh": 19,
-       "deg": 344,
+       "kmh": 23,
+       "deg": 339,
        "compass": "NNW",
        "arrow": "\u2193",
        "models": [
@@ -1363,18 +1345,18 @@
        ]
       },
       {
-       "kmh": 28,
-       "deg": 330,
+       "kmh": 30,
+       "deg": 338,
        "compass": "NNW",
-       "arrow": "\u2198",
+       "arrow": "\u2193",
        "models": [
         "gfs_seamless",
         "icon_seamless"
        ]
       },
       {
-       "kmh": 28,
-       "deg": 309,
+       "kmh": 44,
+       "deg": 304,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1391,11 +1373,11 @@
     },
     {
      "label": "~1,500 m",
-     "height_m": 1500,
+     "height_m": 1498,
      "cells": [
       {
-       "kmh": 51,
-       "deg": 311,
+       "kmh": 50,
+       "deg": 314,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1405,8 +1387,8 @@
        ]
       },
       {
-       "kmh": 42,
-       "deg": 315,
+       "kmh": 43,
+       "deg": 322,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1416,8 +1398,8 @@
        ]
       },
       {
-       "kmh": 46,
-       "deg": 308,
+       "kmh": 54,
+       "deg": 306,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1436,21 +1418,11 @@
     },
     {
      "label": "~2,000 m",
-     "height_m": 2012,
+     "height_m": 2011,
      "cells": [
       {
-       "kmh": 81,
-       "deg": 303,
-       "compass": "WNW",
-       "arrow": "\u2198",
-       "models": [
-        "gfs_seamless",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 67,
-       "deg": 306,
+       "kmh": 77,
+       "deg": 304,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1460,8 +1432,18 @@
       },
       {
        "kmh": 65,
-       "deg": 305,
+       "deg": 310,
        "compass": "NW",
+       "arrow": "\u2198",
+       "models": [
+        "gfs_seamless",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 73,
+       "deg": 301,
+       "compass": "WNW",
        "arrow": "\u2198",
        "models": [
         "gfs_seamless",
@@ -1480,8 +1462,8 @@
      "height_m": 3122,
      "cells": [
       {
-       "kmh": 85,
-       "deg": 300,
+       "kmh": 81,
+       "deg": 302,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -1492,9 +1474,9 @@
       },
       {
        "kmh": 88,
-       "deg": 292,
+       "deg": 299,
        "compass": "WNW",
-       "arrow": "\u2192",
+       "arrow": "\u2198",
        "models": [
         "gfs_seamless",
         "ecmwf_ifs025",
@@ -1502,10 +1484,10 @@
        ]
       },
       {
-       "kmh": 88,
-       "deg": 291,
+       "kmh": 77,
+       "deg": 299,
        "compass": "WNW",
-       "arrow": "\u2192",
+       "arrow": "\u2198",
        "models": [
         "gfs_seamless",
         "ecmwf_ifs025",
@@ -1529,22 +1511,22 @@
     },
     {
      "h": 10,
-     "xc": 0,
+     "xc": 3,
      "acro": 0
     },
     {
      "h": 11,
-     "xc": 5,
+     "xc": 0,
      "acro": 0
     },
     {
      "h": 12,
-     "xc": 4,
-     "acro": 4
+     "xc": 1,
+     "acro": 0
     },
     {
      "h": 13,
-     "xc": 1,
+     "xc": 11,
      "acro": 0
     },
     {
@@ -1575,66 +1557,59 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Poor",
-    "lines": [
-     "Gusts near 54 km/h rules the day out. Otherwise decent thermals (about 1.6 m/s) and a high cloud base (about 3,100 m) would help."
-    ],
-    "text": "Gusts near 54 km/h rules the day out. Otherwise decent thermals (about 1.6 m/s) and a high cloud base (about 3,100 m) would help."
-   },
    "summary": {
-    "xc": "Gusts near 54 km/h; also 47 km/h wind at 850 hPa.",
-    "acro": "Gusts near 54 km/h; also 47 km/h wind at 850 hPa.",
-    "pulled": "gusts near 54 km/h (-100%)",
+    "xc": "50 km/h wind at 850 hPa.",
+    "acro": "Gusts near 53 km/h; also 50 km/h wind at 850 hPa.",
+    "pulled": "XC 50 km/h wind at 850 hPa (-100%) \u00b7 acro gusts near 53 km/h (-100%)",
     "agreement": "models agree"
    }
   },
   {
    "date": "2026-12-04",
-   "rules_version": "v3_pilot_rules",
-   "xc": 17,
-   "acro": 10,
+   "rules_version": "v3.1_pilot_rules",
+   "xc": 88,
+   "acro": 18,
    "xc_range": [
-    0,
-    50
+    81,
+    97
    ],
    "models": {
     "gfs_seamless": {
-     "xc": 50,
+     "xc": 85,
      "acro": 30
     },
     "ecmwf_ifs025": {
-     "xc": 1,
-     "acro": 1
+     "xc": 81,
+     "acro": 6
     },
     "icon_seamless": {
-     "xc": 0,
-     "acro": 0
+     "xc": 97,
+     "acro": 17
     }
    },
    "key": {
-    "wind_kmh": 10.77222222222222,
+    "wind_kmh": 10.894444444444444,
     "wind_dir": "NW",
-    "gust_kmh": 33.333333333333336,
-    "wind850_kmh": 23.677777777777777,
+    "gust_kmh": 33.266666666666666,
+    "wind850_kmh": 23.755555555555556,
     "wind850_dir": "WNW",
-    "wind700_kmh": 78.13888888888889,
-    "shear_kmh": 14.763408426281908,
-    "ceiling_asl_m": 2362.972222222222,
-    "cloudbase_agl_m": 1858.3333333333333,
-    "blh_m": 1713.3333333333333,
-    "thermal_ms": 1.6517750279870878,
-    "thermal_xc_ms": 1.6517750279870878,
-    "sw_wm2": 948.3333333333334,
-    "cape": 4.444444444444445,
+    "wind700_kmh": 77.66111111111111,
+    "shear_kmh": 14.545080356899959,
+    "ceiling_asl_m": 2363.805555555555,
+    "cloudbase_agl_m": 1852.0833333333333,
+    "blh_m": 1731.6666666666667,
+    "thermal_ms": 1.6516103986359987,
+    "thermal_xc_ms": 1.6516103986359987,
+    "sw_wm2": 939.8333333333334,
+    "cape": 5.555555555555556,
     "rain_mm": 0.0,
-    "low_cloud_pct": 12.444444444444445,
-    "aloft_kmh": 28.69453982559558,
-    "aloft_u": 27.58494623786687,
-    "aloft_v": -7.470090886185807,
-    "north_aloft_kmh": 7.470090886185807,
-    "west_aloft_kmh": 43.23074074074074,
-    "climb_gain_m": 1565.972222222222
+    "low_cloud_pct": 18.5,
+    "aloft_kmh": 26.658105535781974,
+    "aloft_u": 25.73970223148862,
+    "aloft_v": -6.851078163696228,
+    "north_aloft_kmh": 6.851078163696228,
+    "west_aloft_kmh": 38.074999999999996,
+    "climb_gain_m": 1566.8055555555554
    },
    "xc_rules": [
     {
@@ -1644,13 +1619,13 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.5,
+     "factor": 1.0,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 10.77222222222222,
+     "num": 10.894444444444444,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
@@ -1658,54 +1633,54 @@
      "value": "11 km/h (want <20)"
     },
     {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 33.333333333333336,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.347,
-     "value": "33 km/h (want <25)"
-    },
-    {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 23.677777777777777,
+     "num": 23.755555555555556,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.903,
+     "factor": 0.886,
      "value": "24 km/h (want <25)"
     },
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 2362.972222222222,
+     "num": 2363.805555555555,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
      "factor": 1.0,
-     "value": "2363 m ASL (want >2000)"
+     "value": "2364 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 1852.0833333333333,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "1852 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.6517750279870878,
+     "num": 1.6516103986359987,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
-     "factor": 0.982,
+     "factor": 0.981,
      "value": "1.7 m/s (want >1.5)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 4.444444444444445,
+     "num": 5.555555555555556,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "4 (want <800)"
+     "value": "6 (want <800)"
     },
     {
      "key": "rain",
@@ -1726,13 +1701,13 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.5,
+     "factor": 0.445,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 10.77222222222222,
+     "num": 10.894444444444444,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
@@ -1742,57 +1717,57 @@
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 33.333333333333336,
+     "num": 33.266666666666666,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.347,
+     "factor": 0.318,
      "value": "33 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 23.677777777777777,
+     "num": 23.755555555555556,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
-     "factor": 0.678,
+     "factor": 0.662,
      "value": "24 km/h (want <20)"
     },
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 14.763408426281908,
+     "num": 14.545080356899959,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.853,
+     "factor": 0.839,
      "value": "15 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 7.470090886185807,
+     "num": 6.851078163696228,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
-     "factor": 0.987,
+     "factor": 0.994,
      "value": "7 km/h (mild penalty above 5)"
     },
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 43.23074074074074,
+     "num": 38.074999999999996,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
      "factor": 0.3,
-     "value": "43 km/h (want <8)"
+     "value": "38 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.6517750279870878,
+     "num": 1.6516103986359987,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
@@ -1802,22 +1777,22 @@
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 1565.972222222222,
+     "num": 1566.8055555555554,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
-     "factor": 0.957,
-     "value": "1566 m (want >1400)"
+     "factor": 0.958,
+     "value": "1567 m (want >1400)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 4.444444444444445,
+     "num": 5.555555555555556,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "4 (want <800)"
+     "value": "6 (want <800)"
     },
     {
      "key": "rain",
@@ -1836,8 +1811,8 @@
      "height_m": null,
      "cells": [
       {
-       "kmh": 8,
-       "deg": 328,
+       "kmh": 9,
+       "deg": 330,
        "compass": "NNW",
        "arrow": "\u2198",
        "models": [
@@ -1848,7 +1823,7 @@
       },
       {
        "kmh": 11,
-       "deg": 319,
+       "deg": 317,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1859,8 +1834,8 @@
       },
       {
        "kmh": 12,
-       "deg": 308,
-       "compass": "NW",
+       "deg": 303,
+       "compass": "WNW",
        "arrow": "\u2198",
        "models": [
         "gfs_seamless",
@@ -1878,11 +1853,11 @@
     },
     {
      "label": "~1,000 m",
-     "height_m": 1016,
+     "height_m": 1014,
      "cells": [
       {
-       "kmh": 15,
-       "deg": 310,
+       "kmh": 14,
+       "deg": 313,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -1891,7 +1866,7 @@
        ]
       },
       {
-       "kmh": 18,
+       "kmh": 19,
        "deg": 301,
        "compass": "WNW",
        "arrow": "\u2198",
@@ -1902,9 +1877,9 @@
       },
       {
        "kmh": 22,
-       "deg": 293,
+       "deg": 292,
        "compass": "WNW",
-       "arrow": "\u2198",
+       "arrow": "\u2192",
        "models": [
         "gfs_seamless",
         "icon_seamless"
@@ -1919,11 +1894,11 @@
     },
     {
      "label": "~1,500 m",
-     "height_m": 1501,
+     "height_m": 1498,
      "cells": [
       {
        "kmh": 23,
-       "deg": 298,
+       "deg": 299,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -1934,7 +1909,7 @@
       },
       {
        "kmh": 23,
-       "deg": 292,
+       "deg": 291,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -1944,8 +1919,8 @@
        ]
       },
       {
-       "kmh": 24,
-       "deg": 287,
+       "kmh": 25,
+       "deg": 283,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -1964,21 +1939,11 @@
     },
     {
      "label": "~2,000 m",
-     "height_m": 2012,
+     "height_m": 2008,
      "cells": [
       {
-       "kmh": 54,
-       "deg": 285,
-       "compass": "WNW",
-       "arrow": "\u2192",
-       "models": [
-        "gfs_seamless",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 45,
-       "deg": 273,
+       "kmh": 50,
+       "deg": 277,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -1987,8 +1952,18 @@
        ]
       },
       {
-       "kmh": 40,
-       "deg": 268,
+       "kmh": 39,
+       "deg": 276,
+       "compass": "W",
+       "arrow": "\u2192",
+       "models": [
+        "gfs_seamless",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 31,
+       "deg": 272,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -2005,11 +1980,11 @@
     },
     {
      "label": "~3,000 m",
-     "height_m": 3114,
+     "height_m": 3110,
      "cells": [
       {
-       "kmh": 84,
-       "deg": 286,
+       "kmh": 79,
+       "deg": 285,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -2019,8 +1994,8 @@
        ]
       },
       {
-       "kmh": 80,
-       "deg": 284,
+       "kmh": 78,
+       "deg": 282,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -2030,8 +2005,8 @@
        ]
       },
       {
-       "kmh": 74,
-       "deg": 279,
+       "kmh": 76,
+       "deg": 277,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -2052,47 +2027,47 @@
    "hourly": [
     {
      "h": 9,
-     "xc": 1,
+     "xc": 0,
      "acro": 0
     },
     {
      "h": 10,
-     "xc": 45,
-     "acro": 27
+     "xc": 55,
+     "acro": 24
     },
     {
      "h": 11,
-     "xc": 53,
-     "acro": 20
+     "xc": 80,
+     "acro": 30
     },
     {
      "h": 12,
-     "xc": 42,
+     "xc": 89,
      "acro": 20
     },
     {
      "h": 13,
-     "xc": 28,
-     "acro": 13
+     "xc": 90,
+     "acro": 19
     },
     {
      "h": 14,
-     "xc": 0,
-     "acro": 0
+     "xc": 89,
+     "acro": 5
     },
     {
      "h": 15,
-     "xc": 0,
+     "xc": 85,
      "acro": 0
     },
     {
      "h": 16,
-     "xc": 1,
-     "acro": 1
+     "xc": 79,
+     "acro": 0
     },
     {
      "h": 17,
-     "xc": 0,
+     "xc": 77,
      "acro": 0
     }
    ],
@@ -2103,68 +2078,59 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Poor",
-    "lines": [
-     "Similar past days rarely went XC (20 km+).",
-     "Watch: a westerly wind aloft (56 km/h at about 2,400 m).",
-     "Best: 10am\u20131pm, climbs to about 2,400 m at 1.7 m/s."
-    ],
-    "text": "Similar past days rarely went XC (20 km+). Watch: a westerly wind aloft (56 km/h at about 2,400 m). Best: 10am\u20131pm, climbs to about 2,400 m at 1.7 m/s."
-   },
    "summary": {
-    "xc": "Unlikely: gusts near 33 km/h and wind NW at launch.",
-    "acro": "Westerly wind aloft (43 km/h, rough off Buffalo); also gusts near 33 km/h.",
-    "pulled": "XC gusts near 33 km/h (-65%) \u00b7 acro westerly wind aloft (43 km/h, rough off Buffalo) (-70%)",
-    "agreement": "models differ"
+    "xc": "Thermals reaching about 2,400 m at about 1.7 m/s. Best window 11am\u20136pm. Watch 24 km/h wind at 850 hPa.",
+    "acro": "WNW aloft, rough off Buffalo. Rough or unflyable: gusts near 33 km/h and wind NW at launch.",
+    "pulled": "XC 24 km/h wind at 850 hPa (-11%) \u00b7 acro westerly wind aloft (38 km/h, rough off Buffalo) (-70%)",
+    "agreement": "models agree"
    }
   },
   {
    "date": "2026-12-05",
-   "rules_version": "v3_pilot_rules",
-   "xc": 32,
-   "acro": 32,
+   "rules_version": "v3.1_pilot_rules",
+   "xc": 100,
+   "acro": 37,
    "xc_range": [
-    17,
-    45
+    100,
+    100
    ],
    "models": {
     "gfs_seamless": {
-     "xc": 17,
-     "acro": 17
+     "xc": 100,
+     "acro": 33
     },
     "ecmwf_ifs025": {
-     "xc": 45,
+     "xc": 100,
      "acro": 45
     },
     "icon_seamless": {
-     "xc": 33,
+     "xc": 100,
      "acro": 33
     }
    },
    "key": {
-    "wind_kmh": 8.272222222222222,
-    "wind_dir": "WNW",
-    "gust_kmh": 24.933333333333334,
-    "wind850_kmh": 14.633333333333333,
+    "wind_kmh": 7.98888888888889,
+    "wind_dir": "NW",
+    "gust_kmh": 24.0,
+    "wind850_kmh": 13.255555555555555,
     "wind850_dir": "W",
-    "wind700_kmh": 45.51111111111112,
-    "shear_kmh": 10.346361394839326,
-    "ceiling_asl_m": 2612.1388888888887,
-    "cloudbase_agl_m": 1934.027777777778,
-    "blh_m": 2051.6666666666665,
-    "thermal_ms": 1.777918056814805,
-    "thermal_xc_ms": 1.777918056814805,
-    "sw_wm2": 981.8888888888888,
-    "cape": 3.888888888888889,
+    "wind700_kmh": 48.62222222222223,
+    "shear_kmh": 9.276402345542872,
+    "ceiling_asl_m": 2587.0,
+    "cloudbase_agl_m": 1955.5555555555554,
+    "blh_m": 1949.1666666666667,
+    "thermal_ms": 1.748024768804835,
+    "thermal_xc_ms": 1.748024768804835,
+    "sw_wm2": 983.9444444444445,
+    "cape": 5.0,
     "rain_mm": 0.0,
-    "low_cloud_pct": 6.0,
-    "aloft_kmh": 14.81424538601962,
-    "aloft_u": 14.284050960443592,
-    "aloft_v": 3.061988558584853,
-    "north_aloft_kmh": 0.09568492995063511,
-    "west_aloft_kmh": 13.497037037037037,
-    "climb_gain_m": 1815.1388888888887
+    "low_cloud_pct": 10.777777777777779,
+    "aloft_kmh": 14.233651795454309,
+    "aloft_u": 13.834176169901605,
+    "aloft_v": 2.4791226916688194,
+    "north_aloft_kmh": 0.23270967276436802,
+    "west_aloft_kmh": 12.975339506172839,
+    "climb_gain_m": 1790.0
    },
    "xc_rules": [
     {
@@ -2173,14 +2139,14 @@
      "num": null,
      "unit": "",
      "nd": 0,
-     "want": "wind WNW at launch",
-     "factor": 0.444,
-     "value": "wind WNW at launch"
+     "want": "wind NW at launch",
+     "factor": 1.0,
+     "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 8.272222222222222,
+     "num": 7.98888888888889,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
@@ -2188,54 +2154,54 @@
      "value": "8 km/h (want <20)"
     },
     {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 24.933333333333334,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.749,
-     "value": "25 km/h (want <25)"
-    },
-    {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 14.633333333333333,
+     "num": 13.255555555555555,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
      "factor": 1.0,
-     "value": "15 km/h (want <25)"
+     "value": "13 km/h (want <25)"
     },
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 2612.1388888888887,
+     "num": 2587.0,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
      "factor": 1.0,
-     "value": "2612 m ASL (want >2000)"
+     "value": "2587 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 1955.5555555555554,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "1956 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.777918056814805,
+     "num": 1.748024768804835,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
      "factor": 1.0,
-     "value": "1.8 m/s (want >1.5)"
+     "value": "1.7 m/s (want >1.5)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 3.888888888888889,
+     "num": 5.0,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "4 (want <800)"
+     "value": "5 (want <800)"
     },
     {
      "key": "rain",
@@ -2255,14 +2221,14 @@
      "num": null,
      "unit": "",
      "nd": 0,
-     "want": "wind WNW at launch",
-     "factor": 0.444,
-     "value": "wind WNW at launch"
+     "want": "wind NW at launch",
+     "factor": 0.555,
+     "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 8.272222222222222,
+     "num": 7.98888888888889,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
@@ -2272,37 +2238,37 @@
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 24.933333333333334,
+     "num": 24.0,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.749,
-     "value": "25 km/h (want <25)"
+     "factor": 0.795,
+     "value": "24 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 14.633333333333333,
+     "num": 13.255555555555555,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
      "factor": 1.0,
-     "value": "15 km/h (want <20)"
+     "value": "13 km/h (want <20)"
     },
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 10.346361394839326,
+     "num": 9.276402345542872,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.993,
-     "value": "10 km/h (want <15)"
+     "factor": 0.992,
+     "value": "9 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 0.09568492995063511,
+     "num": 0.23270967276436802,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
@@ -2312,42 +2278,42 @@
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 13.497037037037037,
+     "num": 12.975339506172839,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
-     "factor": 0.56,
+     "factor": 0.594,
      "value": "13 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.777918056814805,
+     "num": 1.748024768804835,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
      "factor": 1.0,
-     "value": "1.8 m/s (want <2.5)"
+     "value": "1.7 m/s (want <2.5)"
     },
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 1815.1388888888887,
+     "num": 1790.0,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
-     "factor": 1.0,
-     "value": "1815 m (want >1400)"
+     "factor": 0.999,
+     "value": "1790 m (want >1400)"
     },
     {
      "key": "cape",
      "label": "CAPE (overdevelopment)",
-     "num": 3.888888888888889,
+     "num": 5.0,
      "unit": "",
      "nd": 0,
      "want": " (want <800)",
      "factor": 1.0,
-     "value": "4 (want <800)"
+     "value": "5 (want <800)"
     },
     {
      "key": "rain",
@@ -2366,9 +2332,9 @@
      "height_m": null,
      "cells": [
       {
-       "kmh": 6,
-       "deg": 332,
-       "compass": "NNW",
+       "kmh": 5,
+       "deg": 324,
+       "compass": "NW",
        "arrow": "\u2198",
        "models": [
         "gfs_seamless",
@@ -2389,7 +2355,7 @@
       },
       {
        "kmh": 9,
-       "deg": 296,
+       "deg": 301,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -2411,8 +2377,8 @@
      "height_m": 1052,
      "cells": [
       {
-       "kmh": 7,
-       "deg": 301,
+       "kmh": 8,
+       "deg": 300,
        "compass": "WNW",
        "arrow": "\u2198",
        "models": [
@@ -2421,8 +2387,8 @@
        ]
       },
       {
-       "kmh": 11,
-       "deg": 284,
+       "kmh": 10,
+       "deg": 285,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -2431,8 +2397,8 @@
        ]
       },
       {
-       "kmh": 17,
-       "deg": 272,
+       "kmh": 15,
+       "deg": 276,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -2449,22 +2415,11 @@
     },
     {
      "label": "~1,500 m",
-     "height_m": 1536,
+     "height_m": 1535,
      "cells": [
       {
-       "kmh": 12,
-       "deg": 251,
-       "compass": "WSW",
-       "arrow": "\u2192",
-       "models": [
-        "gfs_seamless",
-        "ecmwf_ifs025",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 13,
-       "deg": 266,
+       "kmh": 11,
+       "deg": 259,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -2474,7 +2429,18 @@
        ]
       },
       {
-       "kmh": 17,
+       "kmh": 12,
+       "deg": 265,
+       "compass": "W",
+       "arrow": "\u2192",
+       "models": [
+        "gfs_seamless",
+        "ecmwf_ifs025",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 15,
        "deg": 268,
        "compass": "W",
        "arrow": "\u2192",
@@ -2494,10 +2460,10 @@
     },
     {
      "label": "~2,000 m",
-     "height_m": 2046,
+     "height_m": 2044,
      "cells": [
       {
-       "kmh": 22,
+       "kmh": 24,
        "deg": 247,
        "compass": "WSW",
        "arrow": "\u2197",
@@ -2507,8 +2473,8 @@
        ]
       },
       {
-       "kmh": 18,
-       "deg": 236,
+       "kmh": 19,
+       "deg": 237,
        "compass": "WSW",
        "arrow": "\u2197",
        "models": [
@@ -2517,8 +2483,8 @@
        ]
       },
       {
-       "kmh": 18,
-       "deg": 238,
+       "kmh": 17,
+       "deg": 242,
        "compass": "WSW",
        "arrow": "\u2197",
        "models": [
@@ -2535,11 +2501,22 @@
     },
     {
      "label": "~3,000 m",
-     "height_m": 3143,
+     "height_m": 3142,
      "cells": [
       {
-       "kmh": 48,
-       "deg": 254,
+       "kmh": 53,
+       "deg": 259,
+       "compass": "W",
+       "arrow": "\u2192",
+       "models": [
+        "gfs_seamless",
+        "ecmwf_ifs025",
+        "icon_seamless"
+       ]
+      },
+      {
+       "kmh": 50,
+       "deg": 253,
        "compass": "WSW",
        "arrow": "\u2192",
        "models": [
@@ -2549,18 +2526,7 @@
        ]
       },
       {
-       "kmh": 47,
-       "deg": 250,
-       "compass": "WSW",
-       "arrow": "\u2192",
-       "models": [
-        "gfs_seamless",
-        "ecmwf_ifs025",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 43,
+       "kmh": 45,
        "deg": 245,
        "compass": "WSW",
        "arrow": "\u2197",
@@ -2582,48 +2548,48 @@
    "hourly": [
     {
      "h": 9,
-     "xc": 18,
-     "acro": 1
+     "xc": 21,
+     "acro": 2
     },
     {
      "h": 10,
-     "xc": 67,
-     "acro": 38
+     "xc": 65,
+     "acro": 32
     },
     {
      "h": 11,
-     "xc": 88,
-     "acro": 65
+     "xc": 89,
+     "acro": 57
     },
     {
      "h": 12,
-     "xc": 55,
-     "acro": 54
+     "xc": 99,
+     "acro": 79
     },
     {
      "h": 13,
-     "xc": 20,
+     "xc": 100,
      "acro": 20
     },
     {
      "h": 14,
-     "xc": 16,
+     "xc": 100,
      "acro": 16
     },
     {
      "h": 15,
-     "xc": 15,
-     "acro": 10
+     "xc": 100,
+     "acro": 15
     },
     {
      "h": 16,
-     "xc": 0,
-     "acro": 0
+     "xc": 100,
+     "acro": 11
     },
     {
      "h": 17,
-     "xc": 0,
-     "acro": 0
+     "xc": 62,
+     "acro": 12
     }
    ],
    "front": {
@@ -2633,68 +2599,59 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Fair",
-    "lines": [
-     "Similar past days went XC (20 km+) about 3 times in 10.",
-     "Best: 10am\u201312pm, climbs to about 2,600 m at 1.8 m/s.",
-     "Watch: a south-westerly wind aloft (33 km/h at about 2,600 m)."
-    ],
-    "text": "Similar past days went XC (20 km+) about 3 times in 10. Best: 10am\u201312pm, climbs to about 2,600 m at 1.8 m/s. Watch: a south-westerly wind aloft (33 km/h at about 2,600 m)."
-   },
    "summary": {
-    "xc": "Unlikely: wind WNW at launch and gusts near 25 km/h.",
-    "acro": "WSW aloft, rough off Buffalo. Rough or unflyable: wind WNW at launch and gusts near 25 km/h.",
-    "pulled": "wind WNW at launch (-56%)",
-    "agreement": "models differ"
+    "xc": "Thermals reaching about 2,600 m at about 1.7 m/s. Best window 11am\u20135pm.",
+    "acro": "W aloft, rough off Buffalo. Launch wind 8 km/h, gusts to 24, but wind NW at launch. Best acro window 12\u20131pm.",
+    "pulled": "acro wind NW at launch (-44%)",
+    "agreement": "models agree"
    }
   },
   {
    "date": "2026-12-06",
-   "rules_version": "v3_pilot_rules",
-   "xc": 19,
-   "acro": 18,
+   "rules_version": "v3.1_pilot_rules",
+   "xc": 100,
+   "acro": 28,
    "xc_range": [
-    0,
-    33
+    100,
+    100
    ],
    "models": {
     "gfs_seamless": {
-     "xc": 33,
+     "xc": 100,
      "acro": 30
     },
     "ecmwf_ifs025": {
-     "xc": 23,
+     "xc": 100,
      "acro": 23
     },
     "icon_seamless": {
-     "xc": 0,
-     "acro": 0
+     "xc": 100,
+     "acro": 30
     }
    },
    "key": {
-    "wind_kmh": 9.311111111111112,
+    "wind_kmh": 8.827777777777778,
     "wind_dir": "NW",
-    "gust_kmh": 27.36666666666667,
-    "wind850_kmh": 17.627777777777776,
+    "gust_kmh": 26.400000000000002,
+    "wind850_kmh": 14.938888888888888,
     "wind850_dir": "W",
-    "wind700_kmh": 53.40555555555556,
-    "shear_kmh": 10.557928216870874,
-    "ceiling_asl_m": 2671.5833333333335,
-    "cloudbase_agl_m": 2233.3333333333335,
-    "blh_m": 2015.0,
-    "thermal_ms": 1.76681761559721,
-    "thermal_xc_ms": 1.76681761559721,
-    "sw_wm2": 987.0,
+    "wind700_kmh": 46.605555555555554,
+    "shear_kmh": 9.178725283144507,
+    "ceiling_asl_m": 2744.3611111111113,
+    "cloudbase_agl_m": 2346.527777777778,
+    "blh_m": 1990.8333333333333,
+    "thermal_ms": 1.7680273732410103,
+    "thermal_xc_ms": 1.7680273732410103,
+    "sw_wm2": 1002.4444444444443,
     "cape": 5.0,
     "rain_mm": 0.0,
-    "low_cloud_pct": 11.722222222222221,
-    "aloft_kmh": 20.027598733818696,
-    "aloft_u": 19.643508760814402,
-    "aloft_v": 0.676524893607116,
-    "north_aloft_kmh": 1.357251461054047,
-    "west_aloft_kmh": 20.502623456790122,
-    "climb_gain_m": 1874.5833333333333
+    "low_cloud_pct": 3.3333333333333335,
+    "aloft_kmh": 17.00277298470795,
+    "aloft_u": 16.804187671523938,
+    "aloft_v": -2.273537274761461,
+    "north_aloft_kmh": 2.3265753306432075,
+    "west_aloft_kmh": 22.28966049382716,
+    "climb_gain_m": 1947.3611111111113
    },
    "xc_rules": [
     {
@@ -2704,13 +2661,13 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.444,
+     "factor": 1.0,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 9.311111111111112,
+     "num": 8.827777777777778,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
@@ -2718,39 +2675,39 @@
      "value": "9 km/h (want <20)"
     },
     {
-     "key": "gust",
-     "label": "Gusts",
-     "num": 27.36666666666667,
-     "unit": " km/h",
-     "nd": 0,
-     "want": " (want <25)",
-     "factor": 0.642,
-     "value": "27 km/h (want <25)"
-    },
-    {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 17.627777777777776,
+     "num": 14.938888888888888,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
      "factor": 1.0,
-     "value": "18 km/h (want <25)"
+     "value": "15 km/h (want <25)"
     },
     {
      "key": "ceiling",
      "label": "Cloud base / thermal top",
-     "num": 2671.5833333333335,
+     "num": 2744.3611111111113,
      "unit": " m ASL",
      "nd": 0,
      "want": " (want >2000)",
      "factor": 1.0,
-     "value": "2672 m ASL (want >2000)"
+     "value": "2744 m ASL (want >2000)"
+    },
+    {
+     "key": "cloud_base",
+     "label": "Cloud base above launch",
+     "num": 2346.527777777778,
+     "unit": " m",
+     "nd": 0,
+     "want": " (full score at 1000 m)",
+     "factor": 1.0,
+     "value": "2347 m (full score at 1000 m)"
     },
     {
      "key": "thermals",
      "label": "Thermal strength (est.)",
-     "num": 1.76681761559721,
+     "num": 1.7680273732410103,
      "unit": " m/s",
      "nd": 1,
      "want": " (want >1.5)",
@@ -2786,13 +2743,13 @@
      "unit": "",
      "nd": 0,
      "want": "wind NW at launch",
-     "factor": 0.444,
+     "factor": 0.667,
      "value": "wind NW at launch"
     },
     {
      "key": "wind",
      "label": "Launch wind",
-     "num": 9.311111111111112,
+     "num": 8.827777777777778,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
@@ -2802,57 +2759,57 @@
     {
      "key": "gust",
      "label": "Gusts",
-     "num": 27.36666666666667,
+     "num": 26.400000000000002,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <25)",
-     "factor": 0.642,
-     "value": "27 km/h (want <25)"
+     "factor": 0.668,
+     "value": "26 km/h (want <25)"
     },
     {
      "key": "w850",
      "label": "850 hPa wind",
-     "num": 17.627777777777776,
+     "num": 14.938888888888888,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <20)",
-     "factor": 0.961,
-     "value": "18 km/h (want <20)"
+     "factor": 0.999,
+     "value": "15 km/h (want <20)"
     },
     {
      "key": "shear",
      "label": "Wind shear 10 m to 850 hPa",
-     "num": 10.557928216870874,
+     "num": 9.178725283144507,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <15)",
-     "factor": 0.97,
-     "value": "11 km/h (want <15)"
+     "factor": 0.996,
+     "value": "9 km/h (want <15)"
     },
     {
      "key": "north_aloft",
      "label": "Northerly wind aloft",
-     "num": 1.357251461054047,
+     "num": 2.3265753306432075,
      "unit": " km/h",
      "nd": 0,
      "want": " (mild penalty above 5)",
      "factor": 1.0,
-     "value": "1 km/h (mild penalty above 5)"
+     "value": "2 km/h (mild penalty above 5)"
     },
     {
      "key": "west_aloft",
      "label": "Westerly wind aloft (Buffalo)",
-     "num": 20.502623456790122,
+     "num": 22.28966049382716,
      "unit": " km/h",
      "nd": 0,
      "want": " (want <8)",
      "factor": 0.3,
-     "value": "21 km/h (want <8)"
+     "value": "22 km/h (want <8)"
     },
     {
      "key": "thermals_strong",
      "label": "Very strong thermals (est.)",
-     "num": 1.76681761559721,
+     "num": 1.7680273732410103,
      "unit": " m/s",
      "nd": 1,
      "want": " (want <2.5)",
@@ -2862,12 +2819,12 @@
     {
      "key": "height",
      "label": "Climb height above launch",
-     "num": 1874.5833333333333,
+     "num": 1947.3611111111113,
      "unit": " m",
      "nd": 0,
      "want": " (want >1400)",
-     "factor": 0.998,
-     "value": "1875 m (want >1400)"
+     "factor": 1.0,
+     "value": "1947 m (want >1400)"
     },
     {
      "key": "cape",
@@ -2897,8 +2854,8 @@
      "cells": [
       {
        "kmh": 6,
-       "deg": 318,
-       "compass": "NW",
+       "deg": 336,
+       "compass": "NNW",
        "arrow": "\u2198",
        "models": [
         "gfs_seamless",
@@ -2907,8 +2864,8 @@
        ]
       },
       {
-       "kmh": 8,
-       "deg": 308,
+       "kmh": 9,
+       "deg": 326,
        "compass": "NW",
        "arrow": "\u2198",
        "models": [
@@ -2919,8 +2876,8 @@
       },
       {
        "kmh": 10,
-       "deg": 300,
-       "compass": "WNW",
+       "deg": 314,
+       "compass": "NW",
        "arrow": "\u2198",
        "models": [
         "gfs_seamless",
@@ -2938,32 +2895,32 @@
     },
     {
      "label": "~1,000 m",
-     "height_m": 1048,
+     "height_m": 1047,
      "cells": [
       {
+       "kmh": 7,
+       "deg": 308,
+       "compass": "NW",
+       "arrow": "\u2198",
+       "models": [
+        "gfs_seamless",
+        "icon_seamless"
+       ]
+      },
+      {
        "kmh": 11,
-       "deg": 286,
+       "deg": 304,
        "compass": "WNW",
-       "arrow": "\u2192",
+       "arrow": "\u2198",
        "models": [
         "gfs_seamless",
         "icon_seamless"
        ]
       },
       {
-       "kmh": 14,
-       "deg": 286,
+       "kmh": 16,
+       "deg": 291,
        "compass": "WNW",
-       "arrow": "\u2192",
-       "models": [
-        "gfs_seamless",
-        "icon_seamless"
-       ]
-      },
-      {
-       "kmh": 18,
-       "deg": 278,
-       "compass": "W",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -2979,11 +2936,11 @@
     },
     {
      "label": "~1,500 m",
-     "height_m": 1534,
+     "height_m": 1536,
      "cells": [
       {
-       "kmh": 14,
-       "deg": 281,
+       "kmh": 12,
+       "deg": 286,
        "compass": "WNW",
        "arrow": "\u2192",
        "models": [
@@ -2993,9 +2950,9 @@
        ]
       },
       {
-       "kmh": 16,
-       "deg": 281,
-       "compass": "W",
+       "kmh": 14,
+       "deg": 290,
+       "compass": "WNW",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -3004,9 +2961,9 @@
        ]
       },
       {
-       "kmh": 19,
-       "deg": 277,
-       "compass": "W",
+       "kmh": 17,
+       "deg": 285,
+       "compass": "WNW",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -3024,12 +2981,12 @@
     },
     {
      "label": "~2,000 m",
-     "height_m": 2045,
+     "height_m": 2044,
      "cells": [
       {
-       "kmh": 35,
-       "deg": 257,
-       "compass": "WSW",
+       "kmh": 30,
+       "deg": 267,
+       "compass": "W",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -3037,9 +2994,9 @@
        ]
       },
       {
-       "kmh": 28,
-       "deg": 251,
-       "compass": "WSW",
+       "kmh": 26,
+       "deg": 262,
+       "compass": "W",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -3047,9 +3004,9 @@
        ]
       },
       {
-       "kmh": 24,
-       "deg": 251,
-       "compass": "WSW",
+       "kmh": 22,
+       "deg": 261,
+       "compass": "W",
        "arrow": "\u2192",
        "models": [
         "gfs_seamless",
@@ -3065,11 +3022,11 @@
     },
     {
      "label": "~3,000 m",
-     "height_m": 3150,
+     "height_m": 3152,
      "cells": [
       {
-       "kmh": 55,
-       "deg": 269,
+       "kmh": 46,
+       "deg": 265,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -3079,8 +3036,8 @@
        ]
       },
       {
-       "kmh": 55,
-       "deg": 266,
+       "kmh": 47,
+       "deg": 267,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -3090,8 +3047,8 @@
        ]
       },
       {
-       "kmh": 50,
-       "deg": 261,
+       "kmh": 45,
+       "deg": 270,
        "compass": "W",
        "arrow": "\u2192",
        "models": [
@@ -3112,47 +3069,47 @@
    "hourly": [
     {
      "h": 9,
-     "xc": 4,
+     "xc": 0,
      "acro": 0
     },
     {
      "h": 10,
-     "xc": 59,
-     "acro": 29
+     "xc": 50,
+     "acro": 30
     },
     {
      "h": 11,
-     "xc": 63,
-     "acro": 20
+     "xc": 91,
+     "acro": 30
     },
     {
      "h": 12,
-     "xc": 64,
-     "acro": 20
+     "xc": 99,
+     "acro": 31
     },
     {
      "h": 13,
-     "xc": 29,
-     "acro": 10
+     "xc": 100,
+     "acro": 20
     },
     {
      "h": 14,
-     "xc": 25,
-     "acro": 10
+     "xc": 100,
+     "acro": 20
     },
     {
      "h": 15,
-     "xc": 17,
+     "xc": 100,
      "acro": 10
     },
     {
      "h": 16,
-     "xc": 8,
+     "xc": 99,
      "acro": 8
     },
     {
      "h": 17,
-     "xc": 3,
+     "xc": 95,
      "acro": 3
     }
    ],
@@ -3163,20 +3120,11 @@
     "strength": null,
     "text": null
    },
-   "creo": {
-    "rating": "Poor",
-    "lines": [
-     "Similar past days went XC (20 km+) about 1 time in 10.",
-     "Watch: a westerly wind aloft (43 km/h at about 2,700 m).",
-     "Best: 10am\u20131pm, climbs to about 2,700 m at 1.8 m/s."
-    ],
-    "text": "Similar past days went XC (20 km+) about 1 time in 10. Watch: a westerly wind aloft (43 km/h at about 2,700 m). Best: 10am\u20131pm, climbs to about 2,700 m at 1.8 m/s."
-   },
    "summary": {
-    "xc": "Unlikely: wind NW at launch and gusts near 27 km/h.",
-    "acro": "W aloft, rough off Buffalo. Rough or unflyable: wind NW at launch and gusts near 27 km/h.",
-    "pulled": "XC wind NW at launch (-56%) \u00b7 acro westerly wind aloft (21 km/h, rough off Buffalo) (-70%)",
-    "agreement": "models differ"
+    "xc": "Thermals reaching about 2,700 m at about 1.8 m/s. Best window 11am\u20136pm.",
+    "acro": "W aloft, rough off Buffalo. Rough or unflyable: wind NW at launch and gusts near 26 km/h.",
+    "pulled": "acro westerly wind aloft (22 km/h, rough off Buffalo) (-70%)",
+    "agreement": "models agree"
    }
   }
  ]
