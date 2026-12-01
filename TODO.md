@@ -25,6 +25,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 17. [x] Check forecast wind direction against the Mystic station's measured direction (done 2026-12-01, read-only, `data/direction_check/report.md`): day-ahead (Single Runs, gated, Apr-Nov 2026) launch-arc agreement ECMWF 87%, GFS 76%, ICON 58%; misses are almost all forecast W-WNW vs station NNW, and when the forecast says "out of arc" the station agreed only 5-13% of hours; the station reads 315-360° in 97% of windy hours (possible vane offset or terrain turning, not settled)
 18. [x] Daily side-by-side logging of every rule set (done 2026-12-01: `predictions/rules_side_by_side.csv`, `logged_rule_sets` in `sites/bright.yaml`; logging only)
 19. [x] Valley-wind check reads the Mystic station (done 2026-12-01: `sites/bright.yaml` `valley_wind_station` = ffwx_1234; script unchanged; 1 usable day so far, reports only)
+20. [x] Flying window: when XC flights happen, by season (done 2026-12-01, read-only, `data/flying_window/report.md`): XContest has take-off times only (Summer 11:50, Autumn 12:34, Winter 12:36 (37 flights), Spring 11:40 medians); landings/airborne come from 2 IGC pilots with only 13 flights of 20 km+ (too few), so the data 85% window is not yet trustworthy
 
 ## Ongoing
 - [ ] Keep CLAUDE.md, README and tests current
