@@ -86,3 +86,19 @@ Newest at the bottom. Add a line whenever we decide something. Format: date — 
 - 2026-12-01 — Base rules finished: v3.1_pilot_rules live (Fabian's decision, applied without the switch-gate test): XC launch direction from the pilot survey and TODO 17, rain 0% at 1.0 mm (XC and acro), XC gusts removed, XC cloud base 10% per 100 m above launch. The original v3 (rules_v3.yaml) is logged daily beside it.
 - 2026-12-01 — The base rules are complete. From now on every rule change, by hand or by the monthly refit, is a new version that goes live only through the switch gate; Fabian may override, and every override is recorded here.
 - 2026-12-01 — Creo paused (`creo: paused` in `sites/bright.yaml`, Fabian's decision) because v3.1_pilot_rules removes the XC gust rule (Creo's trained input `rule_gust` would be NaN) and changes `xc_pct` and `rule_direction` values. Back on after Creo is retrained on the new rules and corrections. (Write `paused`, not `off`: YAML reads a bare `off` as False and the job would treat that as on.)
+- 2026-12-01 — **Monthly rule refit: answers to the design's conflicts and open questions (Fabian).** Applied in `design/monthly_refit.md` (final, awaiting approval; nothing built):
+  1. Switching is fully automatic; if new live rules fail to load or score, the daily job switches back in the same run; the previous live rules become a logged candidate that can win back through the normal test; every switch or rollback opens a GitHub issue (replaces "ask first" for this job).
+  2. Shadow refit parked (can be added later from the saved daily forecasts); monthly Single Runs fetch dropped from the job (script kept).
+  3. Acro becomes v3.2_pilot_rules: gusts removed; launch direction = XC direction bands; 850 hPa wind and thermals = XC's and follow XC refits; very-strong-thermal penalty dropped; window = XC window 1 h shorter at each end (12:00-15:00 today); launch wind, shear, northerly aloft, westerly aloft and climb height stay acro's own, hand-set.
+  4. The refit may change only XC launch wind, XC 850 hPa wind, XC thermals and XC ceiling; never safety limits, direction bands, the cloud base rule, acro-only rules or the shared estimate and smoothing settings; never adds or removes a rule; the list may change later as a recorded decision.
+  5. Learning and testing use complete months only; comp days and tandem flights left out of both.
+  6. Refit weather = Mystic station (launch) + ERA5 (aloft), all years; BARRA-C2 leaves the refit; ERA5 vs BARRA-C2 refit compared first on 2022 to July 2026; daily station file read too; a separate monthly ERA5 updater; corrections aloft only if they pass their test.
+  7. The monthly job's automatic commits do not update SPEC.md and PLANS.md; the candidate register is the record.
+  8. Window start times from take-off times; end times stay as the pilot wrote them until enough landing times exist.
+  9. Year check dropped; recent years weigh more (each year back 0.8 of the next; 0.8 is a setting).
+  10. One rules candidate at a time; judged after 1 month with at least 20 usable days incl. 4 with a 20 km+ flight, else month by month, retired after 6 months; next candidate only after the verdict.
+  11. Rules and window candidates tested in parallel as copies A (rules), B (window), C (both) against the live set on the same days; the clearest pass goes live (replaces "one switch per month").
+  12. Minimum days as in 10.
+  13. Stop logging v4 and v5 daily; keep the original v3.
+  14. The cloud base rule (10% per 100 m) is hand-set.
+  15. On the 1st of each month the daily job opens a GitHub issue to save last month's XContest pages and run the monthly job, which checks the flights are imported first; XContest stays manual (robots.txt).
