@@ -165,3 +165,12 @@ class V4FileMatchesBuild(unittest.TestCase):
         if not fz.exists(): self.skipTest("frozen_limits.json is local (data/)")
         rules, params, cfg = RB.frozen_setup()
         self.assertEqual(params, self.PARAMS); self.assertEqual([(e["name"], e["col"], e["better"]) for e in rules], [(e["name"], e["col"], e["better"]) for e in self.RULES]); self.assertEqual(cfg, CFG)
+
+
+class TestNewRunDir(unittest.TestCase):
+    def test_never_reuses_a_folder(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as t:
+            a = RB.new_run_dir(Path(t), "v3.1_pilot_rules", "2026-12-01"); b = RB.new_run_dir(Path(t), "v3.1_pilot_rules", "2026-12-01")
+            self.assertEqual(a.name, "v3.1_pilot_rules_2026-12-01"); self.assertEqual(b.name, "v3.1_pilot_rules_2026-12-01_2"); self.assertTrue(a.exists() and b.exists())

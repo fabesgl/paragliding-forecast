@@ -6,11 +6,11 @@ Three stages (run in this order, from the project root with PYTHONPATH=src):
   test   checks the frozen limits are unchanged, then scores the new set on 2024-2026 against the hand-written set, ONCE (a second run needs --force).
 The decision rule is fixed: the new set wins only if its rank correlation is higher AND the whole 95% range of the difference (resampled by ISO week) is above zero.
 Hand-written set = the frozen rules-v3 copy (sites/bright/rules_v3.yaml; the live rules until 2026-11-30) scored on BARRA-C2 (the scoreboard's B score). No pilot names or IDs are written anywhere (IGC data are used per day, aggregated).
-  forecast [--rules FILE]  with --rules (a file in sites/bright/, e.g. rules_v5.yaml): the CANDIDATE test, run once by hand: v3, live v4 and the candidate all scored with the real rules code (score_day) on the same inputs and days -> data/rules_build/v5_test/ (the frozen-set forecast test below is not touched).
+  forecast [--rules FILE [--baseline FILE]]  with --rules (a file in sites/bright/): the CANDIDATE test, run once by hand: the frozen rules_v3.yaml, the baseline (default rules.yaml) and the candidate, all scored with the real rules code (score_day) on the same inputs and days, each labelled with the version tag in its file -> a new folder data/rules_build/forecast_test/<candidate tag>_<date>[_2..] (never overwritten). The decision compares candidate vs baseline (the frozen-set forecast test below is not touched).
   forecast --windows [--rules FILE]  the seasonal flying-window test (TODO 22), run once by hand: live rules (default rules.yaml) scored with window arms a fixed, b seasonal, c seasonal with summer fixed -> data/flying_window/test/report.md. Does not change how the fixed window is scored.
   forecast  report only: the frozen new set and the hand-written set scored on FORECAST inputs (hist = main, decides; Single Runs time-gated = secondary), plus the forecast-vs-BARRA scale check -> data/rules_build/forecast_test/. Refits nothing.
 Usage: python scripts/rules_build.py days|build|test [--force]|forecast"""
-import datetime as dt, hashlib, json, sys
+import datetime as dt, hashlib, json, re, sys
 from pathlib import Path
 import numpy as np, pandas as pd
 
@@ -635,8 +635,14 @@ def write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, s
 
 
 # ---------- candidate rules file (rules-v5 test): v3, live v4 and a candidate, all scored by the real rules code ----------
-CAND_OUT = OUT / "v5_test"
+CAND_ROOT = OUT / "forecast_test"
 V4_FILE = "rules.yaml"
+
+def new_run_dir(root, tag, date):
+    """A fresh folder root/<tag>_<date>; if it exists, _2, _3... is added. Never reuses or overwrites a folder."""
+    root.mkdir(parents=True, exist_ok=True); base = f"{re.sub(r'[^A-Za-z0-9._-]', '_', str(tag))}_{date}"; d = root / base; n = 2
+    while d.exists(): d = root / f"{base}_{n}"; n += 1
+    d.mkdir(); return d
 
 def score_frame_files(df, models, R, files):
     """Like score_forecast_frame (same hourly inputs, same gap filling from the other models, same MIN_HOURS_SCORED), but every rule set is a rules file scored by score_day.
@@ -675,13 +681,13 @@ def compare_pair(day, a, b, truth_col="best_km", n=TEST_BOOT_N):
     return dict(days=int(len(day)), a=sp(day[a], day[truth_col]), b=sp(day[b], day[truth_col]), diff=float(d), lo=float(lo), hi=float(hi))
 
 
-def forecast_candidate(cand_file):
+def forecast_candidate(cand_file, base_file=V4_FILE):
     """The rules-v5 candidate test, run ONCE: v3 (frozen file), v4 (live rules.yaml) and the candidate scored on exactly the inputs and days of the rules-v4 forecast test:
     hist 2024-2026 (main), Single Runs time-gated lead 1 and lead 2 (secondary). Decision rule (DECISIONS.md, 2026-12-01): lead 1 time-gated, candidate rank correlation higher than v4's AND the whole 95% range above zero."""
     from pgforecast import receta, sourcetables as ST, timegate as TG
     from pgforecast.rules_config import load_rules
-    files = {"v3": HANDWRITTEN, "v4": V4_FILE, "v5": cand_file}; cand_ver = load_rules("bright", file=cand_file)["version"]
-    R = receta.site("bright"); CAND_OUT.mkdir(parents=True, exist_ok=True)
+    files = {"ref": HANDWRITTEN, "base": base_file, "cand": cand_file}; vers = {k: load_rules("bright", file=f)["version"] for k, f in files.items()}; cand_ver = vers["cand"]
+    R = receta.site("bright"); CAND_OUT = new_run_dir(CAND_ROOT, cand_ver, dt.date.today().isoformat())
     ST.require_fresh("src_forecast_hist", "src_forecast_single", "src_flight_xcontest", "src_flight_igc")
     lab = label_days(R); lab = lab[lab["date"] >= TEST_FIRST]; lab["best_km"] = lab["best_km"].astype(float)
     tr = lab[lab["band"].isin(BANDS_USED)].dropna(subset=["best_km"]); tr_all = lab[lab["band"].isin(BANDS_USED) | lab["band"].isna()].dropna(subset=["best_km"])
@@ -694,50 +700,53 @@ def forecast_candidate(cand_file):
     sets = {"main": main_df, **{f"lead{k}": v for k, v in sec.items()}}; res = {}
     for k, d in sets.items():
         if len(d) < MIN_FC_DAYS: res[k] = dict(days=len(d)); continue
-        res[k] = dict(days=len(d), v3=sp(d["v3"], d["best_km"]), v4=sp(d["v4"], d["best_km"]), v5=sp(d["v5"], d["best_km"]),
-                      v5_v4=compare_pair(d, "v5", "v4"), v5_v3=compare_pair(d, "v5", "v3"), v4_v3=compare_pair(d, "v4", "v3"))
+        res[k] = dict(days=len(d), ref=sp(d["ref"], d["best_km"]), base=sp(d["base"], d["best_km"]), cand=sp(d["cand"], d["best_km"]),
+                      cand_base=compare_pair(d, "cand", "base"), cand_ref=compare_pair(d, "cand", "ref"), base_ref=compare_pair(d, "base", "ref"))
     ge20 = {}
     for k, d in sets.items():
-        g = d[d["best_km"] >= receta.XC_KM]; row = dict(days_ge20=len(g), v4_total_under65=int((g["v4"] < 65).sum()), v5_total_under65=int((g["v5"] < 65).sum()))
+        g = d[d["best_km"] >= receta.XC_KM]; row = dict(days_ge20=len(g), base_total_under65=int((g["base"] < 65).sum()), cand_total_under65=int((g["cand"] < 65).sum()))
         for rk in ("direction", "cloud_base", "rain"):
-            c5 = g.get(f"v5_f_{rk}"); c4 = g.get(f"v4_f_{rk}")
-            row[rk] = dict(v5_under65=int((c5 < 65).sum()), also_v4_total_ge65=int(((c5 < 65) & (g["v4"] >= 65)).sum()), v4_rule_under65=None if c4 is None else int((c4 < 65).sum()))
+            c5 = g.get(f"cand_f_{rk}"); c4 = g.get(f"base_f_{rk}")
+            row[rk] = dict(cand_under65=int((c5 < 65).sum()), also_base_total_ge65=int(((c5 < 65) & (g["base"] >= 65)).sum()), base_rule_under65=None if c4 is None else int((c4 < 65).sum()))
         ge20[k] = row
-    d1 = res.get("lead1", {}); dec = d1.get("v5_v4"); passed = bool(dec and dec["a"] > dec["b"] and dec["lo"] > 0)
-    out = dict(run_on=dt.datetime.now().strftime("%Y-%m-%d %H:%M"), candidate=cand_ver, file=cand_file, results=res, ge20=ge20, decision_pass=passed)
+    d1 = res.get("lead1", {}); dec = d1.get("cand_base"); passed = bool(dec and dec["a"] > dec["b"] and dec["lo"] > 0)
+    out = dict(run_on=dt.datetime.now().strftime("%Y-%m-%d %H:%M"), candidate=cand_ver, file=cand_file, base_file=base_file, base=vers["base"], ref_file=HANDWRITTEN, ref=vers["ref"], results=res, ge20=ge20, decision_pass=passed)
     (CAND_OUT / "result.json").write_text(json.dumps(out, indent=1, default=float))
     for k, d in sets.items(): d.to_csv(CAND_OUT / f"days_{k}.csv", index=False)
-    write_candidate_report(out, gate_txt, sets); print("DECISION:", "PASS" if passed else "FAIL"); return passed
+    write_candidate_report(out, gate_txt, sets, CAND_OUT); print("DECISION:", "PASS" if passed else "FAIL"); return passed
 
 
-def write_candidate_report(out, gate_txt, sets):
+def write_candidate_report(out, gate_txt, sets, out_dir):
     from pgforecast import receta
     f3 = lambda v: f"{v:+.3f}"; res = out["results"]; names = dict(main="MAIN (information only): short-lead archive, 2024-2026, not time-gated", lead1="Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)", lead2="Time-gated, Single Runs, lead 2 days (information only)")
-    L = ["# rules-v5 candidate test: v3 vs live v4 vs candidate (hybrid XC rules)", "",
-         f"Run {out['run_on']}, once. Candidate file `sites/bright/{out['file']}` (version tag {out['candidate']}). Nothing goes live. All three sets are scored with the real rules code (`score_day`) on exactly the inputs and days of the rules-v4 forecast test "
+    tg = lambda k: f"{out[k]} (`{out[k + '_file'] if k != 'base' else out['base_file']}`)"
+    ref, base, cand = out["ref"], out["base"], out["candidate"]
+    L = [f"# Rules forecast test: {ref} (reference) vs {base} (baseline) vs {cand} (candidate)", "",
+         f"Run {out['run_on']}, once. Reference `sites/bright/{out['ref_file']}` ({ref}), baseline `sites/bright/{out['base_file']}` ({base}), candidate `sites/bright/{out['file']}` ({cand}). Nothing goes live. All three sets are scored with the real rules code (`score_day`) on exactly the inputs and days of the rules-v4 forecast test "
          "(`scripts/rules_build.py forecast`: Receta day labels 2024-2026, complete months, tandems and Bright Open days out, same gap filling, same models, same time gate). Each model is scored over the flying window, then the models are averaged and rounded, as the dashboard does. "
          "Rank correlation = Spearman, XC % against best distance; 95% range from 2000 resamples of whole ISO weeks.", "",
-         "**Caveat (leak L3): the v5 changes were chosen after the 2024-2026 results were seen, so a win on these years is weaker evidence than it looks. The NE-side 0.85 comes from a pilot survey answer (a design assumption); the cloud base line and the rain limit are Fabian's rules, not fitted.**", ""]
+         "**Caveat (leak L3): if the candidate's changes were chosen after the 2024-2026 results were seen, a win on these years is weaker evidence than it looks.**", ""]
     for k in ("main", "lead1", "lead2"):
         if k not in res: continue
         r = res[k]; L += [f"## {names[k]}", ""]
         if k.startswith("lead") and int(k[4:]) in gate_txt: st = gate_txt[int(k[4:])]; L += [f"Days with forecasts {st['days_before']}, after the gate {st['days_after']}.", ""]
-        if "v3" not in r: L += [f"Too few days to score ({r['days']}).", ""]; continue
-        L += [f"Days: {r['days']}. Rank correlation with best distance: v3 {r['v3']:.3f}, v4 {r['v4']:.3f}, v5 {r['v5']:.3f}.", "", "| comparison | days | first | second | difference | 95% range |", "|---|---|---|---|---|---|"]
-        for lab_, key in (("v5 minus v4", "v5_v4"), ("v5 minus v3", "v5_v3"), ("v4 minus v3 (reproduces the rules-v4 test)", "v4_v3")):
+        if "ref" not in r: L += [f"Too few days to score ({r['days']}).", ""]; continue
+        L += [f"Days: {r['days']}. Rank correlation with best distance: {ref} {r['ref']:.3f}, {base} {r['base']:.3f}, {cand} {r['cand']:.3f}.", "", "| comparison | days | first | second | difference | 95% range |", "|---|---|---|---|---|---|"]
+        for lab_, key in ((f"{cand} minus {base}", "cand_base"), (f"{cand} minus {ref}", "cand_ref"), (f"{base} minus {ref}", "base_ref")):
+            if out["base_file"] == out["ref_file"] and key != "cand_base": continue      # baseline is the reference file: the other rows repeat it
             c = r[key]; L.append(f"| {lab_} | {c['days']} | {c['a']:.3f} | {c['b']:.3f} | {f3(c['diff'])} | {f3(c['lo'])} to {f3(c['hi'])} |")
         L.append("")
-    L += ["## Days with a best flight of 20 km or more pulled under 65% by each new rule (v5 only)", "",
-          "Per day: the rule's factor averaged over the models, x100. *also v4 total >= 65* = of those days, how many v4 scored 65% or more overall (so the new rule alone turned them from Good to not Good). For comparison the last column is how many of the same days v4's own rule pulled under 65% (direction and cloud base do not exist in v4).", ""]
+    L += ["## Days with a best flight of 20 km or more pulled under 65% by each new rule (candidate only)", "",
+          "Per day: the rule's factor averaged over the models, x100. *also baseline total >= 65* = of those days, how many the baseline scored 65% or more overall (so the new rule alone turned them from Good to not Good). For comparison the last column is how many of the same days the baseline's own rule pulled under 65% (n/a where the baseline has no such rule).", ""]
     for k, g in out["ge20"].items():
-        L += [f"**{names[k]}**: {g['days_ge20']} such days; v4 total under 65%: {g['v4_total_under65']}; v5 total under 65%: {g['v5_total_under65']}.", "", "| new rule | days under 65% | also v4 total >= 65% | v4's own rule under 65% |", "|---|---|---|---|"]
-        for rk, lab_ in (("direction", "direction (NE side 0.85 and wrong-sector hours)"), ("cloud_base", "cloud base"), ("rain", "rain (zero at 1.0 mm)")):
-            x = g[rk]; L.append(f"| {lab_} | {x['v5_under65']} | {x['also_v4_total_ge65']} | {'n/a' if x['v4_rule_under65'] is None else x['v4_rule_under65']} |")
+        L += [f"**{names[k]}**: {g['days_ge20']} such days; baseline total under 65%: {g['base_total_under65']}; candidate total under 65%: {g['cand_total_under65']}.", "", "| rule | days under 65% | also baseline total >= 65% | baseline's own rule under 65% |", "|---|---|---|---|"]
+        for rk, lab_ in (("direction", "direction"), ("cloud_base", "cloud base"), ("rain", "rain")):
+            x = g[rk]; L.append(f"| {lab_} | {x['cand_under65']} | {x['also_base_total_ge65']} | {'n/a' if x['base_rule_under65'] is None else x['base_rule_under65']} |")
         L.append("")
-    d = res.get("lead1", {}).get("v5_v4")
-    L += ["## Decision rule (DECISIONS.md, 2026-12-01)", "", "rules-v5 replaces rules-v4 as the live XC rules only if, on the time-gated day-ahead forecasts (Single Runs, lead 1 day, the same days as the rules-v4 forecast test), its rank correlation with best distance is higher than v4's AND the whole 95% range of the difference (resampled by ISO week) is above zero. Every other result is information only.", "",
-          f"**{'PASS' if out['decision_pass'] else 'FAIL'}**" + (f": lead 1, v5 {d['a']:.3f} vs v4 {d['b']:.3f}, difference {f3(d['diff'])}, 95% range {f3(d['lo'])} to {f3(d['hi'])}." if d else ": lead 1 could not be scored."), ""]
-    (CAND_OUT / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
+    d = res.get("lead1", {}).get("cand_base")
+    L += ["## Decision rule (DECISIONS.md, 2026-12-01)", "", f"The candidate ({cand}) replaces the baseline ({base}) as the live XC rules only if, on the time-gated day-ahead forecasts (Single Runs, lead 1 day, the same days as the rules-v4 forecast test), its rank correlation with best distance is higher than the baseline's AND the whole 95% range of the difference (resampled by ISO week) is above zero. Every other result is information only.", "",
+          f"**{'PASS' if out['decision_pass'] else 'FAIL'}**" + (f": lead 1, {cand} {d['a']:.3f} vs {base} {d['b']:.3f}, difference {f3(d['diff'])}, 95% range {f3(d['lo'])} to {f3(d['hi'])}." if d else ": lead 1 could not be scored."), ""]
+    (out_dir / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
 
 
 # ---------- seasonal flying window test (TODO 22): live rules, three window arms, run ONCE ----------
@@ -835,5 +844,5 @@ if __name__ == "__main__":
     elif stage == "build": build()
     elif stage == "test": test(force="--force" in a)
     elif stage == "forecast" and "--windows" in a: forecast_windows(a[a.index("--rules") + 1] if "--rules" in a else "rules.yaml")
-    elif stage == "forecast": forecast_candidate(a[a.index("--rules") + 1]) if "--rules" in a else forecast()
+    elif stage == "forecast": forecast_candidate(a[a.index("--rules") + 1], a[a.index("--baseline") + 1] if "--baseline" in a else V4_FILE) if "--rules" in a else forecast()
     else: sys.exit(__doc__)
