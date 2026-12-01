@@ -9,7 +9,7 @@ OUT = ROOT if os.environ.get("GITHUB_ACTIONS") else ROOT / "data" / "local_out"
 sys.path.insert(0, str(ROOT / "src"))
 from pgforecast.rules import score_day, compass, acro_window_score
 from pgforecast.rules_config import load_rules
-from pgforecast import corrections as corr, render, fronts, blend, receta
+from pgforecast import corrections as corr, render, fronts, blend, receta, sidebyside
 try: from pgforecast import creo                   # needs numpy (comes with lightgbm); without it the Creo shadow step is simply skipped
 except Exception: creo = None
 site = sys.argv[1] if len(sys.argv) > 1 else "bright"
@@ -95,7 +95,7 @@ mystic = raw[keys.index("mystic_launch")]["hourly"]
 times = mystic["time"]
 days = sorted({t[:10] for t in times})
 today = local_now.date().isoformat()
-out_days = []; wlog = []; creo_feats = {}                  # creo_feats: day -> each model's Creo input features (shadow mode, step 3b)
+out_days = []; wlog = []; sbs_inputs = {}; creo_feats = {}                  # creo_feats: day -> each model's Creo input features (shadow mode, step 3b)
 def fill(day_idx, v, m):
     """Model m's hourly values for variable v; gaps are filled with the mean of the other models (e.g. ECMWF has no boundary-layer height)."""
     own = mystic.get(f"{v}_{m}", [None] * len(times))
@@ -149,11 +149,11 @@ def wind_table(day):
     for r in table: r["partial"] = bool(r["models"]) and set(r["models"]) != have
     return table
 for day in [d for d in days if d >= today][:6]:
-    per_model = {}
+    per_model = {}; sbs_h = {}
     for m in MODELS:
         idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16])]
         if sum(mystic.get(f"wind_speed_10m_{m}", [None] * len(times))[i] is not None for i in idx) < receta.MIN_HOURS_DASHBOARD: continue   # model has no data (e.g. BOM ACCESS-G)
-        h = {v: fill(idx, v, m) for v in VARS}
+        h = {v: fill(idx, v, m) for v in VARS}; sbs_h[m] = h
         per_model[m] = score_day(h, cfg["rules"], R.launch_height_m)
         try:
             if creo and CREO_ON: creo_feats.setdefault(day, []).append(creo.model_features(h, per_model[m], R.launch_height_m))
@@ -204,6 +204,7 @@ for day in [d for d in days if d >= today][:6]:
             x = None if i is None else blended_score([i], "weighted")
             entry["hourly"].append(dict(h=hh, xc=None if x is None or x["xc"] is None else round(x["xc"]), acro=None if x is None else (lambda a: None if a is None else round(a))(acro_window_score(x["acro"], x["key"], cfg["rules"]))))
     out_days.append(entry)
+    sbs_inputs[day] = (sbs_h, {v: blend.blend_series({m: mystic.get(f"{v}_{m}", [None] * len(times)) for m in per_model}, v, WTABLE, "weighted", day_idx) for v in VARS} if WEIGHTING == "weighted" else None)   # side-by-side logging: the inputs the live scores used
 # 3. log predictions (track record)
 logf = OUT/"predictions"/"log.csv"; logf.parent.mkdir(parents=True, exist_ok=True)
 LOG_COLS = ["made_at_utc", "target_date", "lead_days", "xc_pct", "acro_pct", "method", "models", "front_status", "front_kind", "front_time"]
@@ -222,6 +223,11 @@ with wf.open("a", newline="") as f:
     w = csv.writer(f)
     if new_file: w.writerow(W_COLS)
     for r in wlog: w.writerow([now.strftime("%Y-%m-%dT%H:%MZ"), r[0], (dt.date.fromisoformat(r[0]) - local_now.date()).days, *r[1:]])
+# 3a. every rule set side by side (logging only; a failure here never stops the job or touches a live result)
+try:
+    _sets = sidebyside.load_sets(site, cfg.get("logged_rule_sets"), cfg["rules"])
+    sidebyside.append(OUT/"predictions"/"rules_side_by_side.csv", sidebyside.rows(_sets, sbs_inputs, R.launch_height_m, now.strftime("%Y-%m-%dT%H:%MZ"), local_now.date()))
+except Exception as e: print("side-by-side: skipped", type(e).__name__, e)
 # 3b. Creo (beta): predict each day's best distance, log it next to the rules' XC % (the shadow log, kept for creo_review.py) and give the dashboard a rating word and a short why (never km).
 # It never changes a score, and a failure here never stops the job: the panel is just left out.
 CREO_COLS = ["made_at_utc", "target_date", "lead_days", "rules_xc_pct", "creo_km", "creo_raw_km", "no_go", "n_models", "model", "rules_version"]

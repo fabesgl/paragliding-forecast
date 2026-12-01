@@ -38,3 +38,4 @@ grading: {}                          # Phase 5
 # The GitHub variable MODEL_WEIGHTING overrides this without a commit. Both blends are logged side by side either way.
 model_weighting: equal       # kept on 'equal' (the old method) until the one-month review; all three blends are logged either way
 creo: on                     # shadow mode, back on since 2026-12-01 with rules-v3 (Creo's model was trained on rules-v3 scores; paused 2026-11-30 to 2026-12-01 during rules-v4); 'paused' = no Creo prediction, log row or dashboard panel
+logged_rule_sets: [rules_v4.yaml, rules_v5.yaml]   # scored and logged daily beside the live rules.yaml (predictions/rules_side_by_side.csv); never shown or used live. Add the shadow set here when it exists.

@@ -92,6 +92,8 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 **Known weak spots.** The new XC set did worse than v3 on time-gated day-ahead forecasts (lead 1 -0.052, lead 2 -0.064). Under v3, winter ranked worst (rank correlation +0.44 in winter against +0.51 to +0.70 in the other seasons). Valley-wind strength (now only used by acro's direction rule) is a default (6 km/h per m/s of thermal), not yet checked against real readings (needs 30 days from a station near Bright).
 
+**Side-by-side log (since 2026-12-01).** Every run also scores each day with the live rules and each file in `logged_rule_sets` (`sites/bright.yaml`: v4, v5) on the same inputs and logs them to `predictions/rules_side_by_side.csv`; logging only.
+
 **Reads:** `sites/bright/rules.yaml` and the forecast. **Writes:** nothing itself; the daily job publishes the scores.
 
 ---
