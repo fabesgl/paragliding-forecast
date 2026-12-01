@@ -1,4 +1,4 @@
-version: v3_pilot_rules                # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
+version: v3.1_pilot_rules              # Rules version tag, written next to every logged score. Change it whenever a rule or limit changes.
 
 # Flying rules for Mystic, Bright. Edit a number, save, and the next update uses it (no code changes needed).
 #
@@ -13,6 +13,11 @@ version: v3_pilot_rules                # Rules version tag, written next to ever
 direction:                       # Is the wind blowing from a direction Mystic can launch in? Scored per hour (100%, 0%, or in between for a southerly), then averaged over the window.
   launch_arc_deg: [315, 45]      # Compass arc (from, to, clockwise) the 10 m wind must come from to launch: 315 = NW, through N, to 45 = NE.
   calm_below_kmh: 6              # Under this launch wind speed the direction is ignored (light and variable wind is fine from any side).
+  xc_bands:                      # XC ONLY (acro keeps launch_arc_deg above). Per-hour score by 10 m wind direction (from <= direction < to, clockwise), calm hours still 1.0. Pilot survey and TODO 17 direction check (2026-12-01): westerly at launch is flyable; NE average; E bad (30%).
+    - {from_deg: 270,  to_deg: 22.5, score: 1.0}    # W through NW and N to NNE
+    - {from_deg: 22.5, to_deg: 45,   score: 0.85}   # NE side
+    - {from_deg: 45,   to_deg: 135,  score: 0.30}   # ENE through E to SE
+                                 # 135 to 247 (southerly) uses the valley-wind allowance below; 247 to 270 (WSW) scores 0.
   unflyable_arc_deg: [135, 247]  # Compass arc of wind aloft that rules the day out: 135 = SE, through S, to 247 = SW.
   unflyable_min_850_kmh: 25      # The day is ruled out (0%) when the 850 hPa wind comes from the arc above AND is stronger than this. The valley wind below can NOT override this.
   southerly_launch:              # A southerly at launch (over calm_below_kmh) is still OK when the thermic valley wind, which blows from the north, is stronger than the southerly.
@@ -23,19 +28,18 @@ direction:                       # Is the wind blowing from a direction Mystic c
 shared:                          # Rules that apply to BOTH XC and acro.
   rain:                          # Rain in the flying window (total over the window, millimetres). No rain scores 100%; the score eases to about 90% at limit_mm, then falls to 0%.
     limit_mm: 0.2                # Rain at or above this counts as "rain forecast" (also the AI second opinion's hard limit).
-    zero_at_mm: 2.0              # Score reaches 0% at this much rain.
+    zero_at_mm: 1.0              # Score reaches 0% at this much rain. Fabian, 2026-12-01, pilot survey (was 2.0). Applies to XC and acro.
   cape:                          # CAPE = energy for storms. High CAPE means overdevelopment (thunderstorm) risk.
     limit: 800                   # Comfortable up to about this CAPE (J/kg).
     zero_at: 1800                # Score reaches 0% at this CAPE.
 
-xc:                              # Cross-country rules. XC needs light wind, a high ceiling and decent thermals.
+xc:                              # Cross-country rules. XC needs light wind, a high ceiling and decent thermals. (No XC gust rule since v3.1.)
   launch_direction: true         # XC uses the launch direction rule (the direction block above).
   launch_wind:                   # Average 10 m wind at launch over the flying window.
     limit_kmh: 20                # Want launch wind under this. Also the AI second opinion's hard limit for XC.
     zero_at_kmh: 32              # Score reaches 0% at this wind speed.
-  gusts:                         # Strongest gust forecast in the flying window.
-    limit_kmh: 25                # Want gusts under this. Also the AI second opinion's hard limit for XC.
-    zero_at_kmh: 40              # Score reaches 0% at this gust speed.
+  cloud_base:                    # Fabian, 2026-12-01: 10% per 100 m above launch.
+    full_score_above_launch_m: 1000   # Score = cloud base above launch / this, 0 at launch to 1 this far above. A straight line: no smoothing, no margin.
   wind_850:                      # Wind at 850 hPa (about 1,500 m up).
     limit_kmh: 25                # Want the 850 hPa wind under this. Also the AI second opinion's hard limit for XC.
     zero_at_kmh: 45              # Score reaches 0% at this speed.

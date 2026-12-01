@@ -28,6 +28,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 20. [x] Flying window: when XC flights happen, by season (done 2026-12-01, read-only, `data/flying_window/report.md`): XContest has take-off times only (Summer 11:50, Autumn 12:34, Winter 12:36 (37 flights), Spring 11:40 medians); landings/airborne come from 2 IGC pilots with only 13 flights of 20 km+ (too few), so the data 85% window is not yet trustworthy
 21. [x] Seasonal flying windows in Definitions (off by default) (done 2026-12-01: `flying_window_mode: fixed` in `sites/bright.yaml`, `receta.py`; seasonal windows and share-of-hours counts built, tested, OFF; they go live only if they beat 11:00-16:00 on the time-gated test)
 22. [x] Test the seasonal flying windows against 11:00-16:00 (done 2026-12-01: FAIL; time-gated lead 1, 138 days, seasonal 0.737 vs fixed 0.728, +0.009, 95% range -0.027 to +0.049; no summer days; stays `fixed`; `data/flying_window/test/report.md`)
+23. [x] Finish the base rules (v3.1_pilot_rules) and put them live (done 2026-12-01, Fabian's decision, no switch-gate test: XC direction bands from the pilot survey and TODO 17, rain 0% at 1.0 mm, XC gusts removed, XC cloud base 10% per 100 m above launch; `sites/bright/rules.yaml`, `tests/test_rules_v31.py`; Creo paused until retrained on v3.1 and the corrections)
 
 ## Ongoing
 - [ ] Keep CLAUDE.md, README and tests current

@@ -31,6 +31,15 @@ def validate(r, f="rules.yaml"):
         lo, hi, sc = (_num(r, ("direction", "xc_ne_side", k), f) for k in ("from_deg_above", "to_deg", "score"))
         if not 0 <= lo < hi <= 360: raise ValueError(f"{f}: direction.xc_ne_side needs 0 <= from_deg_above < to_deg <= 360")
         if not 0 <= sc <= 1: raise ValueError(f"{f}: direction.xc_ne_side.score must be from 0 to 1")
+    bands = r["direction"].get("xc_bands")                                  # optional (v3.1): XC-only per-hour scores by wind direction, replacing launch_arc_deg for XC
+    if bands is not None:
+        if "xc_ne_side" in r["direction"]: raise ValueError(f"{f}: direction.xc_bands and direction.xc_ne_side cannot both be set")
+        if not (isinstance(bands, list) and bands): raise ValueError(f"{f}: direction.xc_bands must be a list of {{from_deg, to_deg, score}}")
+        for i, b in enumerate(bands):
+            for k in ("from_deg", "to_deg", "score"):
+                if not isinstance(b, dict) or isinstance(b.get(k), bool) or not isinstance(b.get(k), (int, float)): raise ValueError(f"{f}: direction.xc_bands[{i}].{k} must be a number")
+            if not (0 <= b["from_deg"] <= 360 and 0 <= b["to_deg"] <= 360): raise ValueError(f"{f}: direction.xc_bands[{i}] degrees must be 0-360")
+            if not 0 <= b["score"] <= 1: raise ValueError(f"{f}: direction.xc_bands[{i}].score must be from 0 to 1")
     x = r["xc"]                                                            # XC rules are optional one by one: only the sections present are scored
     for k in ("southerly_aloft", "launch_direction"):
         if k in x and not isinstance(x[k], bool): raise ValueError(f"{f}: xc.{k} must be true or false")

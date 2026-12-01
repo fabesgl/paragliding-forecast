@@ -21,6 +21,10 @@ def _in_arc(deg, arc):           # arc = (from, to) clockwise, may wrap through 
     a, b = arc
     return (a <= deg <= b) if a <= b else (deg >= a or deg <= b)
 
+def _in_arc_open(deg, arc):      # from <= deg < to, clockwise, may wrap through 360 (direction.xc_bands: a band's upper edge belongs to the next band)
+    a, b = arc; deg %= 360
+    return (a <= deg < b) if a <= b else (deg >= a or deg < b)
+
 def _vec_mean_dir(speeds, dirs):
     pairs = [(s, d) for s, d in zip(speeds, dirs) if s is not None and d is not None]
     if not pairs: return None
@@ -138,14 +142,17 @@ def score_day(h, rules, launch_elev):
     f = _window_features(h, launch_elev, rules["estimates"])
     sl = d["southerly_launch"]; k_valley, fade = sl["valley_wind_kmh_per_thermal_ms"], sl["fade_kmh"]
     syn_bad = f["w850"] is not None and f["d850"] is not None and _in_arc(f["d850"], tuple(d["unflyable_arc_deg"])) and f["w850"] > d["unflyable_min_850_kmh"]
-    def direction_rule(ne=None):
+    def direction_rule(ne=None, bands=None):
         """(factor, text). 100% when the wind is in the launch arc or near calm. A southerly is OK when the (estimated)
         thermic valley wind beats it, fading over +/- fade km/h. Else 0%. A strong southerly aloft stays a no-go whatever the valley wind does."""
         valley_ok = False
         def hour_direction(s_, dd, th):
             nonlocal valley_ok
             if s_ < d["calm_below_kmh"]: return 1.0
-            if _in_arc(dd, tuple(d["launch_arc_deg"])):                  # ne = direction.xc_ne_side (XC only, rules-v5): the NNE-NE side of the arc scores a little less
+            if bands:                                                    # direction.xc_bands (XC only, v3.1): first band holding the direction sets the hour's score; a southerly (outside the bands) uses the valley-wind allowance below
+                for b in bands:
+                    if _in_arc_open(dd, (b["from_deg"], b["to_deg"])): return float(b["score"])
+            elif _in_arc(dd, tuple(d["launch_arc_deg"])):                # ne = direction.xc_ne_side (XC only, rules-v5): the NNE-NE side of the arc scores a little less
                 return ne["score"] if ne and ne["from_deg_above"] < dd <= ne["to_deg"] else 1.0
             if _in_arc(dd, tuple(sl["arc_deg"])):
                 x = _smooth((k_valley * (th or 0.0) - s_ + fade) / (2 * fade)); valley_ok |= x > 0.5; return x
@@ -156,7 +163,7 @@ def score_day(h, rules, launch_elev):
                 else f"wind {compass(f['wd'])} at launch" if f["wd"] is not None else "no data")
         return value, text
     dir_acro, txt_acro = direction_rule()                            # acro always; XC only when the xc block says launch_direction: true (rules-v3, v5)
-    dir_xc, txt_xc = direction_rule(d.get("xc_ne_side")) if xr.get("launch_direction") else (None, "")      # XC: the same, plus the NE-side reduction when direction.xc_ne_side is set
+    dir_xc, txt_xc = direction_rule(d.get("xc_ne_side"), d.get("xc_bands")) if xr.get("launch_direction") else (None, "")      # XC: the same, plus the NE-side reduction when direction.xc_ne_side is set
     g = lambda x: f"{x:g}"                                           # 20 -> '20', 1.5 -> '1.5'
     under = lambda x, v: below(x, v[0], v[1], mg)
     direction_row = lambda v, t: ("direction", "Wind direction", (None, "", 0, t), v)
