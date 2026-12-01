@@ -16,7 +16,7 @@ site = sys.argv[1] if len(sys.argv) > 1 else "bright"
 cfg = yaml.safe_load((ROOT/"sites"/f"{site}.yaml").read_text())     # points, weighting and display settings; the flying window, time zone and launch height come from Receta
 R = receta.site(site)
 tz = ZoneInfo(R.timezone); now = dt.datetime.now(dt.UTC); local_now = now.astimezone(tz)
-MODELS = receta.MODELS_DAILY   # BOM ACCESS-G is skipped automatically while Open-Meteo returns no data for it
+MODELS = receta.MODELS_DAILY   # a model that returns only nulls (BOM ACCESS-G) is listed in models_failed
 VARS = ["wind_speed_10m","wind_direction_10m","wind_gusts_10m","wind_speed_850hPa","wind_direction_850hPa",
  "wind_speed_900hPa","wind_direction_900hPa","wind_speed_800hPa","wind_direction_800hPa","wind_speed_700hPa","wind_direction_700hPa","temperature_2m","dew_point_2m","temperature_850hPa","temperature_700hPa",
  "cloud_cover_low","cloud_cover_mid","cloud_cover_high","cape","lifted_index","convective_inhibition",
@@ -46,6 +46,9 @@ if WEIGHTING == "weighted" and not WTABLE: print("model_weights.json missing or 
 print("model weighting:", WEIGHTING)
 keys = list(cfg["points"]); pts = cfg["points"]
 HOURLY = ",".join(VARS + [v for v in LEVEL_VARS if v not in VARS])
+def has_values(res):
+    """True if any point has at least one non-null value. A model that answers HTTP 200 with every field null (ACCESS-G, since BOM stopped its open data) counts as failed."""
+    return any(v is not None for p in res for k, vals in p["hourly"].items() if k != "time" for v in vals)
 def fetch_model(m):
     """One model's forecast for all points, with every variable renamed to <name>_<model> (Open-Meteo leaves the suffix off when only one model is asked for). None if it still fails after retries."""
     for attempt in range(4):
@@ -56,6 +59,7 @@ def fetch_model(m):
             if r.status_code == 200:
                 res = r.json(); res = res if isinstance(res, list) else [res]
                 for p in res: p["hourly"] = {(k if k == "time" or k.endswith(f"_{m}") else f"{k}_{m}"): v for k, v in p["hourly"].items()}
+                if not has_values(res): print(f"Open-Meteo {m}: HTTP 200 but every value is null - treated as failed"); return None      # no retry: an empty answer will not fill up
                 return res
             print(f"Open-Meteo {m}: HTTP", r.status_code, r.text[:100])
         except (requests.RequestException, ValueError) as e:

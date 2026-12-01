@@ -24,3 +24,13 @@ class VersionColumn(unittest.TestCase):
         self.assertNotIn('"rules-v3", "+"', SRC); self.assertIn('RULES_VERSION = cfg["rules"]["version"]', SRC)
         self.assertIn('if not CREO_ON: raise RuntimeError', SRC); self.assertIn("if creo and CREO_ON:", SRC)
         import yaml; self.assertEqual(yaml.safe_load((ROOT / "sites" / "bright.yaml").read_text())["creo"], True)      # YAML reads the bare word on as True; the job treats anything but "paused" as on
+
+
+class AllNullModel(unittest.TestCase):
+    def test_all_null_answer_is_failed_and_real_data_is_not(self):
+        has = helper("has_values")
+        nulls = [{"hourly": {"time": ["a", "b"], "temperature_2m_bom_access_global": [None, None]}}]
+        self.assertFalse(has(nulls))
+        self.assertFalse(has([{"hourly": {"time": ["a"]}}]))                                   # no fields at all
+        self.assertTrue(has(nulls + [{"hourly": {"time": ["a"], "wind_speed_10m_x": [None, 3.2]}}]))   # one real value is enough
+        self.assertIn("has_values(res)", SRC); self.assertIn("treated as failed", SRC)
