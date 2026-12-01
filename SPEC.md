@@ -80,6 +80,7 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 |---|---|---|---|
 | `data/barra2/` (1.1 GB, 13,380 files) | `<box>__<var>__YYYYMM.nc`, boxes `bright_area` (-37.05..-36.65 N, 146.70..147.35 E), `upwind_nw`, `upwind_sw`; 20 variables (`uas vas wsgs ua850 va850 ua700 va700 tas ta850 ta700 hurs cll clm clh CAPE CIN zmla rsds pr psl`). BARRA-C2, 4.4 km, hourly **means stamped HH:30 UTC**. | 2008-01 → 2026-07 | `fetch_barra2.py` |
 | `data/raw/era5/` | ERA5 raw NetCDF, 0.25°, every 3 h UTC, area N-20 W110 S-50 E160. `era5_single_YYYY_MM.nc`, `era5_pressure_YYYY_MM.nc`, `manifest.csv` (`file, dataset, month, size_bytes, time_steps, verified, downloaded_at, download_seconds, preliminary_expver5, note`), `jobs.json`, `progress.log`, `fetch.log` | In progress (1 file at baseline; 453 planned from 2008-01) | `fetch_era5.py` via `era5.service` |
+| `data/raw/era5_recent/` | ERA5 raw NetCDF for the monthly refit (Still open S1), 0.25°, **hourly** UTC, the same area N-20 W110 S-50 E160. `era5r_single_YYYY_MM.nc` (t2m d2m u10 v10 blh ssrd tp cape tcc lcc mcc hcc sp; CDS's instant + accumulated zip merged into one file), `era5r_pressure_YYYY_MM.nc` (u v t at 900/850/800/700 hPa), `manifest.csv` (`file, dataset, month, preliminary, size_bytes, time_steps, downloaded_at, verified, note`), `jobs.json`, `progress.log`, `fetch.log`, `nohup.out` | 2022-01 → now, newest month first (started 2026-12-02; ~42 GB, 118 files) | `fetch_era5_recent.py` (nohup) |
 | `data/single_runs/<run date>.json` (237 files) | `{run, models, missing, hourly}`: 00 UTC run of each day, 3 days, GFS / ECMWF 0.25 / ICON, Mystic, UTC hours | 2026-04-02 → 2026-11-24 | `fetch_single_runs.py` |
 | `data/bom_dwo/IDCJDW<id>.<yyyymm>.csv` | BOM Daily Weather Observations (9 am, 3 pm, daily max gust); stations 3027, 3055, 3056, 3081 | 2025-10 → 2026-11 | `fetch_bom_dwo.py` |
 | `data/ffwx/mystic.csv` (4,487 rows) | Mystic station, 10-minute averages: `time_utc, time_local, resolution (full/thinned), n_readings, wind_min_kmh, wind_avg_kmh, wind_max_kmh, wind_dir_deg, temp_c, dew_point_c, pressure_hpa` | 2026-10-27 → now | `fetch_ffwx.py` (systemd user timer 12:00). **Thinned rows are unreliable for wind average and direction as well as gusts** (2026-11-30 check against the raw station readings: average off by up to 10.7 km/h, direction by up to 175°; full rows matched within 0.22 km/h and 4.6°). Rows coded 1234 are the Mystic station (proven by matching the FreeFlightWx Mystic page for Oct–Nov 2026; earlier 1234 rows are assumed Mystic, an assumption, not proven; see the usable-history rule in §1.4). Not used by any model; the correction layer reads `observations/ffwx_1234.csv` instead (written by `collect_ffwx.py`). |
@@ -260,7 +261,8 @@ First-report finding (ECMWF at 9 h): every ECMWF Single Runs row was blocked by 
 | `fetch_single_runs.py [--workers 3]` | Open-Meteo Single Runs API → `data/single_runs/`. ~30 s per request; stops on any error. Generic user-agent. |
 | `fetch_barra2.py [site]` | NCI THREDDS OPeNDAP → `data/barra2/`. Resumable. |
 | `build_source_tables.py [--only …] [--rebuild] [--verify]` | The originals in §1.4 → `data/source_tables.sqlite` (time-stamped copies). Incremental, safe to rerun, ~2 min from scratch. **Run it after anything that changes an original**, or the readers stop with `StaleSourceError`. |
-| `fetch_era5.py` | Copernicus CDS → `data/raw/era5/` (see CLAUDE.md for the request rules). **Running as `era5.service`; do not touch.** |
+| `fetch_era5.py` | Copernicus CDS → `data/raw/era5/` (see CLAUDE.md for the request rules). **Running as `era5.service`; do not touch** (paused by Fabian 2026-12-02 while `fetch_era5_recent.py` runs). |
+| `fetch_era5_recent.py [--from YYYY-MM] [--to YYYY-MM] [--refresh-preliminary] [--estimate]` | Copernicus CDS → `data/raw/era5_recent/`: hourly, 2022-01 to ~6 days ago, every refit variable, one request per dataset per month, newest first, one request at a time, re-attaches to queued jobs (`jobs.json`), stops if the estimate is over half the free disk. Run with nohup (CLAUDE.md). |
 | `fetch_bom_dwo.py [yyyymm] [ids]` | BOM climate pages → `data/bom_dwo/` |
 | `fetch_ffwx.py` | FreeFlightWx table → `data/ffwx/mystic.csv`. systemd user timer `ffwx.timer` 12:00, `Persistent=true`. |
 
@@ -332,6 +334,7 @@ Which script reads and writes what. `Committed` stores are marked (c); everythin
 | `thermal_zones.py` | `source_tables.sqlite` (`src_flight_igc_unique`, `src_thermal_igc`, `src_reanalysis_barra_index` → `barra2/`) | `data/thermal_zones/` |
 | `fetch_ffwx.py` | FreeFlightWx | `data/ffwx/mystic.csv` (the daily run makes `src_obs_ffwx` stale until `build_source_tables.py` runs) |
 | `fetch_era5.py` | Copernicus CDS | `data/raw/era5/` |
+| `fetch_era5_recent.py` | Copernicus CDS | `data/raw/era5_recent/` |
 | `build_source_tables.py` | `forecast.sqlite`, `single_runs/`, `forecast_archive/`, `observations/`, `ffwx/mystic.csv`, `xcontest_flights.sqlite`, `igc_flights.sqlite`, `barra2/` (names, sizes, time axes only) | `data/source_tables.sqlite` |
 | `make_icons.py` | — | `pwa/icons/` (c) |
 
@@ -467,6 +470,7 @@ Which XC rules are scored is read from the `xc:` block: a rule is scored only if
 | Single Runs | from 2026-04-01, 00:00 UTC run, 3 days | `fetch_single_runs.py:10, 27` |
 | BARRA boxes, variables, 2008-01 → 2026-07 | | `fetch_barra2.py:15-35` |
 | ERA5 | area, 0.25°, 3-hourly, single request at a time | `fetch_era5.py` |
+| ERA5 recent | same area, 0.25°, hourly, 2022-01 on, refit variables, newest first | `fetch_era5_recent.py:28-50` |
 | Chat prompt version | `chat-v3` | `chatlog/extract.py:5` |
 | AI opinion model | `claude-haiku-5-5` (retired) | `ai_opinion.py:6` |
 | Chat importer price table | USD per M tokens for `claude-haiku-5-5` | `chatlog/llm.py:30` |
