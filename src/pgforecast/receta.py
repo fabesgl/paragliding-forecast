@@ -28,7 +28,8 @@ MIN_HOURS_SCORED = 4            # of the 6 window hours: a model (or BARRA-C2) i
 MIN_HOURS_DASHBOARD = 1         # the daily job scores a model with wind data in at least 1 window hour (it only skips a model with none). Disagrees with MIN_HOURS_SCORED; kept as it is.
 
 # Model lists, in the order each user has always had them (order changes float sums and the order of keys in written files). Three lists, kept as they are.
-MODELS_DAILY = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]   # the dashboard's models; also the scoreboard, Creo and the rule tests. GFS first = the "best model" for wording
+# ACCESS-G removed everywhere 2026-12-01 (BOM stopped publishing 2025-06-26). Re-adding it needs a test first.
+MODELS_DAILY = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"]   # the dashboard's models; also the scoreboard, Creo and the rule tests. GFS first = the "best model" for wording
 MODELS_SINGLE_RUNS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"]                  # Single Runs API models (Creo walk-forward part A)
 MODELS_RANKED = ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"]                       # the daily job's models without ACCESS-G, in the ranking order (model_weights.py, forecast_error_stations.py)
 

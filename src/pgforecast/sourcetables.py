@@ -23,7 +23,7 @@ from pgforecast import receta
 DEFAULT_ROOT = Path(__file__).resolve().parent.parent.parent
 DB_NAME = "source_tables.sqlite"
 ARCHIVE_TZ = receta.site("bright").timezone   # scripts/daily_forecast.py asks Open-Meteo for hourly times in the site zone (Receta), so forecast_archive times are local strings
-ARCHIVE_MODELS = receta.MODELS_DAILY          # the daily job's models (Receta)
+ARCHIVE_MODELS = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"]   # source tables are raw copies: all four models stay, ACCESS-G unread (receta.MODELS_DAILY has three)
 RUN_KEYS = {table: log for log, table in receta.RUN_LOG_NAMES.items()}     # archive model -> name in model_runs (ACCESS-G has no run record; map in Receta)
 SINGLE_POINT = "mystic_launch"                # scripts/fetch_single_runs.py fetches Mystic only
 TIERS = {"src_forecast_hist": "regional", "src_forecast_prev": "regional", "src_forecast_archive": "regional", "src_forecast_single": "regional",

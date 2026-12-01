@@ -6,7 +6,7 @@ and compared with what pilots did (flown or not, best distance; tandems excluded
 Only days in complete months are scored (same days as the Creo tests): in an incomplete month only flown days survive, which would inflate the score.
 Read-only on all data. Writes report.md and days.csv (report_d1.md / days_d1.csv for --lead d1) into --out (default data/scoreboard/latest/), so a run never overwrites the saved reports in data/scoreboard/; local only.
 Usage: python scripts/scoreboard.py [site_id] [--from 2022-01-01] [--lead hist|d1|d2] [--launch mystic] [--out DIR] [--rebuild-barra]
-  --lead: which archived forecast: hist (default, short lead, all four models) or d1/d2 (1 or 2 days ahead; GFS, ECMWF, ACCESS-G only).
+  --lead: which archived forecast: hist (default, short lead, GFS, ECMWF, ICON) or d1/d2 (1 or 2 days ahead; the same three).
 Needs data/source_tables.sqlite (run scripts/build_source_tables.py first and again whenever an original changes; it stops with a message if a table is behind), data/xcontest_flights.sqlite (month/day status), data/chat_labels.sqlite (optional)."""
 import datetime as dt, json, sqlite3, sys, yaml
 import numpy as np, pandas as pd

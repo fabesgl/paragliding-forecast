@@ -119,7 +119,7 @@ def main():
         parts.append(("A. Single Runs API (full variables), from April 2026. Test inputs time-gated (the headline)", res, fits, train, gate_text(st_a) + "\n\nGFS, ECMWF 0.25, ICON; all variables incl. 850 and 700 hPa winds, cloud cover, CAPE; boundary-layer height only from GFS (filled into ECMWF and ICON as the dashboard does).", "No scorable days yet (no complete month with downloaded forecasts)."))
     pr = previous_run_frames(); train_b = CT.dataset(CT.features_from_raw(CT.load_hist_raw(), BLANK_B))[0]
     feats_b = [c for c in CT.FEATURES if train_b[c].notna().any()]
-    note_b = "GFS, ECMWF 0.25 (ACCESS-G to July 2025). NO 850/700 hPa winds, cloud cover or boundary-layer height: Creo is trained without them and the rules cannot score their 850 hPa wind rule, so BOTH are weaker than in Part A."
+    note_b = "GFS, ECMWF 0.25, ICON. NO 850/700 hPa winds, cloud cover or boundary-layer height: Creo is trained without them and the rules cannot score their 850 hPa wind rule, so BOTH are weaker than in Part A."
     pr_g, st_b = gate_frames(pr, "prev")                                                       # no issue time on these rows: the gate can only vouch for the first hours of a day, never all six
     test_g = test_table(pr_g, BLANK_B, lab) if all(len(f) for f in pr_g.values()) else pd.DataFrame(); res_g, fits_g = walk(train_b, test_g, feats_b)
     parts.append(("B. Previous Runs API (reduced variables), from December 2025. Test inputs time-gated", res_g, fits_g, train_b, gate_text(st_b) + "\n\n" + note_b,

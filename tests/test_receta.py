@@ -29,7 +29,7 @@ class TestSameAsOldCode(unittest.TestCase):
         self.assertEqual(self.R.timezone, "Australia/Melbourne"); self.assertEqual(self.R.launch_height_m, 797)
         self.assertEqual(self.R.window_hours, (11, 16)); self.assertEqual(self.R.window_hour_range, range(11, 17))
         self.assertEqual(receta.MIN_HOURS_SCORED, 4); self.assertEqual(receta.MIN_HOURS_DASHBOARD, 1)
-        self.assertEqual(receta.MODELS_DAILY, ["gfs_seamless", "ecmwf_ifs025", "icon_seamless", "bom_access_global"])
+        self.assertEqual(receta.MODELS_DAILY, ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"])
         self.assertEqual(receta.MODELS_SINGLE_RUNS, ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"])
         self.assertEqual(receta.MODELS_RANKED, ["ecmwf_ifs025", "gfs_seamless", "icon_seamless"])
         self.assertEqual(receta.TANDEM_CLASS, "T"); self.assertEqual(receta.XC_KM, 20); self.assertEqual(receta.MONTH_TOLERANCE, 2)

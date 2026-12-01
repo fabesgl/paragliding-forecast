@@ -68,7 +68,8 @@ def barra_at_points():
 
 def load_forecasts():
     cols = [c for c in FE.VARIABLES if c != "cloud_base_agl"]
-    df = ST.legacy(ST.forecast_all(cols))                       # source tables src_forecast_hist + src_forecast_prev (raw copies of fc)
+    df = ST.legacy(ST.forecast_all(cols)); df = df[df["model"].isin(receta.MODELS_DAILY)]   # ACCESS-G left out (2026-12-01)
+    # source tables src_forecast_hist + src_forecast_prev (raw copies of fc)
     return FE.add_derived(df)
 
 
@@ -111,10 +112,6 @@ def main():
             common = counts[counts == n_models].index
             bases = [("own", sub)]
             if n_models >= 2: bases.append(("matched", sub[sub["time_utc"].isin(common)]))
-            if "bom_access_global" in set(sub["model"]) and n_models >= 3:       # BOM ACCESS-G stops in 2025-07: also compare the rest without it
-                rest = sub[sub["model"] != "bom_access_global"]
-                c2 = rest.groupby("time_utc")["model"].nunique(); c2 = c2[c2 == n_models - 1].index
-                bases.append(("matched_no_bom", rest[rest["time_utc"].isin(c2)]))
             for basis, frame in bases:
                 for model, mg in frame.groupby("model"):
                     for st, sv, g in FE.split_groups(mg):

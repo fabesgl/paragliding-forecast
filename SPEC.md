@@ -147,7 +147,7 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 | `site(id).comp_events`, `.comp_distance_weight` | Bright Open weeks, 0.5 (required when comp weeks are listed; the code default 0.5 is gone) | `calendar.yaml` | `day_labels`, `scoreboard.py` (`bright_open` column) |
 | `site(id).unknown_months` | 2025-09, 2025-10, 2025-11 | `calendar.yaml` | `day_labels` |
 | `MIN_HOURS_SCORED` / `MIN_HOURS_DASHBOARD` | 4 / 1 | code only (moved here) | scoreboard, Creo tests, rule tests / `daily_forecast.py` |
-| `MODELS_DAILY` | gfs, ecmwf, icon, ACCESS-G | code only | `daily_forecast.py`, `scoreboard.py`, `creo_test.py`, `creo_walkforward.py` (part B), `sourcetables.ARCHIVE_MODELS` |
+| `MODELS_DAILY` | gfs, ecmwf, icon (ACCESS-G removed everywhere 2026-12-01) | code only | `daily_forecast.py`, `scoreboard.py`, `creo_test.py`, `creo_walkforward.py` (part B), `rules_build.py`, `time_gate_report.py`, `forecast_error.py` (filter). `sourcetables.ARCHIVE_MODELS` is its own list of all four (raw copies keep ACCESS-G, unread) |
 | `MODELS_SINGLE_RUNS` | gfs, ecmwf, icon | code only | `creo_walkforward.py` (part A) |
 | `MODELS_RANKED` | ecmwf, gfs, icon | code only | `model_weights.py`, `forecast_error_stations.py` |
 | `TANDEM_CLASS` | `T` | code only | `scoreboard.build_day_labels`, `xcontest.py` (`xc_flight_graded` view text), `import_xcontest.py` |
@@ -357,7 +357,7 @@ Chain for the live product: `collect_bom` → `update_corrections` → `daily_fo
 | Nominal height of pressure levels | 900 hPa ≈ 1,000 m, 850 ≈ 1,500 m, 800 ≈ 2,000 m, 700 ≈ 3,000 m (labels only) | `daily_forecast.py:23` |
 | "Acro height" levels | 900, 850, 800 hPa | `rules.yaml:63` |
 | Height words in Creo text | "1,500 m" for 850 hPa, "3,000 m" for 700 hPa | `src/pgforecast/creo.py` (`_phrase`) |
-| Models used and their order | **Receta**: `MODELS_DAILY` = `gfs_seamless, ecmwf_ifs025, icon_seamless, bom_access_global` (GFS is the "best model" for wording; dashboard, scoreboard, Creo); `MODELS_SINGLE_RUNS` = gfs, ecmwf, icon (walk-forward A); `MODELS_RANKED` = ecmwf, gfs, icon (`model_weights.py`, `forecast_error_stations.py`) | Receta; still own lists (out of scope): `calibrate_valley_wind.py:16`, `update_corrections.py:39`, `validate_corrections.py:15`, `fetch_single_runs.py:14`, `wait_for_models.py:9` |
+| Models used and their order | **Receta**: `MODELS_DAILY` = `gfs_seamless, ecmwf_ifs025, icon_seamless` (ACCESS-G removed 2026-12-01) (GFS is the "best model" for wording; dashboard, scoreboard, Creo); `MODELS_SINGLE_RUNS` = gfs, ecmwf, icon (walk-forward A); `MODELS_RANKED` = ecmwf, gfs, icon (`model_weights.py`, `forecast_error_stations.py`) | Receta; still own lists (out of scope): `calibrate_valley_wind.py:16`, `update_corrections.py:39`, `validate_corrections.py:15`, `fetch_single_runs.py:14`, `wait_for_models.py:9` |
 | Forecast points | 7 (`sites/bright.yaml:9-15`) | |
 | Day label time-zone | `Australia/Melbourne` | `sites/bright.yaml:4`, read only by **Receta** (`receta.site().timezone`; the copies in `forecast_error_stations.py`, `forecast_error.py`, `sourcetables.ARCHIVE_TZ`, `ffwx.py` now ask Receta) |
 

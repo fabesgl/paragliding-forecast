@@ -1,4 +1,26 @@
-# BASELINE.md — key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them
+# BASELINE.md — key results on 2026-12-01 (three models: GFS, ECMWF, ICON; tag `baseline-2026-12-01`), then the earlier baseline
+
+## Since 2026-12-01: ACCESS-G removed from all use
+
+Same commands as below, rerun 2026-12-01 on `MODELS_DAILY` = GFS, ECMWF 0.25, ICON. The Creo model file is the old one for the live job (not retrained yet); the Creo tests below retrain inside the test, so they use three-model inputs. Only the short-lead (`hist`) archive had ACCESS-G (Jan 2024 to Jun 2025), so day-ahead scoreboard rows and Part A are unchanged.
+
+| Result | Before (with ACCESS-G) | Now (three models) |
+|---|---|---|
+| Scoreboard A, `hist`, 2022 on, all days (rank correlation, 3 decimals) | +0.641 (321 days' XC % changed) | +0.642 |
+| Scoreboard A, 2 decimals (all / flown only / same days as B) | +0.64 / +0.57 / +0.64 | +0.64 / +0.57 / +0.64 |
+| Scoreboard A, 2024 on | +0.65 | +0.65 |
+| Scoreboard A, `--lead d1` / `d2` | +0.64 / +0.62 | +0.64 / +0.62 (identical) |
+| Scoreboard B (BARRA-C2) | +0.65 | +0.65 (identical) |
+| Creo, leave-one-year-out, pooled 2022-2026 (rules / Creo / difference) | +0.644 / +0.727 / +0.083 | +0.645 / +0.729 / +0.084 (+0.066 to +0.102) |
+| Creo, leave-one-year-out, 2023-2026 | +0.664 / +0.732 / +0.067 | +0.665 / +0.731 / +0.066 |
+| Walk-forward Part A (time-gated, 1 and 2 days together) | +0.693 / +0.738 / +0.044 (+0.006 to +0.085) | +0.693 / +0.742 / +0.049 (+0.011 to +0.090) |
+| Walk-forward Part B (benchmark, not gated) | +0.690 / +0.722 / +0.032 (-0.002 to +0.065) | +0.690 / +0.722 / +0.032 (-0.001 to +0.065) |
+
+Part A moves because Creo's training days (hist archive) lost ACCESS-G. Reports: `data/scoreboard/latest*/`, `data/creo/report.md`, `data/creo/baseline_2026-12-01.md`; the old-code scoreboard is in `data/scoreboard/pre_acc/`.
+
+## Before 2026-12-01 (included ACCESS-G, Jan 2024 to Jun 2025)
+
+### (header of the earlier baseline) key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them
 
 **Update 2026-11-29 (tag `baseline-gated-v1`): the walk-forward test inputs are now time-gated** (SPEC.md §1.6: a model's rows for a day are used only if every flying-window hour was known by 08:45 UTC on day D−N; ECMWF 8.5 h, GFS 7 h, ICON 5 h after run start). Part A (Single Runs) loses no day and no model: its numbers are unchanged, and are now the *time-gated* headline. Part B (Previous Runs) has no run time, so the gate leaves it **0 test days**: its numbers below are an ungated benchmark, "not a measure of day-ahead skill". The leave-one-year-out and scoreboard `--lead d1/d2` reports now say so in their first line. Nothing else changed (scoreboard, rule tests, leave-one-year-out numbers, the Creo model, forecast error and model weights are byte-identical to the commit before).
 
