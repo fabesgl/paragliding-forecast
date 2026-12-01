@@ -67,7 +67,7 @@ def collect(arch_dir, obs_dir, cfg, table):
                 eq = blend.blend_series(series, var, table, "equal"); wt = blend.blend_series(series, var, table, "weighted")
                 for i, ts in enumerate(h["time"]):
                     lt = dt.datetime.fromisoformat(ts).replace(tzinfo=tz)
-                    if lt.hour not in R.window_hour_range: continue          # the flying window (Receta)
+                    if not (R.window_hours_for(lt.date())[0] <= lt.hour <= R.window_hours_for(lt.date())[1]): continue          # the flying window (Receta)
                     lead = (lt.date() - run_day).days
                     o = pobs.get(lt.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0), {}).get(C.VARS[var][0])
                     if o is None or eq[i] is None or wt[i] is None: continue

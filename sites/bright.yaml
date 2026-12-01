@@ -3,6 +3,12 @@ id: bright
 name: "Bright, Victoria (Mystic)"
 timezone: Australia/Melbourne
 flying_window_local: ["11:00", "16:00"]
+flying_window_mode: fixed        # fixed = flying_window_local all year; seasonal = flying_window_seasonal
+flying_window_seasonal:          # experienced pilot's survey answer, 2026-12-01; local clock time
+  summer: ["10:00", "20:00"]     # Dec-Feb
+  autumn: ["11:00", "16:00"]     # Mar-May
+  winter: ["12:00", "14:00"]     # Jun-Aug
+  spring: ["11:00", "17:00"]     # Sep-Nov
 
 # status: "approx" = from the brief, not yet confirmed; "confirmed" = checked by Fabian
 points:

@@ -68,6 +68,56 @@ class TestCalendarFile(unittest.TestCase):
         with self.assertRaises(ValueError): self._site("bright_open:\n  - {start: 2024-02-10, end: 2024-02-16}\n")
 
 
+class TestSeasonalWindow(unittest.TestCase):
+    """TODO 21: seasonal windows exist but are OFF (flying_window_mode: fixed)."""
+    SEASONAL = "flying_window_mode: seasonal\nflying_window_seasonal: {summer: ['10:00','20:00'], autumn: ['11:00','16:00'], winter: ['12:00','14:00'], spring: ['11:00','17:00']}\n"
+    DATES = {"summer": "2026-01-15", "autumn": "2026-04-15", "winter": "2026-07-15", "spring": "2026-10-15"}
+    HOURS = {"summer": (10, 20), "autumn": (11, 16), "winter": (12, 14), "spring": (11, 17)}
+
+    def _site(self, extra):
+        d = Path(tempfile.mkdtemp()); (d / "sites").mkdir()
+        (d / "sites" / "x.yaml").write_text("timezone: Australia/Melbourne\nlaunch_height_m: 797\nflying_window_local: ['11:00', '16:00']\n" + extra); return receta.Site("x", d)
+
+    def _frame(self, date):
+        t = pd.date_range(pd.Timestamp(date) - pd.Timedelta(days=1), periods=72, freq="h"); return pd.DataFrame({"time_utc": t})
+
+    def test_live_site_is_fixed(self):
+        self.assertEqual(receta.site("bright").window_mode, "fixed")
+
+    def test_fixed_mode_same_hours_every_season(self):
+        s = self._site("flying_window_mode: fixed\n" + self.SEASONAL.split("\n", 1)[1]); fx = self._site("")
+        for season, date in self.DATES.items():
+            df = self._frame(date); a = s.window(df); b = fx.window(df)
+            pd.testing.assert_frame_equal(a, b)
+            loc = a["time_utc"].dt.tz_localize("UTC").dt.tz_convert("Australia/Melbourne"); self.assertEqual(set(loc.dt.hour), set(range(11, 17)), season)
+            self.assertEqual(s.in_window_hhmm("16:00", date), True); self.assertEqual(s.in_window_hhmm("16:30", date), False); self.assertEqual(s.min_hours_scored(date), 4); self.assertEqual(s.min_hours_dashboard(date), 1)
+
+    def test_seasonal_hours_each_season(self):
+        s = self._site(self.SEASONAL)
+        for season, date in self.DATES.items():
+            w = s.window(self._frame(date)); w = w[w["date"] == date]; hrs = w["time_utc"].dt.tz_localize("UTC").dt.tz_convert("Australia/Melbourne").dt.hour
+            self.assertEqual(list(hrs), list(range(self.HOURS[season][0], self.HOURS[season][1] + 1)), season)
+            self.assertEqual(s.window_hours_for(date), self.HOURS[season])
+        self.assertTrue(s.in_window_hhmm("19:30", "2026-01-15")); self.assertFalse(s.in_window_hhmm("19:30", "2026-07-15")); self.assertEqual(s.window_local("2026-12-01"), ("10:00", "20:00"))
+
+    def test_seasonal_daylight_saving_dates(self):
+        s = self._site(self.SEASONAL)
+        for date, first_utc in (("2026-04-05", "2026-04-05 00:00"), ("2026-10-04", "2026-10-04 01:00")):       # DST ends 5 Apr (autumn), starts 4 Oct (spring)
+            w = s.window(self._frame(date)); w = w[w["date"] == date]; loc = w["time_utc"].dt.tz_localize("UTC").dt.tz_convert("Australia/Melbourne")
+            self.assertEqual(list(loc.dt.hour), list(range(11, 17)) if date == "2026-04-05" else list(range(11, 18)))
+        w = s.window(self._frame("2026-02-01")); w = w[w["date"] == "2026-02-01"]; self.assertEqual(w["time_utc"].iloc[0], pd.Timestamp("2026-01-31 23:00"))   # 10:00 AEDT = 23:00 UTC
+
+    def test_seasonal_hour_counts_use_the_share(self):
+        s = self._site(self.SEASONAL)
+        self.assertEqual({k: s.min_hours_scored(d) for k, d in self.DATES.items()}, {"summer": 8, "autumn": 4, "winter": 2, "spring": 5})      # ceil(4/6 x 11, 6, 3, 7)
+        self.assertEqual({k: s.min_hours_dashboard(d) for k, d in self.DATES.items()}, {"summer": 2, "autumn": 1, "winter": 1, "spring": 2})   # ceil(1/6 x 11, 6, 3, 7)
+        self.assertEqual(receta.share_ceil(4, 3), 2)
+
+    def test_seasonal_needs_all_seasons(self):
+        with self.assertRaises(ValueError): self._site("flying_window_mode: seasonal\nflying_window_seasonal: {summer: ['10:00','20:00']}\n")
+        with self.assertRaises(ValueError): self._site("flying_window_mode: sometimes\n")
+
+
 class TestTimeGateSettings(unittest.TestCase):
     def test_publish_delays_cover_the_run_log(self):
         """Recompute each model's largest publish delay from model_runs/log.csv; fails if a newer delay is larger than the one stored in Receta."""

@@ -151,8 +151,8 @@ def wind_table(day):
 for day in [d for d in days if d >= today][:6]:
     per_model = {}; sbs_h = {}
     for m in MODELS:
-        idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16])]
-        if sum(mystic.get(f"wind_speed_10m_{m}", [None] * len(times))[i] is not None for i in idx) < receta.MIN_HOURS_DASHBOARD: continue   # model has no data (e.g. BOM ACCESS-G)
+        idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16], day)]
+        if sum(mystic.get(f"wind_speed_10m_{m}", [None] * len(times))[i] is not None for i in idx) < R.min_hours_dashboard(day): continue   # model has no data (e.g. BOM ACCESS-G)
         h = {v: fill(idx, v, m) for v in VARS}; sbs_h[m] = h
         per_model[m] = score_day(h, cfg["rules"], R.launch_height_m)
         try:
@@ -179,7 +179,7 @@ for day in [d for d in days if d >= today][:6]:
         acro_w = [acro_window_score(x["acro"], x["key"], cfg["rules"]) for x in sc]      # acro window only: also needs established thermals and climb height
         hourly.append(dict(h=hh, xc=avg_([x["xc"] for x in sc if x["xc"] is not None]), acro=avg_([a for a in acro_w if a is not None])))
     xcs = [p["xc"] for p in per_model.values() if p["xc"] is not None]
-    day_idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16])]
+    day_idx = [i for i, t in enumerate(times) if t[:10] == day and R.in_window_hhmm(t[11:16], day)]
     def blended_score(idx, mode):             # blend the models' hourly values per variable first, then apply the rules once
         return score_day({v: blend.blend_series({m: mystic.get(f"{v}_{m}", [None] * len(times)) for m in per_model}, v, WTABLE, mode, idx) for v in VARS}, cfg["rules"], R.launch_height_m)
     sc_equal = blended_score(day_idx, "equal"); sc_weighted = blended_score(day_idx, "weighted") if WTABLE else None

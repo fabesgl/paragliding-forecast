@@ -53,7 +53,7 @@ def score_forecasts():
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in receta.MODELS_DAILY if (g["model"] == m).any()}
         per = []
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
+            if p["wind_speed_10m"].notna().sum() < R.min_hours_scored(date): continue
             h = {}
             for v in VARS:                                  # gaps (e.g. no boundary-layer height from ECMWF) are filled from the other models, as the dashboard does
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
@@ -108,7 +108,7 @@ def score_barra():
     if b is None: return pd.DataFrame(columns=["date", "xc_b", "limit_b"])
     b = R.window(b[b["time_utc"] >= pd.Timestamp(FIRST)]); out = []
     for date, g in b.groupby("date"):
-        if g["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
+        if g["wind_speed_10m"].notna().sum() < R.min_hours_scored(date): continue
         pct, f = xc_summary({v: [None if pd.isna(x) else float(x) for x in g[v]] for v in VARS})
         if pct is not None: out.append(dict(date=date, xc_b=pct, limit_b=weakest([f])))
     return pd.DataFrame(out)

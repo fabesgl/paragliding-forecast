@@ -80,3 +80,4 @@ Newest at the bottom. Add a line whenever we decide something. Format: date — 
 - 2026-12-01 — Daily side-by-side logging of all rule sets in predictions/rules_side_by_side.csv: live rules plus logged_rule_sets (v4, v5; shadow set later). Logging only.
 - 2026-12-01 — Valley-wind check switched from Wangaratta (94889) to the Mystic launch station (ffwx_1234). Its 30-usable-day count starts from 2026-11-30. Reports only; the rules factor is never changed automatically.
 - 2026-12-01 — Valley-wind check: for a station with no rain reading (Mystic), a day is skipped when the evening-before forecast averages 1.0 mm or more of rain over 12:00-16:00, or when forecast rain is missing.
+- 2026-12-01 — Seasonal flying windows added to Definitions (flying_window_mode, default fixed). Starting windows = experienced pilot's answer: summer 10-20, autumn 11-16, winter 12-14, spring 11-17. They go live only if they beat 11:00-16:00 on the time-gated test.

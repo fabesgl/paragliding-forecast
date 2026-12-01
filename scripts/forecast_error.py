@@ -76,7 +76,7 @@ def load_forecasts():
 def local_window(df):
     """Keep only hours 11:00-16:00 local; add local date, season and month."""
     loc = df["time_utc"].dt.tz_localize("UTC").dt.tz_convert(TZ)
-    keep = loc.dt.hour.isin(list(R.window_hour_range))
+    keep = R.hour_mask(loc)
     df = df[keep].copy(); loc = loc[keep]
     df["date"] = loc.dt.strftime("%Y-%m-%d"); df["season"] = loc.dt.month.map(FE.season_of)
     return df

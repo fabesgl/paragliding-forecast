@@ -42,7 +42,7 @@ def features_from_raw(raw, blank=()):
     for date, g in raw.groupby("date"):
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].set_index("time_utc").reindex(hours) for m in receta.MODELS_DAILY if (g["model"] == m).any()}; per = []
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < receta.MIN_HOURS_SCORED: continue
+            if p["wind_speed_10m"].notna().sum() < R.min_hours_scored(date): continue
             h = {}
             for v in cols:                            # gaps (e.g. no boundary-layer height from ECMWF) are filled from the other models, as the dashboard does
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []

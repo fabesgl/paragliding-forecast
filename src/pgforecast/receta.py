@@ -38,6 +38,16 @@ XC_KM = 20.0                    # a day "went XC" when its best flight is at lea
 MONTH_TOLERANCE = 2             # an XContest month short by this many saved flights or fewer still counts as complete
 LABEL_START = "2022-01-01"      # first day of the scoreboard (default --from) and of Creo's training/tests
 
+# Seasons for the flying window (Southern Hemisphere), from the LOCAL month.
+SEASON_OF_MONTH = {12: "summer", 1: "summer", 2: "summer", 3: "autumn", 4: "autumn", 5: "autumn", 6: "winter", 7: "winter", 8: "winter", 9: "spring", 10: "spring", 11: "spring"}
+BASE_WINDOW_HOURS = 6           # the fixed 11:00-16:00 window counts 6 hours (both ends inclusive); MIN_HOURS_* are counts of these 6
+
+
+def share_ceil(count, n_hours):
+    """`count` of the 6 fixed-window hours, as the same share of `n_hours`, rounded up (integer maths: 4 of 6 -> 2 of 3 -> 2 for a 3-hour window)."""
+    return -(-count * n_hours // BASE_WINDOW_HOURS)
+
+
 # ---------- time gate settings ----------
 # Publish delay per model: hours from a run's start until Open-Meteo has it. GFS and ICON: the largest delay seen in model_runs/log.csv (2026-11-24 to 11-28:
 # GFS 6.46 h, ICON 4.22 h), rounded up. ECMWF: 8.5 h (30 log entries, 11 distinct runs, 7.07 to 8.20 h). tests/test_receta.py recomputes the largest delay from
@@ -95,15 +105,48 @@ class Site:
         self.flying_window_local = tuple(cfg["flying_window_local"])            # ("11:00", "16:00"), both ends inclusive
         self.window_hours = tuple(int(x[:2]) for x in self.flying_window_local)  # (11, 16): the scoreboard's hour test (minutes ignored, as before)
         self.window_hour_range = range(self.window_hours[0], self.window_hours[1] + 1)
+        # Seasonal windows (TODO 21): OFF unless flying_window_mode is "seasonal". Fixed mode ignores every date argument below and behaves exactly as before.
+        self.window_mode = cfg.get("flying_window_mode", "fixed")
+        if self.window_mode not in ("fixed", "seasonal"): raise ValueError(f"sites/{site_id}.yaml: flying_window_mode must be fixed or seasonal, not {self.window_mode!r}")
+        self.window_seasonal = {k: tuple(v) for k, v in (cfg.get("flying_window_seasonal") or {}).items()}
+        if self.window_mode == "seasonal" and set(self.window_seasonal) != set(SEASON_OF_MONTH.values()): raise ValueError(f"sites/{site_id}.yaml: flying_window_seasonal needs summer, autumn, winter and spring")
         self.public_holidays = [str(d) for d in cal.get("public_holidays", [])]
         self.comp_events = cal.get("bright_open", [])
         if self.comp_events and "comp_distance_weight" not in cal: raise ValueError(f"sites/{site_id}/calendar.yaml lists comp weeks but no comp_distance_weight")
         self.comp_distance_weight = cal.get("comp_distance_weight")
         self.unknown_months = {str(m) for m in cal.get("unknown_months", [])}
 
-    def in_window_hhmm(self, hhmm):
-        """The daily job's test on a local 'HH:MM' string (string comparison, both ends inclusive)."""
-        return self.flying_window_local[0] <= hhmm <= self.flying_window_local[1]
+    def window_local(self, date=None):
+        """The ("HH:MM", "HH:MM") window of a local date ('YYYY-MM-DD' or a date). Fixed mode: always flying_window_local. Seasonal: that date's season (local month)."""
+        if self.window_mode == "fixed": return self.flying_window_local
+        if date is None: raise ValueError("seasonal flying window needs a date")
+        return self.window_seasonal[SEASON_OF_MONTH[int(str(date)[5:7])]]
+
+    def window_hours_for(self, date=None):
+        """(first hour, last hour) of the window on that date, last included (minutes ignored, as in window_hours)."""
+        if self.window_mode == "fixed": return self.window_hours
+        w = self.window_local(date); return (int(w[0][:2]), int(w[1][:2]))
+
+    def n_window_hours(self, date=None):
+        a, b = self.window_hours_for(date); return b - a + 1
+
+    def min_hours_scored(self, date=None):
+        """MIN_HOURS_SCORED for that date. Fixed: the constant. Seasonal: the same share of the window's hours, rounded up."""
+        return MIN_HOURS_SCORED if self.window_mode == "fixed" else share_ceil(MIN_HOURS_SCORED, self.n_window_hours(date))
+
+    def min_hours_dashboard(self, date=None):
+        return MIN_HOURS_DASHBOARD if self.window_mode == "fixed" else share_ceil(MIN_HOURS_DASHBOARD, self.n_window_hours(date))
+
+    def hour_mask(self, loc):
+        """Boolean mask for a tz-aware local datetime Series: is the row inside its own date's window (hour test, both ends included)."""
+        if self.window_mode == "fixed": return (loc.dt.hour >= self.window_hours[0]) & (loc.dt.hour <= self.window_hours[1])
+        import pandas as pd
+        lo = loc.dt.month.map(lambda m: int(self.window_seasonal[SEASON_OF_MONTH[m]][0][:2])); hi = loc.dt.month.map(lambda m: int(self.window_seasonal[SEASON_OF_MONTH[m]][1][:2]))
+        return pd.Series((loc.dt.hour >= lo) & (loc.dt.hour <= hi), index=loc.index)
+
+    def in_window_hhmm(self, hhmm, date=None):
+        """The daily job's test on a local 'HH:MM' string (string comparison, both ends inclusive). Seasonal mode needs the local date."""
+        w = self.window_local(date); return w[0] <= hhmm <= w[1]
 
     def is_free_day(self, date):
         """Saturday, Sunday or one of this site's public holidays."""
@@ -112,7 +155,7 @@ class Site:
     def window(self, df):
         """Keep the flying-window hours of an hourly table with a naive-UTC `time_utc` column; adds the local `date`. (Was scoreboard.py window().)"""
         loc = df["time_utc"].dt.tz_localize("UTC").dt.tz_convert(self.timezone)
-        df = df[(loc.dt.hour >= self.window_hours[0]) & (loc.dt.hour <= self.window_hours[1])].copy(); df["date"] = loc[df.index].dt.strftime("%Y-%m-%d"); return df
+        df = df[self.hour_mask(loc)].copy(); df["date"] = loc[df.index].dt.strftime("%Y-%m-%d"); return df
 
     def day_labels(self, first, launch_id, root=None):
         """One labelled row per judgeable day from `first` (see scoreboard.build_day_labels), read through the source-table loaders.

@@ -241,7 +241,7 @@ def make_days():
     from pgforecast import receta, ffwx, forecast_error as FE, sourcetables as ST
     from pgforecast.rules import score_day, _window_features
     from pgforecast.rules_config import load_rules
-    R = receta.site("bright"); rules = load_rules("bright", file=HANDWRITTEN); LAUNCH = R.launch_height_m; H0, H1 = R.window_hours; OUT.mkdir(parents=True, exist_ok=True)
+    R = receta.site("bright"); rules = load_rules("bright", file=HANDWRITTEN); LAUNCH = R.launch_height_m; OUT.mkdir(parents=True, exist_ok=True)
 
     lab = label_days(R); lab = lab[lab["band"].notna()].reset_index(drop=True); lab_dates = set(lab["date"])
 
@@ -253,7 +253,7 @@ def make_days():
     d = d[~((loc.dt.date >= dt.date(2025, 1, 1)) & (loc.dt.date <= dt.date(2025, 6, 30)))]
     raw = d.rename(columns={"windspeed_mph": "Windspeedmph", "windspeed_mph_max": "WindspeedmphMax", "windspeed_mph_min": "WindspeedmphMin", "winddir": "Winddir"})
     raw["realQNH"] = np.nan; raw["Tempc"] = np.nan; raw["DewPoint"] = np.nan; raw, _ = ffwx.drop_impossible(raw)
-    raw["hour"] = (raw["t"] + pd.Timedelta(minutes=30)).dt.floor("h"); hl = raw["hour"].dt.tz_localize("UTC").dt.tz_convert(R.timezone); raw = raw[(hl.dt.hour >= H0) & (hl.dt.hour <= H1)]
+    raw["hour"] = (raw["t"] + pd.Timedelta(minutes=30)).dt.floor("h"); hl = raw["hour"].dt.tz_localize("UTC").dt.tz_convert(R.timezone); raw = raw[R.hour_mask(hl)]
     raw["Winddir"] = pd.to_numeric(raw["Winddir"], errors="coerce"); ok = raw["Winddir"].between(0, 360); rad = np.radians(raw["Winddir"].where(ok)); w = raw["Windspeedmph"].fillna(0)
     raw["u"], raw["v"], raw["su"], raw["sv"] = w * np.sin(rad), w * np.cos(rad), np.sin(rad), np.cos(rad); g = raw.groupby("hour")
     sh = pd.DataFrame({"st_ws": g["Windspeedmph"].mean() * ffwx.MPH, "st_gust": g["WindspeedmphMax"].max() * ffwx.MPH, "ndir": g["Winddir"].apply(lambda x: x.between(0, 360).sum())})
@@ -290,7 +290,7 @@ def make_days():
                  zmla=k["blh_m"], rsds=k["sw_wm2"], cape=k["cape"], rain=k["rain_mm"], cll=gg["cll"].mean(), clm=gg["clm"].mean(), clh=gg["clh"].mean(),
                  f_rain_barra=fb.get("rain"), f_cape_barra=fb.get("cape"), dirok_barra=dir_ok(hb["wind_speed_10m"], hb["wind_direction_10m"]))
         n = int(gg["st_ws"].notna().sum()); r["station_hours"] = n
-        if n >= receta.MIN_HOURS_SCORED:
+        if n >= R.min_hours_scored(date):
             hs = dict(hb); hs["wind_speed_10m"] = [nz(x) for x in gg["st_ws"]]; hs["wind_direction_10m"] = [nz(x) for x in gg["st_wd"]]; hs["wind_gusts_10m"] = [nz(x) for x in gg["st_gust"]]
             rs = score_day(hs, rules, LAUNCH); r.update(xc_station=rs["xc"], ws_station=rs["key"]["wind_kmh"], gust_station=rs["key"]["gust_kmh"], dirok_station=dir_ok(hs["wind_speed_10m"], hs["wind_direction_10m"]))
         rows.append(r)
@@ -491,7 +491,7 @@ def score_forecast_frame(df, models, R, rules, params, cfg):
     for date, g in df.groupby("date"):
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].drop_duplicates("time_utc").set_index("time_utc").reindex(hours) for m in models if (g["model"] == m).any()}
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < MIN_HOURS_SCORED(): continue
+            if p["wind_speed_10m"].notna().sum() < R.min_hours_scored(date): continue
             h = {}
             for v in FC_VARS:
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
@@ -508,10 +508,6 @@ def score_forecast_frame(df, models, R, rules, params, cfg):
     day = long.groupby("date").agg(n_models=("model", "size"), xc_old=("xc_old", "mean"), xc_new=("xc_new", "mean")).reset_index()
     day["xc_old"], day["xc_new"] = day["xc_old"].round(), day["xc_new"].round(); return long, day
 
-
-def MIN_HOURS_SCORED():
-    from pgforecast import receta
-    return receta.MIN_HOURS_SCORED
 
 
 def rating(p):
@@ -650,7 +646,7 @@ def score_frame_files(df, models, R, files):
     for date, g in df.groupby("date"):
         hours = sorted(g["time_utc"].unique()); piv = {m: g[g["model"] == m].drop_duplicates("time_utc").set_index("time_utc").reindex(hours) for m in models if (g["model"] == m).any()}
         for m, p in piv.items():
-            if p["wind_speed_10m"].notna().sum() < MIN_HOURS_SCORED(): continue
+            if p["wind_speed_10m"].notna().sum() < R.min_hours_scored(date): continue
             h = {}
             for v in FC_VARS:
                 own = p[v].tolist(); others = [piv[o][v].tolist() for o in piv if o != m]; col = []
