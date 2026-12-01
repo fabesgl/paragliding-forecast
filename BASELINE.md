@@ -20,7 +20,7 @@ Part A moves because Creo's training days (hist archive) lost ACCESS-G. Reports:
 
 ## Before 2026-12-01 (included ACCESS-G, Jan 2024 to Jun 2025)
 
-### (header of the earlier baseline) key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them
+### Earlier baseline: key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them
 
 **Update 2026-11-29 (tag `baseline-gated-v1`): the walk-forward test inputs are now time-gated** (SPEC.md §1.6: a model's rows for a day are used only if every flying-window hour was known by 08:45 UTC on day D−N; ECMWF 8.5 h, GFS 7 h, ICON 5 h after run start). Part A (Single Runs) loses no day and no model: its numbers are unchanged, and are now the *time-gated* headline. Part B (Previous Runs) has no run time, so the gate leaves it **0 test days**: its numbers below are an ungated benchmark, "not a measure of day-ahead skill". The leave-one-year-out and scoreboard `--lead d1/d2` reports now say so in their first line. Nothing else changed (scoreboard, rule tests, leave-one-year-out numbers, the Creo model, forecast error and model weights are byte-identical to the commit before).
 
