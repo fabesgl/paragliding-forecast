@@ -100,6 +100,15 @@ class T(unittest.TestCase):
         self.assertEqual(r.loc["wind_850", "median_difference"], -10.0); self.assertEqual(r.loc["wind_850", "past_limit_forecast"], 0.0); self.assertEqual(r.loc["wind_850", "past_limit_barra"], 1.0)
         self.assertEqual(r.loc["sunshine", "past_limit_barra"], 1.0); self.assertEqual(r.loc["sunshine", "past_zero_barra"], 0.0); self.assertEqual(r.loc["thermals_no_mixing_height", "median_difference"], 0.0)
 
+    def test_window_site_arms(self):
+        from pgforecast import receta
+        R = receta.site("bright"); a, b, c = (RB.window_site(R, x) for x in "abc")
+        self.assertEqual((a.window_mode, b.window_mode, c.window_mode), ("fixed", "seasonal", "seasonal"))
+        self.assertEqual(a.window_hours_for("2026-07-01"), R.window_hours)                      # fixed arm: 11-16 all year, scored as before
+        self.assertEqual(b.window_hours_for("2026-01-15"), (10, 20)); self.assertEqual(c.window_hours_for("2026-01-15"), R.window_hours)
+        self.assertEqual(b.window_hours_for("2026-07-01"), c.window_hours_for("2026-07-01")); self.assertEqual(c.window_hours_for("2026-10-01"), (11, 17))
+        self.assertEqual(RB.season_of("2026-12-01"), "summer"); self.assertEqual(R.window_mode, "fixed")        # the shared site object is untouched
+
     def test_compare_sign_and_weeks(self):
         rng = np.random.default_rng(3); n = 120; km = rng.choice([0.0, 3.0, 12.0, 40.0], n); dates = [(pd.Timestamp("2024-01-01") + pd.Timedelta(days=i)).strftime("%Y-%m-%d") for i in range(n)]
         good = km + rng.normal(0, 1, n); bad = rng.normal(0, 30, n)

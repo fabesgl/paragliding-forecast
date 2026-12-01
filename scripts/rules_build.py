@@ -7,6 +7,7 @@ Three stages (run in this order, from the project root with PYTHONPATH=src):
 The decision rule is fixed: the new set wins only if its rank correlation is higher AND the whole 95% range of the difference (resampled by ISO week) is above zero.
 Hand-written set = the frozen rules-v3 copy (sites/bright/rules_v3.yaml; the live rules until 2026-11-30) scored on BARRA-C2 (the scoreboard's B score). No pilot names or IDs are written anywhere (IGC data are used per day, aggregated).
   forecast [--rules FILE]  with --rules (a file in sites/bright/, e.g. rules_v5.yaml): the CANDIDATE test, run once by hand: v3, live v4 and the candidate all scored with the real rules code (score_day) on the same inputs and days -> data/rules_build/v5_test/ (the frozen-set forecast test below is not touched).
+  forecast --windows [--rules FILE]  the seasonal flying-window test (TODO 22), run once by hand: live rules (default rules.yaml) scored with window arms a fixed, b seasonal, c seasonal with summer fixed -> data/flying_window/test/report.md. Does not change how the fixed window is scored.
   forecast  report only: the frozen new set and the hand-written set scored on FORECAST inputs (hist = main, decides; Single Runs time-gated = secondary), plus the forecast-vs-BARRA scale check -> data/rules_build/forecast_test/. Refits nothing.
 Usage: python scripts/rules_build.py days|build|test [--force]|forecast"""
 import datetime as dt, hashlib, json, sys
@@ -739,10 +740,100 @@ def write_candidate_report(out, gate_txt, sets):
     (CAND_OUT / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
 
 
+# ---------- seasonal flying window test (TODO 22): live rules, three window arms, run ONCE ----------
+WIN_OUT = ROOT / "data" / "flying_window" / "test"
+WIN_ARMS = {"a": "fixed 11:00-16:00", "b": "seasonal as configured", "c": "seasonal, summer kept at 11:00-16:00"}
+
+def window_site(R, arm):
+    """A copy of Receta's site with another window mode (arm a fixed, b seasonal as configured, c seasonal with summer 11:00-16:00). Receta, sites/bright.yaml and the live job are not touched."""
+    import copy
+    r = copy.copy(R)
+    if arm == "a": r.window_mode = "fixed"; return r
+    r.window_mode = "seasonal"; r.window_seasonal = dict(R.window_seasonal)
+    if arm == "c": r.window_seasonal["summer"] = tuple(R.flying_window_local)
+    return r
+
+def season_of(date):
+    from pgforecast.receta import SEASON_OF_MONTH
+    return SEASON_OF_MONTH[int(date[5:7])]
+
+def forecast_windows(rules_file="rules.yaml"):
+    """The seasonal-window test, run ONCE (decision rule in DECISIONS.md, 2026-12-01 'Seasonal window test'): the live rules scored with window arms a, b, c on the inputs and days of the rules forecast test
+    (hist 2024-2026; Single Runs time-gated lead 1 = deciding, lead 2). A day scored in one arm but not another is left out of all three."""
+    from pgforecast import receta, sourcetables as ST, timegate as TG
+    from pgforecast.rules_config import load_rules
+    ver = load_rules("bright", file=rules_file)["version"]; R0 = receta.site("bright"); WIN_OUT.mkdir(parents=True, exist_ok=True)
+    ST.require_fresh("src_forecast_hist", "src_forecast_single", "src_flight_xcontest", "src_flight_igc")
+    lab = label_days(R0); lab = lab[lab["date"] >= TEST_FIRST]; lab["best_km"] = lab["best_km"].astype(float)
+    tr = lab[lab["band"].isin(BANDS_USED)].dropna(subset=["best_km"]); tr_all = lab[lab["band"].isin(BANDS_USED) | lab["band"].isna()].dropna(subset=["best_km"])
+    files = {"x": rules_file}; sets = {}; gate_txt = {}; dropped = {}
+    hist_raw = ST.legacy(ST.forecast_hist("mystic_launch", receta.MODELS_DAILY, FC_VARS, since=TEST_FIRST))
+    def run(key, per_arm, models):
+        days = {}
+        for arm, df in per_arm.items():
+            _, dd = score_frame_files(df, models, window_site(R0, arm), files); days[arm] = dd[["date", "x"]].rename(columns={"x": arm}).merge(tr[["date", "best_km", "band"]], on="date")
+        common = set.intersection(*(set(d["date"]) for d in days.values())); dropped[key] = {a: len(d) - len(common) for a, d in days.items()}
+        m = days["a"][days["a"]["date"].isin(common)][["date", "best_km", "band", "a"]]
+        for arm in ("b", "c"): m = m.merge(days[arm][["date", arm]], on="date")
+        m["season"] = m["date"].map(season_of); sets[key] = m.sort_values("date").reset_index(drop=True)
+    per = {}
+    for arm in WIN_ARMS:
+        h = window_site(R0, arm).window(hist_raw); per[arm] = h[h["date"].isin(set(tr_all["date"]))]
+    run("main", per, receta.MODELS_DAILY)
+    raws = {arm: single_run_frames(window_site(R0, arm), receta.MODELS_SINGLE_RUNS, FC_VARS) for arm in WIN_ARMS}
+    for lead in sorted(raws["a"]):
+        per = {}; gate_txt[lead] = {}
+        for arm in WIN_ARMS:
+            kept, st = TG.gate_frame(raws[arm][lead], "issue", lead); gate_txt[lead][arm] = st; per[arm] = kept[kept["date"].isin(set(tr["date"]))]
+        run(f"lead{lead}", per, receta.MODELS_SINGLE_RUNS)
+    res = {}
+    for k, d in sets.items():
+        if len(d) < MIN_FC_DAYS: res[k] = dict(days=len(d)); continue
+        r = dict(days=len(d), **{a: sp(d[a], d["best_km"]) for a in WIN_ARMS}, b_a=compare_pair(d, "b", "a"), c_a=compare_pair(d, "c", "a"), seasons={})
+        for sn, g in d.groupby("season"):
+            r["seasons"][sn] = dict(days=len(g), **({a: sp(g[a], g["best_km"]) for a in WIN_ARMS} if len(g) >= 10 else {}))
+        res[k] = r
+    d1 = res.get("lead1", {}).get("b_a"); passed = bool(d1 and d1["a"] > d1["b"] and d1["lo"] > 0)
+    out = dict(run_on=dt.datetime.now().strftime("%Y-%m-%d %H:%M"), rules=ver, results=res, dropped=dropped, decision_pass=passed)
+    (WIN_OUT / "result.json").write_text(json.dumps(out, indent=1, default=float))
+    for k, d in sets.items(): d.to_csv(WIN_OUT / f"days_{k}.csv", index=False)
+    write_window_report(out, gate_txt, sets); print("DECISION:", "PASS" if passed else "FAIL"); return passed
+
+def write_window_report(out, gate_txt, sets):
+    f3 = lambda v: f"{v:+.3f}"; res = out["results"]
+    names = dict(lead1="Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)", lead2="Time-gated, Single Runs, lead 2 days (information only)", main="Short-lead archive (hist), 2024-2026, not time-gated (information only)")
+    L = ["# Seasonal flying window test (TODO 22)", "",
+         f"Run {out['run_on']}, once. Live rules `rules.yaml` (version tag {out['rules']}), scored with `score_day` on the inputs and days of the rules forecast test (`scripts/rules_build.py forecast`: Receta day labels 2024-2026, complete months, tandems and Bright Open days out, same gap filling, same models, same time gate). "
+         "Each model is scored over that arm's window, then the models are averaged and rounded. Rank correlation = Spearman, XC % against best distance; 95% range from 2000 resamples of whole ISO weeks. Nothing goes live.", "",
+         "Arms: **a** fixed 11:00-16:00; **b** seasonal as configured (summer 10-20, autumn 11-16, winter 12-14, spring 11-17); **c** seasonal with summer kept at 11:00-16:00 (so c differs from a only in winter and spring).", "",
+         "**The deciding test (lead 1) has no summer days (Single Runs start April 2026), so a pass covers autumn, winter and spring only. Autumn's window is the same as the fixed window, so autumn days score identically in all arms.**", ""]
+    for k in ("lead1", "lead2", "main"):
+        if k not in res: continue
+        r = res[k]; L += [f"## {names[k]}", ""]
+        if k.startswith("lead"):
+            g = gate_txt[int(k[4:])]; L += [f"Days with forecasts {g['a']['days_before']}, after the gate {g['a']['days_after']} (fixed arm); after the gate in b {g['b']['days_after']}, in c {g['c']['days_after']}.", ""]
+        L += ["Days scored in one arm but not another, left out of all three (dropped per arm): " + ", ".join(f"{a} {n}" for a, n in out["dropped"][k].items()) + ".", ""]
+        if "a" not in r: L += [f"Too few days to score ({r['days']}).", ""]; continue
+        L += [f"Days: {r['days']}. Rank correlation with best distance: a {r['a']:.3f}, b {r['b']:.3f}, c {r['c']:.3f}.", "", "| comparison | days | first | second | difference | 95% range |", "|---|---|---|---|---|---|"]
+        for lab_, key in (("b minus a (seasonal as configured vs fixed)", "b_a"), ("c minus a (summer kept fixed vs fixed)", "c_a")):
+            c = r[key]; L.append(f"| {lab_} | {c['days']} | {c['a']:.3f} | {c['b']:.3f} | {f3(c['diff'])} | {f3(c['lo'])} to {f3(c['hi'])} |")
+        L += ["", "By season (information only; correlations shown for 10 or more days):", "", "| season | days | a | b | c |", "|---|---|---|---|---|"]
+        for sn in ("summer", "autumn", "winter", "spring"):
+            g = r["seasons"].get(sn)
+            if not g: L.append(f"| {sn} | 0 | | | |"); continue
+            L.append(f"| {sn} | {g['days']} | " + " | ".join(f"{g[a]:.3f}" if a in g else "too few" for a in WIN_ARMS) + " |")
+        L.append("")
+    d = res.get("lead1", {}).get("b_a")
+    L += ["## Decision rule (DECISIONS.md, 2026-12-01)", "", "The seasonal windows replace 11:00-16:00 only if, on the time-gated day-ahead forecasts (Single Runs, lead 1, the same days as the rules tests), scored with the live rules, their rank correlation with best distance is higher than the fixed window's AND the whole 95% range of the difference (resampled by ISO week) is above zero. A pass covers autumn, winter and spring only; summer stays at 11:00-16:00 until summer days can be tested (about March 2027). Every other result is information only.", "",
+          f"**{'PASS' if out['decision_pass'] else 'FAIL'}**" + (f": lead 1, b {d['a']:.3f} vs a {d['b']:.3f}, difference {f3(d['diff'])}, 95% range {f3(d['lo'])} to {f3(d['hi'])}." if d else ": lead 1 could not be scored."), "", "Nothing was switched live (`flying_window_mode` stays `fixed`).", ""]
+    (WIN_OUT / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]; stage = a[0] if a else ""
     if stage == "days": make_days()
     elif stage == "build": build()
     elif stage == "test": test(force="--force" in a)
+    elif stage == "forecast" and "--windows" in a: forecast_windows(a[a.index("--rules") + 1] if "--rules" in a else "rules.yaml")
     elif stage == "forecast": forecast_candidate(a[a.index("--rules") + 1]) if "--rules" in a else forecast()
     else: sys.exit(__doc__)
