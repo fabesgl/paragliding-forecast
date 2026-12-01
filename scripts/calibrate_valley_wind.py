@@ -14,6 +14,8 @@ from pgforecast.rules_config import load_rules
 
 COMPASS = {c: i * 22.5 for i, c in enumerate(["N", "NNE", "NE", "ENE", "E", "ESE", "SE", "SSE", "S", "SSW", "SW", "WSW", "W", "WNW", "NW", "NNW"])}
 MODELS = ("gfs_seamless", "ecmwf_ifs025", "icon_seamless")
+# Fabian, 2026-12-01: forecast rain filter for stations with no rain reading; design assumption.
+FORECAST_RAIN_SKIP_MM = 1.0
 VARS = ["wind_speed_10m", "wind_direction_10m", "wind_gusts_10m", "wind_speed_900hPa", "wind_direction_900hPa", "wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_800hPa",
         "wind_direction_800hPa", "wind_speed_700hPa", "temperature_2m", "dew_point_2m", "boundary_layer_height", "shortwave_radiation", "cape", "cloud_cover_low", "precipitation"]
 
@@ -37,6 +39,19 @@ def forecast_thermal(hourly, day, rules, launch_elev):
         if th is not None: vals.append(th)
     return sum(vals) / len(vals) if vals else None
 
+def forecast_rain_mm(hourly, day):
+    """Mean over the models of the 12-16 local precipitation total (mm) for `day`; a model counts only if every hour is present. None if no model has it."""
+    times = hourly["time"]; idx = [i for i, t in enumerate(times) if t[:10] == day and "12:00" <= t[11:16] <= "16:00"]
+    if not idx: return None
+    tot = []
+    for m in MODELS:
+        col = hourly.get(f"precipitation_{m}")
+        if not col: continue
+        v = [col[i] for i in idx]
+        if any(x is None for x in v): continue
+        tot.append(sum(v))
+    return sum(tot) / len(tot) if tot else None
+
 def run(arch_dir, obs_file, tz, rules, launch_elev, today=None):
     tzi = ZoneInfo(tz); today = today or dt.datetime.now(tzi).date()
     files = []
@@ -47,24 +62,31 @@ def run(arch_dir, obs_file, tz, rules, launch_elev, today=None):
     for r in rows:
         t = dt.datetime.strptime(r["obs_time_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=dt.UTC).astimezone(tzi)
         if 12 <= t.hour < 16: by_day.setdefault(t.date(), []).append(r)
-    pairs = []
+    pairs = []; skipped_forecast_rain = 0
     for D, rs in sorted(by_day.items()):
         if D >= today or len(rs) < 6: continue                                           # unfinished day, or too few observations
-        try: wet = any(float(r["rain_trace"]) > 0 for r in rs if r.get("rain_trace") not in ("", "-", None))
-        except ValueError: wet = False
-        if wet: continue                                                                  # rain days say nothing about the thermic valley wind
+        has_rain = any(r.get("rain_trace") not in ("", "-", None) for r in rs)
+        if has_rain:                                                                      # the station measures rain: keep the original logic
+            try: wet = any(float(r["rain_trace"]) > 0 for r in rs if r.get("rain_trace") not in ("", "-", None))
+            except ValueError: wet = False
+            if wet: continue                                                              # rain days say nothing about the thermic valley wind
         prior = [(t, j) for t, j in files if t.astimezone(tzi).date() == D - dt.timedelta(days=1)]
         if not prior: continue
         _, j = max(prior, key=lambda x: x[0])
         if "mystic_launch" not in j["points"]: continue
-        th = forecast_thermal(j["response"][j["points"].index("mystic_launch")]["hourly"], D.isoformat(), rules, launch_elev)
+        hourly = j["response"][j["points"].index("mystic_launch")]["hourly"]
+        if not has_rain:                                                                  # no rain reading: use the evening-before forecast instead
+            fr = forecast_rain_mm(hourly, D.isoformat())
+            if fr is None or fr >= FORECAST_RAIN_SKIP_MM: skipped_forecast_rain += 1; continue     # missing forecast rain = skip, never assume dry
+        th = forecast_thermal(hourly, D.isoformat(), rules, launch_elev)
         norths = []
         for r in rs:
             try: spd, dr = float(r["wind_spd_kmh"]), COMPASS.get(r["wind_dir"])
             except (ValueError, TypeError): continue
             if dr is not None: norths.append(valley.north_kmh(spd, dr))
         if th is not None and norths: pairs.append((th, sum(norths) / len(norths)))
-    return valley.fit(pairs)
+    res = valley.fit(pairs); res["skipped_forecast_rain"] = skipped_forecast_rain
+    return res
 
 if __name__ == "__main__":
     site = sys.argv[1] if len(sys.argv) > 1 else "bright"
@@ -77,7 +99,7 @@ if __name__ == "__main__":
     f = OUT / "corrections" / "valley_wind_calibration.json"; f.parent.mkdir(parents=True, exist_ok=True)
     old = json.loads(f.read_text()) if f.exists() else {}; res["notified"] = bool(old.get("notified"))
     f.write_text(json.dumps(res, indent=1))
-    print(f"valley wind calibration ({vs['id']}): {res['n_days']}/{valley.MIN_DAYS} usable days" + (f", k={res['k']} km/h per m/s (setting is {cur}), R2={res['r2']}" if res["k"] is not None else ""))
+    print(f"valley wind calibration ({vs['id']}): {res['n_days']}/{valley.MIN_DAYS} usable days; {res['skipped_forecast_rain']} skipped for forecast rain (>= {FORECAST_RAIN_SKIP_MM} mm or missing)" + (f", k={res['k']} km/h per m/s (setting is {cur}), R2={res['r2']}" if res["k"] is not None else ""))
     if res["ready"] and not res["notified"] and os.environ.get("GITHUB_ACTIONS") and os.environ.get("GH_TOKEN"):     # tell the owner once, with a GitHub issue
         import subprocess
         body = (f"The valley-wind estimate can now be checked against observations.\n\n- Station: {vs['id']} {vs.get('note', '')}\n- Usable dry days: {res['n_days']}\n"
