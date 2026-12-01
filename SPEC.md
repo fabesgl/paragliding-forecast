@@ -47,6 +47,7 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 | `sites/launches.yaml` | Launch list for IGC matching (id, site, lat/lon, `radius_m`, kind, tz) | Never rename an `id` after import |
 | `sites/timezones.yaml` | Timezone override boxes | Used by `tzlookup.py` |
 | `pwa/` | App manifest, service worker, icons | Copied into `docs/` |
+| `design/monthly_refit.md` | Design of the monthly rule refit (TODO 15), 2026-12-01 | Design only, awaiting Fabian's approval; no code, rules or settings exist for it yet |
 
 ### 1.3 Local only (git-ignored: `data/`, `*.sqlite`, `chat_exports/`, `xcontest_pages/`, `igc_files/`)
 
