@@ -47,7 +47,7 @@ The pre-commit hook (`.git/hooks/pre-commit`) blocks laptop commits that touch t
 | `sites/launches.yaml` | Launch list for IGC matching (id, site, lat/lon, `radius_m`, kind, tz) | Never rename an `id` after import |
 | `sites/timezones.yaml` | Timezone override boxes | Used by `tzlookup.py` |
 | `pwa/` | App manifest, service worker, icons | Copied into `docs/` |
-| `design/monthly_refit.md` | Design of the monthly rule refit (TODO 15), 2026-12-01 | Design final (Fabian's answers of 2026-12-01 applied), awaiting his approval; nothing is built, no code, rules or settings exist for it yet |
+| `design/monthly_refit.md` | Design of the monthly rule refit (TODO 15), 2026-12-01 | Design recorded 2026-12-01; part 1 logging change built 2026-12-02; remaining parts on hold pending TODO 25–26; monthly fitter/switching not built |
 
 ### 1.3 Local only (git-ignored: `data/`, `*.sqlite`, `chat_exports/`, `xcontest_pages/`, `igc_files/`)
 
@@ -173,6 +173,8 @@ Counts and ranges at the first build (`python scripts/build_source_tables.py --v
 `src/pgforecast/timegate.py` puts each row a use reads into one group for that use's cut-off: **pass** (known at or before it), **would block** (known after), **can't tell**. **Report mode only: it changes no data and blocks nothing.** `scripts/time_gate_report.py` writes `data/receta/time_gate_report.md` (local).
 
 When a row counts as known:
+**Availability caveat (2026-12-02):** The existing gate uses assumed publication delays, not verified historical availability timestamps. GFS 7 h is contradicted by an 8 h GitHub log entry (2026-12-01); on 2026-12-02 at 08:46 UTC ECMWF returned the previous 18 UTC run rather than the 00 UTC run, and ICON returned an older run. `tests/test_receta.py` checks delays of returned runs, not the missing newer runs. Historical gated results therefore depend on the delay assumptions. Investigation reported locally (see DECISIONS.md); source research (TODO 25) precedes any change to delays, schedule or validation (TODO 26). Existing settings and benchmark results remain unchanged.
+
 - forecast with `issue_time_utc`: issue time + the model's **publish delay** (`receta.PUBLISH_DELAY_H`: ECMWF **8.5 h** (30 log entries, 11 distinct runs, 7.07 to 8.20 h; changed from 9 h on 2026-11-29), GFS 7 h, ICON 5 h = the largest logged delay 6.46 / 4.22 h rounded up; `tests/test_receta.py` fails if a logged delay is larger than the value, which is the signal to revisit it). ACCESS-G: no delay known → can't tell.
 - `src_forecast_prev` (lead N): Open-Meteo defines `_previous_dayN` as "the value predicted N×24 hours before valid time" (https://open-meteo.com/en/docs/previous-runs-api) and does not say which run. So `valid − N×24 h + delay` is an upper bound: pass if it is at or before the cut-off, otherwise can't tell (never would block).
 - `src_forecast_hist` and any row with no issue time: can't tell.

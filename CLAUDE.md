@@ -80,6 +80,11 @@ Owner: Fabian. Plain, short explanations; he is technical but not a data scienti
 - Every change must update SPEC.md and PLANS.md in the same commit.
 - Keep this file, the README-style notes and the tests current when behaviour changes. Log decisions in `DECISIONS.md`; tick `TODO.md`.
 
+## Current development priority (2026-12-02)
+- TODO 25: research alternative forecast sources first; present evidence and recommendation to Fabian. No source changes, new downloads, schedule/time-gate changes or further monthly refit implementation until approved.
+- TODO 15 part 1 complete (commit `1bf5ac9`); part 2 and later on hold. GFS publication delay investigation complete as reported; its local results not independently reproduced. The 7 h assumption is contradicted by recorded evidence; ECMWF/ICON availability issues unresolved. Current settings remain unchanged; historical time-gated claims are conditional on assumed availability, not verified publication timestamps.
+- Provisional 06:00/18:00 local releases and 09:00/21:00 refreshes, and the uniform 9 h delay proposal, are on hold (TODO 26). Preserve original benchmark reports and log any reproduced results separately (TODO 27). Existing ERA5 recent download confirmed running by Fabian; no change to either ERA5 downloader or service authorised.
+
 ## Working style
 - Do only what the prompt asks. Don't suggest extra features, improvements or follow-up ideas.
 - Do report bugs, wrong results, data problems or risks, briefly.

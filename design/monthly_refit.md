@@ -1,6 +1,6 @@
 # Monthly rule refit: design (TODO 15)
 
-**Status: FINAL, awaiting Fabian's approval. Nothing here is built. No code, rule or setting was changed to write it.**
+**Status (2026-12-02): Build part 1 complete (`1bf5ac9`); part 2 and remaining parts ON HOLD pending alternative forecast-source research (TODO 25) and availability/validation review (TODO 26).** The remaining design is not approved for implementation. The monthly fitter, candidate switching and rollback are not built. Original design and unresolved questions below are preserved.
 First written 2026-12-01 from Fabian's decisions of 2026-12-01 (section 0). Updated the same day with his answers to every conflict and open question (section 11, "Resolved"). Where an answer does not fit how the code works today, it is listed under "Still open" (section 12) and not resolved here.
 
 Words used in this document:
