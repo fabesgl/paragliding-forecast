@@ -149,3 +149,15 @@ made_at_utc,target_date,lead_days,rules_version,xc_pct,acro_pct,n_models,models
 2026-12-02T17:42Z,2026-12-07,4,v3_pilot_rules,16,16,3,gfs_seamless+ecmwf_ifs025+icon_seamless
 2026-12-02T17:42Z,2026-12-08,5,v3.1_pilot_rules,100,23,3,gfs_seamless+ecmwf_ifs025+icon_seamless
 2026-12-02T17:42Z,2026-12-08,5,v3_pilot_rules,23,23,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-03,0,v3.1_pilot_rules,2,0,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-03,0,v3_pilot_rules,0,0,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-04,1,v3.1_pilot_rules,81,10,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-04,1,v3_pilot_rules,14,10,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-05,2,v3.1_pilot_rules,100,31,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-05,2,v3_pilot_rules,46,31,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-06,3,v3.1_pilot_rules,87,19,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-06,3,v3_pilot_rules,26,19,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-07,4,v3.1_pilot_rules,16,16,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-07,4,v3_pilot_rules,16,16,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-08,5,v3.1_pilot_rules,94,23,3,gfs_seamless+ecmwf_ifs025+icon_seamless
+2026-12-02T20:45Z,2026-12-08,5,v3_pilot_rules,23,23,3,gfs_seamless+ecmwf_ifs025+icon_seamless
