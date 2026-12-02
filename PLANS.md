@@ -22,6 +22,10 @@ Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions 
 
 ---
 
+## Development documentation workflow (2026-12-02)
+
+Record material agreed decisions and completed milestones as part of normal development, not as an optional later task. DECISIONS.md records decisions and outcomes; TODO.md tracks actionable work and dependencies; this plan records current direction; SPEC.md records implemented behaviour and verification limitations. Include relevant documentation in the approved task and its commit, or an explicitly approved documentation-only commit for strategy decisions. The build-review handover confirms the records and next action. See CLAUDE.md, Documentation checkpoints. Existing approval requirements and benchmark preservation remain unchanged.
+
 ## Current development priority (2026-12-02)
 
 **Research alternative forecast sources first (TODO 25).** The aim is more reliable, fresher site-specific inputs, not merely more frequent updates. Compare sources on Mystic accuracy, terrain resolution, actual publication/availability, variables, historical forecast and timestamp coverage, licence, API limits and cost. No source replacement until the evidence is reviewed and Fabian approves.

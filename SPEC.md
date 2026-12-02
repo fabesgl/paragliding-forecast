@@ -4,6 +4,8 @@ For Claude Code. Describes what the code and data are **now** (baseline tag `bas
 
 Conventions in this file: `path:line` points into the repo at the baseline commit. "Committed" = in git (the daily job or a human commits it). "Local" = git-ignored, exists only on Fabian's laptop. Units are km/h, metres, degrees (wind direction = direction the wind comes FROM), °C, hPa, mm, W/m². "Window" = the flying window 11:00–16:00 Victorian local time unless said otherwise.
 
+Documentation checkpoint (2026-12-02): CLAUDE.md defines the agreed workflow for recording decisions, approvals, completed milestones and verification evidence in the repository. This is a human/assistant development workflow, not a new runtime feature. Proposed or approved designs are not implementation; preserve existing benchmarks and distinguish reported tests from independently verified results. No code, model or schedule changed by this workflow decision.
+
 Contents: 1 Data stores (1.4 Source tables, 1.5 Receta, 1.6 Time gate) · 2 Scripts and modules · 3 Data-flow table · 4 Hard-coded definitions · 5 Time handling and suspected leaks · 6 External services and secrets · 7 Known inconsistencies.
 
 ---

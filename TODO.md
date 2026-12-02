@@ -39,4 +39,4 @@ Tick items off (`[x]`) as we finish them. Order = priority.
 27. [ ] Verify and preserve benchmark/report provenance: original v5 report reportedly overwritten; historical numbers survive in DECISIONS.md. Check recoverability and report versioning before rerunning affected benchmarks; preserve original results and clearly label any reproduction. Separate follow-up, not the current task.
 
 ## Ongoing
-- [ ] Keep CLAUDE.md, README and tests current
+- [ ] Keep CLAUDE.md, README and tests current; at each material agreement or milestone, record the decision/status, verification evidence and next action in the relevant repository documents as part of the explicitly approved task or documentation-only commit (CLAUDE.md, Documentation checkpoints).
