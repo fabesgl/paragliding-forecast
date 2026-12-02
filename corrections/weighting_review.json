@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-02T06:08Z",
+ "updated": "2026-12-02T08:46Z",
  "min_days": 30,
  "n_days": 7,
  "ready": false,
@@ -103,9 +103,9 @@
  },
  "score_differences": {
   "n": 36,
-  "mean_abs_xc_diff_avg_vs_weighted": 8.4,
+  "mean_abs_xc_diff_avg_vs_weighted": 8.5,
   "mean_abs_xc_diff_equal_blend_vs_weighted": 5.5,
-  "mean_abs_xc_diff_avg_vs_equal_blend": 10.8
+  "mean_abs_xc_diff_avg_vs_equal_blend": 10.9
  },
  "notified": false
 }
