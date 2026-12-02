@@ -1,7 +1,7 @@
 {
- "n_days": 2,
- "k": 4.86,
- "r2": -1.73,
+ "n_days": 3,
+ "k": 7.07,
+ "r2": 0.13,
  "by_thermal": {
   "0-1 m/s": {
    "days": 0,
@@ -12,8 +12,8 @@
    "mean_north_kmh": null
   },
   "1.5-2 m/s": {
-   "days": 2,
-   "mean_north_kmh": 8.4
+   "days": 3,
+   "mean_north_kmh": 12.3
   },
   "2-+ m/s": {
    "days": 0,
@@ -26,6 +26,6 @@
  "station_note": "Mystic launch station (FreeFlightWx). Wind direction recorded from 2026-11-30. Replaced Wangaratta (94889) on 2026-12-01.",
  "current_setting": 6,
  "min_days": 30,
- "updated": "2026-12-02T08:46Z",
+ "updated": "2026-12-02T16:27Z",
  "notified": false
 }
