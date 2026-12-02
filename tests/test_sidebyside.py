@@ -32,4 +32,20 @@ class SideBySide(unittest.TestCase):
         warns.clear(); rows = S.rows(sets + [bad], {"2026-12-02": ({"m": inputs()}, None)}, 797, "t", dt.date(2026, 12, 1), warn=warns.append)
         self.assertEqual([r[3] for r in rows], [v for v, _ in sets]); self.assertEqual(len(warns), 1)
 
+    def test_site_config_logs_only_live_and_original_v3(self):
+        """TODO 15 build part 1: the real sites/bright.yaml logs the live set and v3_pilot_rules only (no new v4/v5 rows); history is untouched on append."""
+        import yaml
+        root = Path(__file__).resolve().parents[1]
+        cfg = yaml.safe_load((root / "sites" / "bright.yaml").read_text()); live = load_rules("bright")
+        self.assertEqual(cfg["logged_rule_sets"], ["rules_v3.yaml"])
+        sets = S.load_sets("bright", cfg["logged_rule_sets"], live)
+        self.assertEqual([v for v, _ in sets], ["v3.1_pilot_rules", "v3_pilot_rules"])
+        rows = S.rows(sets, {"2026-12-03": ({"m1": inputs()}, None)}, 797, "t", dt.date(2026, 12, 2))
+        self.assertEqual([r[3] for r in rows], ["v3.1_pilot_rules", "v3_pilot_rules"])
+        d = Path(tempfile.mkdtemp()) / "log.csv"; old = [["t0", "2026-12-02", 1, "v4_flight_data_rules", 50, 40, 2, "a+b"]]
+        S.append(d, old); before = d.read_text(); S.append(d, rows)
+        self.assertTrue(d.read_text().startswith(before))                                          # existing rows (incl. old v4 rows) unchanged
+        self.assertEqual(len(list(csv.reader(d.open()))), 1 + 1 + 2)
+        for f in ("rules_v4.yaml", "rules_v5.yaml"): self.assertTrue((root / "sites" / "bright" / f).exists())   # the files stay usable
+
 if __name__ == "__main__": unittest.main()

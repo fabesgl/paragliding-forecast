@@ -44,4 +44,4 @@ grading: {}                          # Phase 5
 # The GitHub variable MODEL_WEIGHTING overrides this without a commit. Both blends are logged side by side either way.
 model_weighting: equal       # kept on 'equal' (the old method) until the one-month review; all three blends are logged either way
 creo: paused                 # PAUSED 2026-12-01: Creo was trained on v3_pilot_rules scores; v3.1_pilot_rules changed the XC rule inputs (rule_gust gone, direction and xc_pct values differ). Back to 'on' after Creo is retrained on the new rules and corrections. 'paused' = no Creo prediction, log row or dashboard panel
-logged_rule_sets: [rules_v3.yaml, rules_v4.yaml, rules_v5.yaml]   # scored and logged daily beside the live rules.yaml (predictions/rules_side_by_side.csv); never shown or used live. Add the shadow set here when it exists.
+logged_rule_sets: [rules_v3.yaml]   # scored and logged daily beside the live rules.yaml (predictions/rules_side_by_side.csv); never shown or used live. Add the shadow set here when it exists.

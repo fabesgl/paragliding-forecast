@@ -102,3 +102,4 @@ Newest at the bottom. Add a line whenever we decide something. Format: date — 
   13. Stop logging v4 and v5 daily; keep the original v3.
   14. The cloud base rule (10% per 100 m) is hand-set.
   15. On the 1st of each month the daily job opens a GitHub issue to save last month's XContest pages and run the monthly job, which checks the flights are imported first; XContest stays manual (robots.txt).
+- 2026-12-02 — Implemented decision 13 of the monthly refit (TODO 15, build part 1): `logged_rule_sets` in `sites/bright.yaml` is now `[rules_v3.yaml]`, so the daily side-by-side log holds v3.1_pilot_rules (live) and v3_pilot_rules only. No new v4/v5 rows; history, rule files and live scores unchanged; the v4/v5 files stay usable.
