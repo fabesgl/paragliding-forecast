@@ -133,6 +133,8 @@ The provisional update targets are 06:00/18:00 Victorian local releases and 09:0
 
 ---
 
+**New hand-written acro design (approved 2026-12-03; not implemented):** `design/acro_rules.md` replaces conflicting v3.2 proposals. Start from live XC thresholds but keep acro independently hand-set (no XC refit inheritance). New acro launch 20/32 km/h, 850 hPa 25/45, XC direction bands, combined usable height 500/300 m above launch, thermals 1.5/0.5 m/s; no standalone gust or upper-strength penalty. North/west component penalties use 900/850/800 hPa, agreed linear curves and same rules for daily/hourly scoring. Safety thresholds unchanged. Wind shear research, implementation details and acro-specific acceptance criteria remain open; shadow test before publication. Proposed fixed 11:00–17:00 XC/acro window; separately validate XC extension, no other XC change (TODO 29–30). Live acro and current window unchanged; TODO 25 remains priority.
+
 ## 6. Pattern hunter — PLANNED, NOT BUILT
 
 **Definition.** A script that finds weather setups in the days before rule-good days, using ERA5, BARRA and station tables. Its rules:
