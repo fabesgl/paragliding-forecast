@@ -1,6 +1,8 @@
 # Monthly rule refit: design (TODO 15)
 
 **Status (2026-12-02): Build part 1 complete (`1bf5ac9`); part 2 and remaining parts ON HOLD pending alternative forecast-source research (TODO 25) and availability/validation review (TODO 26).** The remaining design is not approved for implementation. The monthly fitter, candidate switching and rollback are not built. Original design and unresolved questions below are preserved.
+**Supersession notice (2026-12-03):** `design/acro_rules.md` is the approved provisional acro design. Old v3.2 build part 2 is superseded and must not be implemented as written. XC refits must not automatically alter any acro threshold. Proposed fixed window is 11:00–17:00 for both, no arbitrary acro shortening; separate XC window validation and acro validation required (TODO 29–30). Later XC seasonal-window coupling to acro not settled. Original decisions preserved in DECISIONS.md and section 11 below as historical context. All other holds and protected functions remain unchanged.
+
 First written 2026-12-01 from Fabian's decisions of 2026-12-01 (section 0). Updated the same day with his answers to every conflict and open question (section 11, "Resolved"). Where an answer does not fit how the code works today, it is listed under "Still open" (section 12) and not resolved here.
 
 Words used in this document:
@@ -95,18 +97,18 @@ The refit may change **only these XC numbers**:
 
 | Rule number | Live value | Step (rounding) | Acro |
 |---|---|---|---|
-| `xc.launch_wind.limit_kmh` / `zero_at_kmh` | 20 / 32 km/h | 1 km/h | keeps its own (15 / 25) |
-| `xc.wind_850.limit_kmh` / `zero_at_kmh` | 25 / 45 km/h | 1 km/h | follows XC (from v3.2) |
-| `xc.thermals.min_ms` / `zero_at_ms` | 1.5 / 0.5 m/s | 0.1 m/s | follows XC (from v3.2) |
+| `xc.launch_wind.limit_kmh` / `zero_at_kmh` | 20 / 32 km/h | 1 km/h | independent; live 15 / 25, proposed 20 / 32 |
+| `xc.wind_850.limit_kmh` / `zero_at_kmh` | 25 / 45 km/h | 1 km/h | independent; live 20 / 38, proposed 25 / 45 |
+| `xc.thermals.min_ms` / `zero_at_ms` | 1.5 / 0.5 m/s | 0.1 m/s | independent; proposed 1.5 / 0.5 |
 | `xc.ceiling.min_asl_m` / `zero_at_asl_m` | 2000 / 1300 m ASL | 50 m | - |
 
-The steps are the pilot-friendly steps `rules_build.py` uses (`SPECS`). "Acro follows XC" means a refitted XC number also becomes acro's number; the refit never changes an acro-only rule.
+The steps are the pilot-friendly steps `rules_build.py` uses (`SPECS`). Acro thresholds are independently hand-set; XC refits never automatically change them (2026-12-03 approval). Matching starting values do not imply a shared fitted setting.
 
 **Never changed** (the check in step 6 compares them with the live file and rejects any copy where one differs):
 - Safety limits: `shared.rain.*`, `shared.cape.*`, `direction.unflyable_arc_deg`, `direction.unflyable_min_850_kmh`.
 - All of `direction` (XC direction bands, launch arc, `calm_below_kmh`, the southerly valley-wind allowance).
 - The cloud base rule (`xc.cloud_base`, 10% per 100 m): hand-set.
-- Acro-only rules: acro launch wind, wind shear, northerly aloft, westerly aloft, climb height.
+- All acro rule thresholds and settings, including those initially matching XC. Preserve the existing safety and shared-setting protections.
 - The shared estimate and smoothing settings (`estimates`, `smoothing`), and `fronts`, `ratings`.
 - **The list of rules stays the same.** The refit adjusts numbers; it never adds or removes a rule.
 
@@ -134,7 +136,7 @@ For each season (summer Dec-Feb, autumn Mar-May, winter Jun-Aug, spring Sep-Nov;
 - **Start time from take-off times** (answer 8): the start is the latest whole hour before which no more than 7.5% of the season's take-offs happen.
 - **End time stays as the pilot wrote it** (`flying_window_seasonal` in `sites/bright.yaml`) until enough landing times exist (IGC only today: 2 pilots, 13 flights of 20 km+).
 - Minimum: 30 take-offs of 20 km+ flights in the season; a season below that keeps its live start.
-- A new window set is made when the result differs from the live window in at least one season. The acro window follows the XC window (1 hour later start, 1 hour earlier end), so a window change also moves acro's window; acro is not judged (it has no flight labels).
+- A new XC window set is made when the result differs from the live window in at least one season. The earlier automatic one-hour shortening of acro is superseded. Proposed fixed 11:00–17:00 for both requires validation (TODO 29–30); how future XC seasonal changes affect acro is not settled and must be resolved before window-refit implementation.
 
 ### 3.4 Shadow refit: parked
 
@@ -283,7 +285,7 @@ Each part is small enough for one prompt and ends with its tests passing (`unitt
 | # | Part | Model | Why this model |
 |---|---|---|---|
 | 1 | **Logged sets**: remove `rules_v4.yaml` and `rules_v5.yaml` from `logged_rule_sets` (keep `rules_v3.yaml`). | Haiku | One settings line plus docs. |
-| 2 | **v3.2_pilot_rules (acro, Fabian's decision)**: acro gusts removed; acro launch direction = the XC direction bands; acro 850 hPa wind = XC's numbers; acro thermals = XC's rule; acro very-strong-thermal penalty dropped; acro window = XC window, start 1 h later and end 1 h earlier (12:00-15:00 today), following the XC window. Acro launch wind (15/25), shear, northerly aloft, westerly aloft and climb height unchanged. "Follows" built so one XC number drives both. Tests; old v3.1 frozen. Needs Still open S5 answered first. | Opus | Changes live scores and the rules code (acro direction, acro window); must not move XC. |
+| 2 | **SUPERSEDED / ON HOLD — former v3.2 acro build.** Use `design/acro_rules.md` and TODO 29 after remaining research, validation design and separate implementation approval. XC window extension is a separate test (TODO 30). | Not assigned | Do not implement historical v3.2 instructions. Preserve live and frozen sets. |
 | 3 | **Station daily file in the refit's day table**: move the station-hours + weather build out of `rules_build.make_days` into a shared module; read `observations/ffwx_1234.csv` as well as the historic copy (`src_obs_ffwx_raw`), no double-counted hours. Check it reproduces `days.csv` on the old days. | Opus | Time zones, joins and two station sources: where a silent shift would hurt most. Needed straight away. |
 | 4 | **Daily log: candidate files and other windows**: `sidebyside.py` + `daily_forecast.py` load sets from `sites/bright/candidates/` and score a set over its own seasonal windows (needs the uncut hourly inputs). Logging only; a failure never stops the job. | Sonnet | Changes the daily job but follows the existing side-by-side pattern. |
 | 5 | **ERA5 vs BARRA-C2 refit comparison** (first): the refit fitter (grid, year weighting, cached factors, 20% flags) run on ERA5 and on BARRA-C2 for 2022 to July 2026; report of the rule numbers side by side. Nothing switches. | Opus | The core method; must match the real `score_day` exactly. |
@@ -297,7 +299,7 @@ Each part is small enough for one prompt and ends with its tests passing (`unitt
 | 13 | **One-command job** `scripts/monthly_refit.py`: steps in order, resume, flights check and wait, failure handling (section 1). | Sonnet | Glue code with failure paths. |
 | 14 | **GitHub issue on the 1st** in `daily.yml` (section 2). | Haiku | A few lines; the issue pattern exists in `weighting_review.py`. |
 
-Order: 1-4 can start now (3 is needed straight away). 5 waits on the ERA5 history and must be read by Fabian before 6-8. Then 9-14.
+Historical build order superseded by the 2026-12-02 hold. Part 1 complete; former part 2 replaced by TODO 29 and TODO 30; remaining parts wait for TODO 25, availability review and explicit approval. The old sequencing is not authority to start work.
 
 ---
 
@@ -313,8 +315,8 @@ The first round's conflicts (C1-C8) and open questions (Q1-Q10), answered:
 
 1. **Switching** (C3, Q8): fully automatic, no yes needed. If the new live rules fail to load or score, the daily job switches back to the previous rules in the same run. When rules switch, the previous live rules become a candidate in the daily log and can win back through the normal test; no separate rollback test. Every switch or rollback opens a GitHub issue. Replaces "ask first" for this job.
 2. **Shadow refit** (C1, Q7): parked. Removed from the job and the build plan; section 3.4 says it can be added later. The monthly Single Runs fetch is dropped (script kept).
-3. **Acro** (C2): a new version v3.2_pilot_rules, its own build part: acro gusts removed; acro launch direction = XC direction bands; acro 850 hPa wind = XC's numbers, follows XC refits; acro thermals = XC's rule (want at least 1.5 m/s), follows XC refits; very-strong-thermal penalty dropped; acro window = XC window with start 1 h later and end 1 h earlier (today 12:00-15:00), following the XC window. Acro's own, hand-set: launch wind (15/25), wind shear, northerly aloft, westerly aloft, climb height. Note for later: if seasonal windows go live, winter acro would be 1 hour; acro then needs a minimum.
-4. **What the refit may change** (C4): only XC launch wind (acro keeps its own), XC 850 hPa wind (acro follows), XC thermals (acro follows), XC ceiling. Never: safety limits, direction bands, the cloud base rule, acro-only rules, the shared estimate and smoothing settings. Never adds or removes a rule. Fabian may change this list later as a recorded decision.
+3. **Acro** (C2; historical, superseded 2026-12-03 by `design/acro_rules.md`): a new version v3.2_pilot_rules, its own build part: acro gusts removed; acro launch direction = XC direction bands; acro 850 hPa wind = XC's numbers, follows XC refits; acro thermals = XC's rule (want at least 1.5 m/s), follows XC refits; very-strong-thermal penalty dropped; acro window = XC window with start 1 h later and end 1 h earlier (today 12:00-15:00), following the XC window. Acro's own, hand-set: launch wind (15/25), wind shear, northerly aloft, westerly aloft, climb height. Note for later: if seasonal windows go live, winter acro would be 1 hour; acro then needs a minimum.
+4. **What the refit may change** (C4; updated 2026-12-03): only XC launch wind, XC 850 hPa wind, XC thermals and XC ceiling. Acro thresholds are independent and never changed automatically by XC refits. Never: safety limits, direction bands, the cloud base rule, acro-only rules, the shared estimate and smoothing settings. Never adds or removes a rule. Fabian may change this list later as a recorded decision.
 5. **Flights used** (C5): complete months only; comp days and tandem flights left out of learning and testing.
 6. **Actual-weather source** (C6): Mystic station for launch conditions plus ERA5 aloft, for all years (about a week behind instead of ~4 months). BARRA-C2 leaves the refit (stays for the Pattern hunter, the weighting review and the reference score). New build parts: ERA5 vs BARRA-C2 refit comparison first (part 5); station daily file (part 3, needed straight away); separate monthly ERA5 updater (part 9); corrections aloft from forecasts vs ERA5, applied only if they pass (part 10). These wait on the ERA5 history download.
 7. **Records** (C7): the monthly job's automatic commits do not update SPEC.md and PLANS.md; the candidate register is the record. SPEC.md and PLANS.md change only when the job itself changes.
@@ -337,6 +339,6 @@ Answers that do not fit how the code works today. Not resolved here.
 - **S2. Previous live set vs "one candidate at a time".** After a switch the previous live set is logged as a candidate (answer 1) while the next round is also testing (answer 10). Two rules candidates are then in the log at once, and both could pass in the same month. Which counts as "the" candidate, and which wins if both pass?
 - **S3. Rollback commits outside the daily job's folders.** The daily job commits only `observations/ forecast_archive/ predictions/ model_runs/ corrections/ docs/`. Switching back "in the same run" means either scoring with the previous rules file in every run until fixed (nothing committed to `sites/`), or the daily job committing `sites/bright/rules.yaml`, which it never does today.
 - **S4. "Passes most clearly"** has no number yet. Proposed: the highest lower end of the 95% range. Not decided.
-- **S5. Acro thermals.** Acro has no day-level thermal rule today: `acro_window.thermals` (1.5 / 1.0 m/s) caps only the hourly "Acro window" strip and does not change the acro day score. "Acro thermals = XC's rule" either replaces that strip check with XC's numbers (1.5 / 0.5) or adds a day-level acro thermal rule (a new rule, by hand in v3.2).
+- **S5. Acro thermals — design decision resolved 2026-12-03, not built.** Live code has a day-level upper-strength penalty and separate hourly minimum checks. New design removes upper penalty and applies minimum 1.5/0.5 m/s to day and hours. Same acro rules/thresholds daily and hourly; detailed scoring and validation remain to be resolved (TODO 29).
 - **S6. Station gaps.** There is no station wind from 2025-01-01 to 2025-06-30 (and the usable history starts 2016-10-24), so those days cannot enter the refit even with ERA5.
 - **S7. CLAUDE.md standing rule.** "Every change must update SPEC.md and PLANS.md in the same commit" needs the answer-7 exception for the monthly job's automatic commits written into CLAUDE.md when the job is built (not edited in this task).
