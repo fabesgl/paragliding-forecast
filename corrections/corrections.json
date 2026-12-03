@@ -36,12 +36,12 @@
   "ecmwf_ifs025|falls_creek|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 2.529034391534392,
+   "corr": 2.282492441421013,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 6,
+   "n_days": 7,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|dew_point_2m|W": {
@@ -58,12 +58,12 @@
   "ecmwf_ifs025|falls_creek|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9255328798185942,
+   "corr": 1.7852463624338626,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|pressure_msl|E": {
@@ -102,12 +102,12 @@
   "ecmwf_ifs025|falls_creek|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.48805555555552926,
+   "corr": -0.5279894179893914,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 6,
+   "n_days": 7,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|pressure_msl|W": {
@@ -124,12 +124,12 @@
   "ecmwf_ifs025|falls_creek|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.6187981859410348,
+   "corr": -0.6373974867724759,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|temperature_2m|E": {
@@ -168,12 +168,12 @@
   "ecmwf_ifs025|falls_creek|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -3.559060846560847,
+   "corr": -3.3808484504913077,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 6,
+   "n_days": 7,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|temperature_2m|W": {
@@ -190,12 +190,12 @@
   "ecmwf_ifs025|falls_creek|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.7443083900226757,
+   "corr": -2.6902166005291006,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|wind_gusts_10m|E": {
@@ -234,12 +234,12 @@
   "ecmwf_ifs025|falls_creek|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8124066590634244,
+   "corr": 0.8457968857304544,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 6,
+   "n_days": 7,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|wind_gusts_10m|W": {
@@ -256,12 +256,12 @@
   "ecmwf_ifs025|falls_creek|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.910796405841111,
+   "corr": 0.9277141358275515,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|wind_speed_10m|E": {
@@ -300,12 +300,12 @@
   "ecmwf_ifs025|falls_creek|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.3924428572127034,
+   "corr": 1.4792367347537458,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 6,
+   "n_days": 7,
    "w": 0.0
   },
   "ecmwf_ifs025|falls_creek|wind_speed_10m|W": {
@@ -322,12 +322,12 @@
   "ecmwf_ifs025|falls_creek|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6965494967485366,
+   "corr": 1.7344808096549695,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|dew_point_2m|N": {
@@ -355,12 +355,12 @@
   "ecmwf_ifs025|mount_hotham|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.625046296296296,
+   "corr": 1.734296296296296,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|dew_point_2m|S": {
@@ -388,12 +388,12 @@
   "ecmwf_ifs025|mount_hotham|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.8069841269841271,
+   "corr": 1.8525231481481483,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|temperature_2m|N": {
@@ -421,12 +421,12 @@
   "ecmwf_ifs025|mount_hotham|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -3.3087500000000003,
+   "corr": -3.0418148148148147,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|temperature_2m|S": {
@@ -454,12 +454,12 @@
   "ecmwf_ifs025|mount_hotham|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -3.3993650793650794,
+   "corr": -3.2212037037037033,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|wind_gusts_10m|N": {
@@ -487,12 +487,12 @@
   "ecmwf_ifs025|mount_hotham|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.994873696477446,
+   "corr": 0.9804355951129913,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|wind_gusts_10m|S": {
@@ -520,12 +520,12 @@
   "ecmwf_ifs025|mount_hotham|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.0727432841322662,
+   "corr": 1.0539857723226294,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|wind_speed_10m|N": {
@@ -553,12 +553,12 @@
   "ecmwf_ifs025|mount_hotham|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.7189046579486706,
+   "corr": 1.6733541219175763,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "ecmwf_ifs025|mount_hotham|wind_speed_10m|S": {
@@ -586,34 +586,34 @@
   "ecmwf_ifs025|mount_hotham|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6887240658678433,
+   "corr": 1.6640275548585128,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.766666666666667,
+   "corr": 4.198148148148148,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.566666666666666,
+   "corr": 3.5583333333333336,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|dew_point_2m|SW": {
@@ -630,7 +630,18 @@
   "ecmwf_ifs025|mystic_launch|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 8.851234567901233,
+   "corr": 6.868518518518518,
+   "eval_days": 0,
+   "kind": "add",
+   "mae_corr": 0.0,
+   "mae_raw": 0.0,
+   "n_days": 4,
+   "w": 0.0
+  },
+  "ecmwf_ifs025|mystic_launch|temperature_2m|N": {
+   "acc_corr": 0.0,
+   "acc_raw": 0.0,
+   "corr": 4.308641975308642,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
@@ -638,26 +649,15 @@
    "n_days": 3,
    "w": 0.0
   },
-  "ecmwf_ifs025|mystic_launch|temperature_2m|N": {
+  "ecmwf_ifs025|mystic_launch|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 4.087962962962963,
+   "corr": 4.704722222222221,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
    "n_days": 2,
-   "w": 0.0
-  },
-  "ecmwf_ifs025|mystic_launch|temperature_2m|NW": {
-   "acc_corr": 0.0,
-   "acc_raw": 0.0,
-   "corr": 4.452777777777778,
-   "eval_days": 0,
-   "kind": "add",
-   "mae_corr": 0.0,
-   "mae_raw": 0.0,
-   "n_days": 1,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|temperature_2m|SW": {
@@ -674,34 +674,34 @@
   "ecmwf_ifs025|mystic_launch|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 4.820987654320988,
+   "corr": 4.832407407407407,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8182143923559272,
+   "corr": 0.812717640880963,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.0600823045267491,
+   "corr": 1.083986401860798,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|wind_gusts_10m|SW": {
@@ -718,7 +718,18 @@
   "ecmwf_ifs025|mystic_launch|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7788923705170433,
+   "corr": 0.8305249630189778,
+   "eval_days": 0,
+   "kind": "mul",
+   "mae_corr": 0.0,
+   "mae_raw": 0.0,
+   "n_days": 4,
+   "w": 0.0
+  },
+  "ecmwf_ifs025|mystic_launch|wind_speed_10m|N": {
+   "acc_corr": 0.0,
+   "acc_raw": 0.0,
+   "corr": 1.3776230924797421,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
@@ -726,26 +737,15 @@
    "n_days": 3,
    "w": 0.0
   },
-  "ecmwf_ifs025|mystic_launch|wind_speed_10m|N": {
+  "ecmwf_ifs025|mystic_launch|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.3937978227992154,
+   "corr": 1.549787760592661,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
    "n_days": 2,
-   "w": 0.0
-  },
-  "ecmwf_ifs025|mystic_launch|wind_speed_10m|NW": {
-   "acc_corr": 0.0,
-   "acc_raw": 0.0,
-   "corr": 1.5408323517864153,
-   "eval_days": 0,
-   "kind": "mul",
-   "mae_corr": 0.0,
-   "mae_raw": 0.0,
-   "n_days": 1,
    "w": 0.0
   },
   "ecmwf_ifs025|mystic_launch|wind_speed_10m|SW": {
@@ -762,12 +762,12 @@
   "ecmwf_ifs025|mystic_launch|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.093894957404354,
+   "corr": 1.1946180052018598,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|dew_point_2m|E": {
@@ -784,34 +784,34 @@
   "ecmwf_ifs025|upwind_nw|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.21638888888888885,
+   "corr": -0.8466666666666668,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|dew_point_2m|NE": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.0600529100529098,
+   "corr": -0.40128968253968234,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.6088888888888879,
+   "corr": -0.6646759259259253,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|dew_point_2m|SW": {
@@ -839,12 +839,12 @@
   "ecmwf_ifs025|upwind_nw|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.10585978835978843,
+   "corr": -0.08093749999999997,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|pressure_msl|E": {
@@ -861,34 +861,34 @@
   "ecmwf_ifs025|upwind_nw|pressure_msl|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.22694444444446543,
+   "corr": -0.2139583333333519,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|pressure_msl|NE": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7420634920635276,
+   "corr": 0.3752976190476258,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.19055555555557552,
+   "corr": -0.308287037037056,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|pressure_msl|SW": {
@@ -916,12 +916,12 @@
   "ecmwf_ifs025|upwind_nw|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.11001322751324026,
+   "corr": 0.02762731481482207,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|temperature_2m|E": {
@@ -938,34 +938,34 @@
   "ecmwf_ifs025|upwind_nw|temperature_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.002500000000000391,
+   "corr": 0.06374999999999953,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|temperature_2m|NE": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -1.3664021164021163,
+   "corr": -1.262301587301587,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.11222222222222256,
+   "corr": 0.34226851851851786,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|temperature_2m|SW": {
@@ -993,12 +993,12 @@
   "ecmwf_ifs025|upwind_nw|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.30000000000000016,
+   "corr": -0.19587962962962976,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|E": {
@@ -1015,34 +1015,34 @@
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.749056420473247,
+   "corr": 0.7103711267244444,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|NE": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.6249242050823643,
+   "corr": 0.5936931538117732,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7463511720477665,
+   "corr": 0.7913581420131052,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|SW": {
@@ -1070,12 +1070,12 @@
   "ecmwf_ifs025|upwind_nw|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7533938568012158,
+   "corr": 0.7566460952892992,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|E": {
@@ -1092,34 +1092,34 @@
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.0803553353380042,
+   "corr": 1.032922751503503,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|NE": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9667108422354491,
+   "corr": 0.8859242207854977,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9602639505145745,
+   "corr": 0.991764878436356,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|SW": {
@@ -1147,12 +1147,12 @@
   "ecmwf_ifs025|upwind_nw|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.0594451465735448,
+   "corr": 1.0526651943306526,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|dew_point_2m|E": {
@@ -1191,12 +1191,12 @@
   "gfs_seamless|falls_creek|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9103928571428572,
+   "corr": 1.827719356261023,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|dew_point_2m|W": {
@@ -1213,12 +1213,12 @@
   "gfs_seamless|falls_creek|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6826757369614513,
+   "corr": 1.6491352513227513,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|pressure_msl|E": {
@@ -1257,12 +1257,12 @@
   "gfs_seamless|falls_creek|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8831309523809668,
+   "corr": 1.3913436948853795,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|pressure_msl|W": {
@@ -1279,12 +1279,12 @@
   "gfs_seamless|falls_creek|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.79707482993198,
+   "corr": 1.188991402116413,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|temperature_2m|E": {
@@ -1323,12 +1323,12 @@
   "gfs_seamless|falls_creek|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.256869047619048,
+   "corr": -2.288208774250441,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|temperature_2m|W": {
@@ -1345,12 +1345,12 @@
   "gfs_seamless|falls_creek|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.015736961451247,
+   "corr": -2.069383267195767,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|wind_gusts_10m|E": {
@@ -1389,12 +1389,12 @@
   "gfs_seamless|falls_creek|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9527777777777777,
+   "corr": 1.8553578445819825,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|wind_gusts_10m|W": {
@@ -1411,12 +1411,12 @@
   "gfs_seamless|falls_creek|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9662698412698412,
+   "corr": 1.8915183834364868,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|wind_speed_10m|E": {
@@ -1455,12 +1455,12 @@
   "gfs_seamless|falls_creek|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.8410298753070968,
+   "corr": 1.8675248960892474,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|falls_creek|wind_speed_10m|W": {
@@ -1477,12 +1477,12 @@
   "gfs_seamless|falls_creek|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.8985809329330838,
+   "corr": 1.9112583163164483,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|dew_point_2m|N": {
@@ -1510,12 +1510,12 @@
   "gfs_seamless|mount_hotham|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.3256759259259259,
+   "corr": 1.4684645061728394,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|dew_point_2m|S": {
@@ -1554,12 +1554,12 @@
   "gfs_seamless|mount_hotham|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.44984126984127,
+   "corr": 1.5414120370370372,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|temperature_2m|N": {
@@ -1587,12 +1587,12 @@
   "gfs_seamless|mount_hotham|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.2285833333333334,
+   "corr": -2.273202160493827,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|temperature_2m|S": {
@@ -1631,12 +1631,12 @@
   "gfs_seamless|mount_hotham|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.1374603174603175,
+   "corr": -2.1823148148148146,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|wind_gusts_10m|N": {
@@ -1664,12 +1664,12 @@
   "gfs_seamless|mount_hotham|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.8398614474706283,
+   "corr": 1.7471333060319068,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|wind_gusts_10m|S": {
@@ -1708,12 +1708,12 @@
   "gfs_seamless|mount_hotham|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.8892909621722367,
+   "corr": 1.8135661667554945,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|wind_speed_10m|N": {
@@ -1741,12 +1741,12 @@
   "gfs_seamless|mount_hotham|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9526246806472216,
+   "corr": 1.960520567206018,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "gfs_seamless|mount_hotham|wind_speed_10m|S": {
@@ -1785,34 +1785,34 @@
   "gfs_seamless|mount_hotham|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.9332772324595877,
+   "corr": 1.9416175784021392,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 6.741666666666667,
+   "corr": 5.580555555555556,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 7.390476190476191,
+   "corr": 6.7214285714285715,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|dew_point_2m|SW": {
@@ -1829,18 +1829,29 @@
   "gfs_seamless|mystic_launch|dew_point_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 13.280000000000001,
+   "corr": 6.465000000000001,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 9.310493827160494,
+   "corr": 7.774074074074074,
+   "eval_days": 0,
+   "kind": "add",
+   "mae_corr": 0.0,
+   "mae_raw": 0.0,
+   "n_days": 4,
+   "w": 0.0
+  },
+  "gfs_seamless|mystic_launch|temperature_2m|N": {
+   "acc_corr": 0.0,
+   "acc_raw": 0.0,
+   "corr": 4.327314814814815,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
@@ -1848,26 +1859,15 @@
    "n_days": 3,
    "w": 0.0
   },
-  "gfs_seamless|mystic_launch|temperature_2m|N": {
-   "acc_corr": 0.0,
-   "acc_raw": 0.0,
-   "corr": 4.188888888888889,
-   "eval_days": 0,
-   "kind": "add",
-   "mae_corr": 0.0,
-   "mae_raw": 0.0,
-   "n_days": 2,
-   "w": 0.0
-  },
   "gfs_seamless|mystic_launch|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.7706349206349214,
+   "corr": 4.928571428571428,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|temperature_2m|SW": {
@@ -1884,45 +1884,45 @@
   "gfs_seamless|mystic_launch|temperature_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.433333333333333,
+   "corr": 5.004166666666666,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 4.969135802469136,
+   "corr": 4.762962962962963,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.5646067415730336,
+   "corr": 1.2711164868277258,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.744987146529563,
+   "corr": 1.478411546729544,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_gusts_10m|SW": {
@@ -1939,18 +1939,29 @@
   "gfs_seamless|mystic_launch|wind_gusts_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.7360308285163777,
+   "corr": 1.6323174737547563,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.7039902038098937,
+   "corr": 1.5236321877411412,
+   "eval_days": 0,
+   "kind": "mul",
+   "mae_corr": 0.0,
+   "mae_raw": 0.0,
+   "n_days": 4,
+   "w": 0.0
+  },
+  "gfs_seamless|mystic_launch|wind_speed_10m|N": {
+   "acc_corr": 0.0,
+   "acc_raw": 0.0,
+   "corr": 1.5205893151898795,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
@@ -1958,26 +1969,15 @@
    "n_days": 3,
    "w": 0.0
   },
-  "gfs_seamless|mystic_launch|wind_speed_10m|N": {
-   "acc_corr": 0.0,
-   "acc_raw": 0.0,
-   "corr": 1.6121235037730939,
-   "eval_days": 0,
-   "kind": "mul",
-   "mae_corr": 0.0,
-   "mae_raw": 0.0,
-   "n_days": 2,
-   "w": 0.0
-  },
   "gfs_seamless|mystic_launch|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6289437585733881,
+   "corr": 1.6359359241100633,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_speed_10m|SW": {
@@ -1994,23 +1994,23 @@
   "gfs_seamless|mystic_launch|wind_speed_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.153551912568306,
+   "corr": 1.576775956284153,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "gfs_seamless|mystic_launch|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.4529222497406913,
+   "corr": 1.5120624941958176,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|dew_point_2m|E": {
@@ -2027,12 +2027,12 @@
   "gfs_seamless|upwind_nw|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.2623958333333334,
+   "corr": 1.0349166666666667,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|dew_point_2m|NE": {
@@ -2049,12 +2049,12 @@
   "gfs_seamless|upwind_nw|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -1.7091666666666667,
+   "corr": 0.4938888888888886,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|dew_point_2m|SW": {
@@ -2071,23 +2071,23 @@
   "gfs_seamless|upwind_nw|dew_point_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.33888888888888863,
+   "corr": 0.8651851851851848,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.29474867724867726,
+   "corr": 0.7246180555555555,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|pressure_msl|E": {
@@ -2104,12 +2104,12 @@
   "gfs_seamless|upwind_nw|pressure_msl|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.3136458333333157,
+   "corr": 0.33591666666664344,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|pressure_msl|NE": {
@@ -2126,12 +2126,12 @@
   "gfs_seamless|upwind_nw|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.005833333333322366,
+   "corr": 0.3934722222222111,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|pressure_msl|SW": {
@@ -2148,23 +2148,23 @@
   "gfs_seamless|upwind_nw|pressure_msl|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.9743055555555362,
+   "corr": -0.34583333333333144,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.08937830687831311,
+   "corr": 0.19290509259259478,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|temperature_2m|E": {
@@ -2181,12 +2181,12 @@
   "gfs_seamless|upwind_nw|temperature_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.6182291666666666,
+   "corr": -1.054583333333333,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|temperature_2m|NE": {
@@ -2203,12 +2203,12 @@
   "gfs_seamless|upwind_nw|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.953333333333333,
+   "corr": 0.573055555555555,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|temperature_2m|SW": {
@@ -2225,23 +2225,23 @@
   "gfs_seamless|upwind_nw|temperature_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.6569444444444454,
+   "corr": 0.40981481481481663,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.288888888888889,
+   "corr": 0.04995370370370389,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_gusts_10m|E": {
@@ -2258,12 +2258,12 @@
   "gfs_seamless|upwind_nw|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.147299236720342,
+   "corr": 1.0178393893762736,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_gusts_10m|NE": {
@@ -2280,12 +2280,12 @@
   "gfs_seamless|upwind_nw|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.609773556575938,
+   "corr": 1.2763504151277603,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_gusts_10m|SW": {
@@ -2302,23 +2302,23 @@
   "gfs_seamless|upwind_nw|wind_gusts_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9916467245659792,
+   "corr": 1.0762292337194959,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.0952767436001953,
+   "corr": 1.057866524867943,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_speed_10m|E": {
@@ -2335,12 +2335,12 @@
   "gfs_seamless|upwind_nw|wind_speed_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.014473785561054,
+   "corr": 0.9178460584215952,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_speed_10m|NE": {
@@ -2357,12 +2357,12 @@
   "gfs_seamless|upwind_nw|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9797338946445612,
+   "corr": 0.8474821708977925,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_speed_10m|SW": {
@@ -2379,23 +2379,23 @@
   "gfs_seamless|upwind_nw|wind_speed_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8317263777529686,
+   "corr": 0.8827166758761197,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "gfs_seamless|upwind_nw|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8994553928714688,
+   "corr": 0.8787425463306694,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|falls_creek|dew_point_2m|N": {
@@ -2412,12 +2412,12 @@
   "icon_seamless|falls_creek|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.7641587301587303,
+   "corr": 1.6436565806878307,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "icon_seamless|falls_creek|dew_point_2m|SW": {
@@ -2445,12 +2445,12 @@
   "icon_seamless|falls_creek|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.714421768707483,
+   "corr": 1.6158019179894179,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|falls_creek|pressure_msl|N": {
@@ -2467,12 +2467,12 @@
   "icon_seamless|falls_creek|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -1.4044126984126806,
+   "corr": -1.15228835978834,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "icon_seamless|falls_creek|pressure_msl|SW": {
@@ -2500,12 +2500,12 @@
   "icon_seamless|falls_creek|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -1.1616553287981821,
+   "corr": -0.9873974867724814,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|falls_creek|temperature_2m|N": {
@@ -2522,12 +2522,12 @@
   "icon_seamless|falls_creek|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.162349206349206,
+   "corr": -2.2671486441798936,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "icon_seamless|falls_creek|temperature_2m|SW": {
@@ -2555,12 +2555,12 @@
   "icon_seamless|falls_creek|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -1.8712925170068024,
+   "corr": -1.9638277116402114,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|falls_creek|wind_gusts_10m|N": {
@@ -2577,12 +2577,12 @@
   "icon_seamless|falls_creek|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.6445914310304082,
+   "corr": 0.6492324569003662,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "icon_seamless|falls_creek|wind_gusts_10m|SW": {
@@ -2610,12 +2610,12 @@
   "icon_seamless|falls_creek|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.6611429614276699,
+   "corr": 0.6646733844889929,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|falls_creek|wind_speed_10m|N": {
@@ -2632,12 +2632,12 @@
   "icon_seamless|falls_creek|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.4639824156282415,
+   "corr": 1.426867522986385,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 5,
+   "n_days": 6,
    "w": 0.0
   },
   "icon_seamless|falls_creek|wind_speed_10m|SW": {
@@ -2665,12 +2665,12 @@
   "icon_seamless|falls_creek|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6075796298252507,
+   "corr": 1.5612464148764684,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|dew_point_2m|N": {
@@ -2687,12 +2687,12 @@
   "icon_seamless|mount_hotham|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 3.1339814814814813,
+   "corr": 3.0236666666666663,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|dew_point_2m|S": {
@@ -2731,12 +2731,12 @@
   "icon_seamless|mount_hotham|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 2.8466666666666667,
+   "corr": 2.8136342592592594,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|temperature_2m|N": {
@@ -2753,12 +2753,12 @@
   "icon_seamless|mount_hotham|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.937314814814815,
+   "corr": -1.278,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|temperature_2m|S": {
@@ -2797,12 +2797,12 @@
   "icon_seamless|mount_hotham|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.7073015873015874,
+   "corr": -0.9489814814814814,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|wind_gusts_10m|N": {
@@ -2819,12 +2819,12 @@
   "icon_seamless|mount_hotham|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8152327451331376,
+   "corr": 0.8169883132723949,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|wind_gusts_10m|S": {
@@ -2863,12 +2863,12 @@
   "icon_seamless|mount_hotham|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.8596324400497227,
+   "corr": 0.8551797082721854,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|wind_speed_10m|N": {
@@ -2885,12 +2885,12 @@
   "icon_seamless|mount_hotham|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.6562271303903837,
+   "corr": 1.6309624803892027,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 4,
+   "n_days": 5,
    "w": 0.0
   },
   "icon_seamless|mount_hotham|wind_speed_10m|S": {
@@ -2929,23 +2929,23 @@
   "icon_seamless|mount_hotham|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.680734180877158,
+   "corr": 1.6618803933155732,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.345833333333333,
+   "corr": 3.806481481481481,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|dew_point_2m|NE": {
@@ -2962,12 +2962,12 @@
   "icon_seamless|mystic_launch|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 6.733333333333333,
+   "corr": 4.929166666666667,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|dew_point_2m|SW": {
@@ -2984,23 +2984,23 @@
   "icon_seamless|mystic_launch|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 7.310493827160494,
+   "corr": 5.771296296296296,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|temperature_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 5.4833333333333325,
+   "corr": 4.972222222222221,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|temperature_2m|NE": {
@@ -3017,12 +3017,12 @@
   "icon_seamless|mystic_launch|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 4.652777777777778,
+   "corr": 4.132638888888888,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|temperature_2m|SW": {
@@ -3039,23 +3039,23 @@
   "icon_seamless|mystic_launch|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 6.409876543209877,
+   "corr": 5.7935185185185185,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9112419128033937,
+   "corr": 0.9055715316125189,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_gusts_10m|NE": {
@@ -3072,12 +3072,12 @@
   "icon_seamless|mystic_launch|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9608355091383812,
+   "corr": 1.027665937331392,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_gusts_10m|SW": {
@@ -3094,23 +3094,23 @@
   "icon_seamless|mystic_launch|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7744746615286713,
+   "corr": 0.8411472310946972,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_speed_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.2755331763046995,
+   "corr": 1.2641907737960316,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_speed_10m|NE": {
@@ -3127,12 +3127,12 @@
   "icon_seamless|mystic_launch|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.2939333992746453,
+   "corr": 1.3049977877202241,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|mystic_launch|wind_speed_10m|SW": {
@@ -3149,12 +3149,12 @@
   "icon_seamless|mystic_launch|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.956548800609518,
+   "corr": 1.0480538999603322,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 3,
+   "n_days": 4,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|dew_point_2m|E": {
@@ -3171,12 +3171,12 @@
   "icon_seamless|upwind_nw|dew_point_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.22083333333333355,
+   "corr": -0.47430555555555587,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|dew_point_2m|NE": {
@@ -3193,12 +3193,12 @@
   "icon_seamless|upwind_nw|dew_point_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.08444444444444475,
+   "corr": 0.5187962962962964,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|dew_point_2m|SW": {
@@ -3215,23 +3215,23 @@
   "icon_seamless|upwind_nw|dew_point_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.470833333333335,
+   "corr": 0.6109722222222229,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|dew_point_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.5909656084656083,
+   "corr": -0.5017708333333333,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|pressure_msl|E": {
@@ -3248,12 +3248,12 @@
   "icon_seamless|upwind_nw|pressure_msl|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.43333333333335133,
+   "corr": -0.3472222222222475,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|pressure_msl|NE": {
@@ -3270,12 +3270,12 @@
   "icon_seamless|upwind_nw|pressure_msl|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.2572222222222952,
+   "corr": -0.017314814814871043,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|pressure_msl|SW": {
@@ -3292,23 +3292,23 @@
   "icon_seamless|upwind_nw|pressure_msl|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -2.2770833333333655,
+   "corr": -0.9496527777777952,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|pressure_msl|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.4677645502645552,
+   "corr": -0.390428240740748,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|temperature_2m|E": {
@@ -3325,12 +3325,12 @@
   "icon_seamless|upwind_nw|temperature_2m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7479166666666663,
+   "corr": 0.4840277777777772,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|temperature_2m|NE": {
@@ -3347,12 +3347,12 @@
   "icon_seamless|upwind_nw|temperature_2m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": -0.3166666666666661,
+   "corr": -0.42361111111111166,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|temperature_2m|SW": {
@@ -3369,23 +3369,23 @@
   "icon_seamless|upwind_nw|temperature_2m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.1083333333333343,
+   "corr": 0.31194444444444736,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|temperature_2m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.43968253968253995,
+   "corr": 0.34439814814814845,
    "eval_days": 0,
    "kind": "add",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_gusts_10m|E": {
@@ -3402,12 +3402,12 @@
   "icon_seamless|upwind_nw|wind_gusts_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7130990182787578,
+   "corr": 0.6420660121858385,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_gusts_10m|NE": {
@@ -3424,12 +3424,12 @@
   "icon_seamless|upwind_nw|wind_gusts_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.6884787472035794,
+   "corr": 0.711351762068422,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_gusts_10m|SW": {
@@ -3446,23 +3446,23 @@
   "icon_seamless|upwind_nw|wind_gusts_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.5920663114268798,
+   "corr": 0.7618545449085887,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_gusts_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.7423225046664498,
+   "corr": 0.7416954190350332,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_speed_10m|E": {
@@ -3479,12 +3479,12 @@
   "icon_seamless|upwind_nw|wind_speed_10m|N": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9872929698257209,
+   "corr": 0.9066425181860913,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_speed_10m|NE": {
@@ -3501,12 +3501,12 @@
   "icon_seamless|upwind_nw|wind_speed_10m|NW": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9924589027943593,
+   "corr": 0.9660532715737129,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 2,
+   "n_days": 3,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_speed_10m|SW": {
@@ -3523,27 +3523,27 @@
   "icon_seamless|upwind_nw|wind_speed_10m|W": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 0.9720021130480718,
+   "corr": 1.0876270727841986,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 1,
+   "n_days": 2,
    "w": 0.0
   },
   "icon_seamless|upwind_nw|wind_speed_10m|all": {
    "acc_corr": 0.0,
    "acc_raw": 0.0,
-   "corr": 1.111899228162124,
+   "corr": 1.0955897075721075,
    "eval_days": 0,
    "kind": "mul",
    "mae_corr": 0.0,
    "mae_raw": 0.0,
-   "n_days": 7,
+   "n_days": 8,
    "w": 0.0
   }
  },
- "last_day": "2026-12-02",
- "updated_utc": "2026-12-03T10:39Z",
+ "last_day": "2026-12-03",
+ "updated_utc": "2026-12-03T20:45Z",
  "version": 1
 }
