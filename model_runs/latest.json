@@ -1,1 +1,1 @@
-{}
+{"ecmwf_ifs025": {"run_init_utc": "2026-12-03T00:00Z", "available_utc": "2026-12-03T07:43Z", "status": "newest"}, "ncep_gfs025": {"run_init_utc": "2026-12-03T00:00Z", "available_utc": "2026-12-03T05:41Z", "status": "newest"}, "dwd_icon": {"run_init_utc": "2026-12-03T06:00Z", "available_utc": "2026-12-03T09:38Z", "status": "newest"}}
