@@ -1,6 +1,6 @@
 # Mystic — new hand-written acro rules (TODO 29)
 
-**Decision record: 2026-12-03. Approved provisional design; NOT implemented or validated.** Based on the supplied local acro pilot interview decision record and Fabian's eight follow-up approvals in Strategy & Planning. Live baseline verified at `cc6d5ed3884de4741171f5e5311d8e1984c69ccf`: `v3.1_pilot_rules`, fixed 11:00–16:00 Victorian local time. This design supersedes conflicting 2026-12-01 v3.2 proposals in `design/monthly_refit.md`. TODO 25 remains the main priority; TODO 15 remaining parts and TODO 26 stay on hold.
+**Decision record: 2026-12-03; design finalised and approved 2026-12-05 (TODO 29 complete). NOT implemented or scientifically validated.** This is the first official hand-written acro baseline to be published only after separately authorised implementation and successful regression testing. Based on the local acro pilot interview and eight original approvals, with six further decisions on 2026-12-05. Historical live baseline checked at `cc6d5ed3884de4741171f5e5311d8e1984c69ccf`: `v3.1_pilot_rules`, fixed 11:00–16:00 Victorian local time. Supersedes conflicting 2026-12-01 v3.2 design and the earlier requirement to outperform the old acro rules in shadow mode. Retain old rules for historical reproducibility, not as a competing baseline. TODO 25 remains the main meteorological development priority; TODO 15 remaining parts and TODO 26 stay on hold. Implementation, summer validation and deferred shear research are separate TODO 31–33.
 
 ## Objective
 
@@ -42,11 +42,11 @@ Minimum thermal strength: zero 0.5 m/s; preferred 1.5 m/s; full score 1.75 m/s. 
 
 ## Directional winds aloft
 
-Use 900, 850 and 800 hPa (approximate, varying geometric heights). Per hour, average northerly components across levels and use the strongest westerly component across levels. Use actual westerly component, without the old WSW/W/WNW compass weighting. Average each resulting hourly component across the daily scoring window; use individual hour values for hourly scores.
+Use the existing forecast levels 900, 850 and 800 hPa (roughly 1,000, 1,500 and 2,000 m AMSL respectively; actual heights vary). Discuss altitude in metres AMSL (above mean sea level); retain pressure-level inputs for now. Northerly: for each hour, use only these levels whose actual altitude is at or below 2,000 m AMSL; average signed north/south components, allowing southerlies to cancel northerlies, then clip the result to a nonnegative northerly component. Exclude both northerly and southerly components above 2,000 m from this rule only. Westerly: use the strongest actual nonnegative westerly component across all three original levels, without the altitude cutoff or old WSW/W/WNW compass weighting. Average the resulting hourly components across the daily scoring window; hourly scores use individual hour values. Retain existing linear penalty curves and independent weakest-rule scoring.
 
 ### Northerly
 
-Reported effect: drift towards the hill, increased height loss reaching the box and drift within it.
+Reported effect: northerly drift towards the hill increases height loss reaching the box and drift within it. Pilot preference: slight southerly is favourable, slight northerly acceptable; opposing southerly airflow below or at 2,000 m can offset the northerly drift estimate. The approximate preferred upper training height is 2,000 m AMSL; wind above that height is excluded from this north/south component calculation. No positive bonus or change to shared safety limits is approved. Signed averaging is a provisional drift proxy, not validated pilot drift.
 
 | Northerly component | Fraction of maximum penalty |
 |---|---|
@@ -76,11 +76,11 @@ No height adjustment. Minimum individual rule score 50%. This is a reported suit
 
 No separate easterly penalty; investigate reported mountain wave, broad sink and reduced thermal consistency. No additional light-southerly penalty; light southerlies may favour thermal drift towards the box. Existing strong-southerly no-go retained.
 
-Implementation detail: current `_aloft` averages signed wind vectors before clipping the northerly component to nonnegative. Confirm the signed-versus-clipped averaging convention against the approved wording before coding if mixed north/south layers differ. Verify missing levels/hours, model blending and coverage; no new missing-data default approved.
+Implementation detail: signed averaging before clipping matches the existing `_aloft` northerly convention, with the newly approved actual-altitude cutoff. Westerly uses all three original levels, since flow above preferred training altitude may influence terrain-related turbulence (hypothesis, not established). Verify actual geopotential/height availability, units and reference for each forecast source and hour before implementing the cutoff; do not substitute nominal pressure-level heights. Verify missing heights/levels/hours, model blending and coverage; no new missing-data default is approved. If the necessary altitude information cannot be obtained or a safe supported handling is unclear, stop and report for a decision rather than silently approximating or publishing. The existing strong-southerly no-go is independent and unchanged.
 
-## Wind shear — research pending
+## Wind shear — deferred (TODO 33)
 
-Independent acro-specific rule agreed in principle for speed and direction changes with height. Meteorology & Scientific Research investigation assigned, as reported in the handover: mechanisms relating shear, stability and turbulence; relevant heights and intervals; vector calculations; maximum layer shear versus overall difference; forecast vertical resolution and limitations; evidence for numerical thresholds. No method or numerical threshold approved. Do not inherit old shear settings as a new-design decision.
+Exclude wind shear from the new baseline score for now. No numerical threshold or new measurement method is approved; the old unvalidated 15/35 km/h thresholds are not inherited. Earlier discussion of a shadow diagnostic does not require a new diagnostic build now: revisit shear once suitable station observations, model data and pilot feedback have been collected. Preserve existing available weather data. The current live rule remains unchanged until separately authorised replacement. Lack of a shear penalty does not imply smooth air or safe flying. Research speed/direction changes with height, vertical intervals, stability, turbulence mechanisms, vector metrics, maximum layer versus overall shear and forecast limitations before proposing a future rule.
 
 ## Flying window and hourly scoring
 
@@ -100,17 +100,38 @@ Keep existing rain zero at 1.0 mm, CAPE zero at 1,800 J/kg, and strong southerly
 4. Linear interpolation of both directional wind penalties and northerly height adjustment.
 5. Average hourly directional components for the day; individual hours for hourly scoring.
 6. Same acro rules and thresholds daily and hourly.
-7. Independent acro validation and shadow testing alongside current rules before publication; establish measurable acceptance criteria before fitting or replacing.
+7. Independent acro validation and shadow testing alongside current rules before publication; establish measurable acceptance criteria before fitting or replacing. (Historical decision superseded 2026-12-05: the new baseline will not need to outperform the old acro rules before first publication; future improvements still require evidence.)
 8. Actual westerly component, no compass-direction weights; investigate targeted Mount Buffalo effects separately.
+
+## Six further approvals (2026-12-05)
+
+1. Wind shear initially excluded from new scoring; research deferred rather than inventing thresholds. The final decision below removes any requirement to build a shear diagnostic now.
+2. Signed northerly/southerly average over original forecast levels at or below 2,000 m AMSL, clipped to nonnegative after averaging; exclude both components above that actual altitude for this rule only. Use metres in discussions; verify actual forecast heights before implementation.
+3. Strongest westerly component across all three original levels, without the 2,000 m restriction.
+4. Collect acro-specific pilot ratings and International Gliding Commission (IGC) flight files throughout summer 2026–27, initially from Fabian himself.
+5. Three independent 1–5 ratings using the agreed scale below; do not combine them into one target initially.
+6. New rules are the first official acro baseline after implementation and regression testing; no pre-publication comparison against the old acro rules required. Archive old rules for reproducibility. Remove wind shear from new scoring for now and revisit with suitable station and model evidence. Retain all shared safety limits. Future improvements require evidence against the new baseline.
 
 ## Further research
 
 Investigate wind shear and turbulence; Mount Buffalo westerly turbulence; northerly drift/height loss; easterly mountain wave and sink; gust–lull relationships and sustained launch wind; thermal width, consistency and frequency; seasonal/hourly windows; atmospheric stability and pressure patterns associated with smooth air; frontal timing, nearby thunderstorm development and rapid changes. Gather independent local pilot feedback, accounting for experience, wing class, discipline, units and selection bias.
 
-## Validation and future learning
+## Summer validation and future learning (TODO 32)
 
-Retain time-gated day-ahead validation as primary predictive evidence. Establish acro-specific outcome measures and acceptance criteria before fitting or replacing rules. Shadow test beside existing rules without publishing candidate scores. Evaluate pilot-reported flying quality and air smoothness, repeatable climbs, achieved height, thermal drift, height lost reaching the acro box, productive session duration. Do not use XC distance as the primary acro outcome. Tracks alone cannot establish turbulence, preferences or safety; no flights does not prove unflyability. Pilot identities and tracks stay private, local and git-ignored. No automatic XContest fetching. Keep acro hand-written until sufficient evidence. Preserve raw data, frozen rules and benchmarks; compare matched unseen days using only information available at prediction cutoff.
+Collect the three separate pilot ratings after flying sessions, alongside local IGC files throughout December 2026–February 2027. Start with the user's own consistent feedback; further pilots are desirable before generalising. Do not combine the three ratings into a single target for now.
 
-## Implementation dependencies
+| Rating | Climbing quality | Air smoothness | Training productivity |
+|---|---|---|---|
+| 1 | Very difficult | Very rough | Very poor |
+| 2 | Difficult | Rough | Poor |
+| 3 | Moderate | Acceptable | Moderate |
+| 4 | Easy | Smooth | Good |
+| 5 | Easy and consistent | Very smooth | Excellent |
 
-Static inspection confirms current `score_day` explicitly requires old acro gust, shear and strong-thermal settings, and `acro_window_score` applies separate caps. YAML-only change is insufficient. Resolve shear, detailed scoring/coverage and acceptance criteria before implementation approval. Candidate version, tests for old frozen rules, unchanged XC scores, exact boundaries, monotonic penalties, hourly/day scoring, safety no-go preservation and rollback must be planned. Test XC window change separately. No code, logging, downloads, deployment, publication, benchmark rerun or build prompt authorised by this documentation checkpoint.
+Climbing quality means ease and consistency of reaching training height; air smoothness means smoothness and comfort for acro; productivity means useful training made possible by conditions. Recommended: record decisions not to fly and reasons, distinguish missing/unknown from poor flying, and retain forecast issue times and available observations. No-flight days are not automatically unflyable. Preserve day-ahead baseline predictions for evaluation. IGC-derived candidate measures include achievable height, repeatable climbs, drift, transit height loss and productive session duration; tracks alone cannot establish turbulence, preferences or safety. XC distance is not the primary acro outcome. Keep pilot identities and tracks private, local and git-ignored; no automatic XContest fetching. Avoid treating one pilot's preferences as universally applicable.
+
+First publication: no requirement to outperform the archived old acro rules. The first new baseline is pilot-derived and scientifically unvalidated; regression testing is not evidence of predictive skill. Subsequent changes must be tested against this baseline with pre-fixed acro-specific outcome measures and acceptance criteria on matched unseen, time-gated day-ahead forecasts. Establish numerical acceptance criteria when suitable evidence exists, before fitting/judging a replacement. Keep rules hand-written until sufficient acro-specific evidence supports learning. Preserve raw data, frozen rules and benchmarks. No validation cadence or end-of-summer automatic switch is approved.
+
+## Implementation dependencies (TODO 31)
+
+Design decisions complete; implementation and operational verification outstanding. Static inspection confirms current `score_day` explicitly requires old acro gust, shear and strong-thermal settings, and `acro_window_score` applies separate caps. YAML-only change is insufficient. Confirm actual height data availability and resolve detailed scoring/coverage, missing-input behaviour and safety interactions before building or publishing; do not weaken existing safety checks. Version the new official baseline distinctly, archive old rule version, and plan regression tests for historical frozen rules, unchanged XC scores, exact boundaries, height cutoff, signed averaging and unrestricted west, monotonic penalties, hourly/day scoring, preservation of shared no-gos, logging and rollback. Preserve current live rules until implementation/regression tests and separate publication authority. Keep 11:00–17:00 acro proposal distinct from XC window validation (TODO 30); no other XC changes. Wind shear research and summer empirical validation are separate tasks, not prerequisites to finalising the design. No code, logging, downloads, deployment, publication, benchmark rerun or build prompt authorised by this documentation checkpoint.
