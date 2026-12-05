@@ -406,3 +406,9 @@ made_at_utc,target_date,lead_days,xc_pct,acro_pct,method,models,front_status,fro
 2026-12-04T20:46Z,2026-12-08,3,98,27,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,pre,cold,2026-12-09T17:00
 2026-12-04T20:46Z,2026-12-09,4,44,10,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,passing,cold,2026-12-09T17:00
 2026-12-04T20:46Z,2026-12-10,5,100,91,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,post,cold,2026-12-09T17:00
+2026-12-05T02:41Z,2026-12-05,0,100,30,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,pre,cold,2026-12-07T08:00
+2026-12-05T02:41Z,2026-12-06,1,89,12,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,pre,cold,2026-12-07T08:00
+2026-12-05T02:41Z,2026-12-07,2,0,0,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,passing,cold,2026-12-07T08:00
+2026-12-05T02:41Z,2026-12-08,3,97,19,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,post,cold,2026-12-07T08:00
+2026-12-05T02:41Z,2026-12-09,4,55,11,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,post,cold,2026-12-07T08:00
+2026-12-05T02:41Z,2026-12-10,5,100,67,v3.1_pilot_rules,gfs_seamless+ecmwf_ifs025+icon_seamless,none,,
