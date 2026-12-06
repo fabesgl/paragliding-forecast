@@ -18,6 +18,8 @@ Status words: **Built** (works and is in use), **Partly built** (some of it work
 | 8. Dashboard | Built |
 | 9. Check | Partly built |
 
+**Since 2026-12-06 (backend-first, waiting for your review):** operational forecasting is suspended. The daily job only collects: the raw forecast archive (all models, variables and points), the model run log, the BOM and Mystic stations and the gap check. It stops updating corrections, the weighting review, the valley-wind check, the XC and acro scores, Creo, the prediction log and the forecast page; the page says "Forecasting is temporarily suspended" and shows no scores. Built and tested on a copy of the daily job; **not yet committed or live**. One setting turns forecasting back on (`operating_mode: forecasting` in `sites/bright.yaml`, or the GitHub variable `OPERATING_MODE`); the forecasting code is untouched. Next priority: the data foundation (TODO 25). Agreed but NOT built: acro northerly and westerly wind aloft from the 900, 850 and 800 hPa levels with no height cutoff, shared seasonal XC and acro windows (XC validation outstanding), safety limits unchanged, common models for XC and acro (GFS and ICON as the base, ECMWF still collected; ECMWF through Open-Meteo has no 900 or 800 hPa wind), and recent atmospheric learning from direct NOAA GFS analysis and surface-flux products with GDAS as comparison (research findings locally tested and reported, not independently reproduced; no new collection without separate approval).
+
 Parts marked **PLANNED, NOT BUILT** do not exist in the code. Their definitions below are the agreed plan; `SPEC.md` describes only what exists today.
 
 ---
@@ -133,7 +135,7 @@ The provisional update targets are 06:00/18:00 Victorian local releases and 09:0
 
 ---
 
-**New hand-written acro design (finalised 2026-12-05; not implemented):** `design/acro_rules.md` replaces conflicting v3.2 proposals and the earlier old-acro shadow comparison prerequisite. Independent hand-set thresholds start from live XC; agreed launch 20/32 km/h, 850 hPa 25/45, XC direction bands, combined height 500/300 m above launch, thermals 1.5/0.5 m/s, no standalone gust, upper-strength or shear penalty. Signed north component average at actual heights ≤2,000 m AMSL, max west across all three original levels; same daily/hourly thresholds and agreed linear penalties. Actual height data and implementation/safety handling must be checked. New first official baseline after separately authorised implementation and regression tests; archive old rules only. Summer 2026–27 separate pilot ratings/IGCs, future improvements evaluated time-gated against new baseline. Shear deferred until evidence. TODO 29 complete, 31–33 track remaining work; proposed 11:00–17:00 XC/acro window, separate XC validation (30). Live unchanged; TODO 25 remains main meteorological priority.
+**New hand-written acro design (finalised 2026-12-05; not implemented):** `design/acro_rules.md` replaces conflicting v3.2 proposals and the earlier old-acro shadow comparison prerequisite. Independent hand-set thresholds start from live XC; agreed launch 20/32 km/h, 850 hPa 25/45, XC direction bands, combined height 500/300 m above launch, thermals 1.5/0.5 m/s, no standalone gust, upper-strength or shear penalty. Signed north component average over the 900/850/800 hPa levels, max west across the same three levels, no geometric altitude cutoff (amended 2026-12-06); same daily/hourly thresholds and agreed linear penalties. Implementation/safety handling must be checked. New first official baseline after separately authorised implementation and regression tests; archive old rules only. Summer 2026–27 separate pilot ratings/IGCs, future improvements evaluated time-gated against new baseline. Shear deferred until evidence. TODO 29 complete, 31–33 track remaining work; proposed 11:00–17:00 XC/acro window, separate XC validation (30); since 2026-12-06 the approved design windows are the shared seasonal XC and acro windows (summer 11:00–17:00, autumn 11:00–16:00, winter 12:00–14:00, spring 11:00–17:00; not implemented, not validated). Live unchanged; TODO 25 remains main meteorological priority.
 
 ## 6. Pattern hunter — PLANNED, NOT BUILT
 
@@ -165,6 +167,8 @@ The provisional update targets are 06:00/18:00 Victorian local releases and 09:0
 ---
 
 ## 8. Dashboard — Built
+
+**Suspended view (2026-12-06, built, not yet live):** while the job is in collection-only mode the page is a plain notice (no scores, shows when the last real forecast was made and that its scores are out of date).
 
 **What it does.** A phone-friendly page (GitHub Pages, installable as an app) showing the next six days: XC % and acro %, an hourly strip, wind at each height, fronts, a plain-English summary, the Creo (beta) panel and a track record of the last 14 days.
 
@@ -204,6 +208,8 @@ The provisional update targets are 06:00/18:00 Victorian local releases and 09:0
 ---
 
 ## What happens next
+
+First your review of the collection-only change (2026-12-06), then the data foundation (TODO 25). While suspended, the weighting review due about 2026-12-26 does not run on that date (it can run later: it only reads the archive and observations, which keep being collected).
 
 Fixed dates already in `TODO.md`: about 2026-12-26 read the model-weighting review and decide; about 2026-12-28 run the Creo review; ask the Mystic station owner for readings. Nothing else is added here.
 

@@ -45,3 +45,8 @@ grading: {}                          # Phase 5
 model_weighting: equal       # kept on 'equal' (the old method) until the one-month review; all three blends are logged either way
 creo: paused                 # PAUSED 2026-12-01: Creo was trained on v3_pilot_rules scores; v3.1_pilot_rules changed the XC rule inputs (rule_gust gone, direction and xc_pct values differ). Back to 'on' after Creo is retrained on the new rules and corrections. 'paused' = no Creo prediction, log row or dashboard panel
 logged_rule_sets: [rules_v3.yaml]   # scored and logged daily beside the live rules.yaml (predictions/rules_side_by_side.csv); never shown or used live. Add the shadow set here when it exists.
+
+# What the daily job does (src/pgforecast/opmode.py). The GitHub variable OPERATING_MODE overrides this without a commit. Unset = forecasting.
+#   collection_only = only raw collection: forecast archive, model run log, BOM and Mystic stations, gap check; a "forecasting suspended" dashboard. No scoring, corrections, weighting review, valley-wind check, Creo, prediction logs or forecast pages.
+#   forecasting     = the full job, as before.
+operating_mode: collection_only      # approved by Fabian 2026-12-06 (backend-first development); set to forecasting to reactivate
