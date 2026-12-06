@@ -17,7 +17,7 @@ def main(site="bright", get=None, sleep=None, clock=None, base=None, live=False)
     cfg = yaml.safe_load((ROOT / "sites" / f"{site}.yaml").read_text())
     keys = list(cfg["points"]); latest, rows = rawarchive.read_model_runs(base / "model_runs")
     rec = rawarchive.build_record(site, cfg["points"], keys, receta.MODELS_DAILY, get or requests.get, sleep or time.sleep,
-                                  clock or (lambda: dt.datetime.now(dt.UTC)), latest, rows, receta.site(site).timezone)
+                                  clock or (lambda: dt.datetime.now(dt.UTC)), latest, rows, receta.site(site).timezone, schema_version=rawarchive.CURRENT_SCHEMA_VERSION)
     path = rawarchive.write_record(out, rec)
     summary = {m: r["outcome"] for m, r in rec["models"].items()}
     if path is None: print("an archive file for this instant already exists; not overwritten"); return 1

@@ -4,7 +4,7 @@ Isolated from the operational collector: this module only IMPORTS rawfetch's req
 run-log names. It changes neither. Nothing here is used by daily.yml, collect_forecasts.py or daily_forecast.py, and no existing reader reads its files (Stage 4).
 Output goes to <out>/stage1/raw_archive_v1/ (data/local_out/ or $PGFORECAST_OUT) and `safe_out_dir` refuses the operational archive folders and GitHub Actions.
 
-ARCHIVE FILE  <archive_time UTC>.json.gz (gzip JSON), schema "pgforecast.raw_model_archive" version 1 (SCHEMA_VERSION):
+ARCHIVE FILE  <archive_time UTC>.json.gz (gzip JSON), schema "pgforecast.raw_model_archive" version 1 or 2 (see SCHEMA VERSIONS below):
   schema, schema_version, site, provider, endpoint, archive_time_utc, archive_time_meaning, collector{name, stage},
   models{<model id>: MODEL RECORD}      one record per model, never merged, in the order collected
 MODEL RECORD
@@ -22,17 +22,23 @@ MODEL RECORD
             request_start_utc, response_complete_utc (of the attempt that returned `response`; null if none)}
   metadata_source{file, product_id, record (verbatim), problems[], flags[]}
 UNKNOWN = null (never a guess, never an empty string). All UTC strings are timezone-aware ISO 8601 ending in Z.
-Not in Stage 1: alignment of returned points with requested points (Stage 2), completeness classes (Stage 2), checksums / unique ids / recovery (Stage 3)."""
+SCHEMA VERSIONS  1 = the original Stage 1 layout (no explicit location IDs: entry 0 comes back without a location_id and the others carry their 0-based position; documented limitation).
+  2 = Stage 2 (2026-12-06): the request carries `location_id` (comma separated, same order as the coordinates, from pointids.POINT_IDS: permanent IDs, never derived from
+  the configuration order) and every requested_points item carries its `location_id`. Version 1 files stay readable and are never rewritten. build_record writes version
+  `schema_version` (default 1 so the Stage 1 behaviour and tests are unchanged); the local collector script passes CURRENT_SCHEMA_VERSION (2).
+Not here: alignment of returned points with requested points and completeness classes (Stage 2, closed 2026-12-07: rawalign.py, covmonitor.py; read-only on these files), checksums / unique ids / recovery (Stage 3, not started)."""
 import csv, datetime as dt, gzip, json, os, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 
-from . import rawfetch, receta
+from . import pointids, rawfetch, receta
 
 SCHEMA = "pgforecast.raw_model_archive"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 1                 # the version build_record writes by default (legacy Stage 1 layout)
+CURRENT_SCHEMA_VERSION = 2         # the version new local collections use (explicit location IDs)
+SUPPORTED_VERSIONS = (1, 2)
 PROVIDER = "open-meteo"
 COVERAGE_DAYS = 7
 END_NOTE = ("Open-Meteo's documentation (open-meteo.com/en/docs, read 2026-12-06) gives the format yyyy-mm-ddThh:mm but does NOT state whether end_hour is inclusive, "
@@ -145,10 +151,12 @@ def read_model_runs(runs_dir):
 
 
 # ---- the request and one model ----
-def request_params(pts, keys, model, cov):
+def request_params(pts, keys, model, cov, ids=None):
     """What the operational collector sends, except timezone = UTC and start_hour/end_hour (from `cov`) instead of forecast_days=7 (the intended Stage 1 changes)."""
-    return dict(latitude=",".join(str(pts[k]["lat"]) for k in keys), longitude=",".join(str(pts[k]["lon"]) for k in keys),
-                hourly=rawfetch.HOURLY, models=model, start_hour=cov["start_hour_sent"], end_hour=cov["end_hour_sent"], timezone=TIMEZONE, wind_speed_unit="kmh")
+    p = dict(latitude=",".join(str(pts[k]["lat"]) for k in keys), longitude=",".join(str(pts[k]["lon"]) for k in keys),
+             hourly=rawfetch.HOURLY, models=model, start_hour=cov["start_hour_sent"], end_hour=cov["end_hour_sent"], timezone=TIMEZONE, wind_speed_unit="kmh")
+    if ids is not None: p["location_id"] = ",".join(str(i) for i in ids)       # schema version 2: explicit, permanent IDs in coordinate order
+    return p
 
 
 def encode_body(content):
@@ -211,12 +219,12 @@ def attempt_body(model_record, n):
     return decode_body(b)
 
 
-def fetch_model_raw(model, pts, keys, get, sleep, clock, cov):
+def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None):
     """One model, same retry rules as rawfetch.fetch_model (4 tries, 60 s timeout, 10/20/30 s waits, an all-null 200 is not retried).
     Returns the model record without metadata fields. Never raises. Request start is read just before each request. response_complete_utc is set only when an HTTP response
     (any status) was received, just after it returned; when the request itself failed, failure_utc is set instead and response_complete_utc stays null.
     Every body received is kept on its attempt; the last 200 body is the model's `response` (its attempt then points to it instead of repeating the body)."""
-    params = request_params(pts, keys, model, cov); attempts = []; response = None; derived = None; outcome = "no_response"
+    params = request_params(pts, keys, model, cov, ids); attempts = []; response = None; derived = None; outcome = "no_response"
     for n in range(1, 5):
         start = clock(); entry = {"attempt": n, "request_start_utc": utc_str(start), "response_complete_utc": None, "failure_utc": None, "outcome": None,
                                   "http_status": None, "error_type": None, "error_text": None, "body": None}
@@ -238,24 +246,26 @@ def fetch_model_raw(model, pts, keys, get, sleep, clock, cov):
         if n < 4: sleep(10 * n)
     if response: attempts[response["attempt"] - 1]["body"] = {"stored_in": "response"}
     return {"model": model, "product_id": PRODUCT_IDS.get(model),
-            "request": {"endpoint": rawfetch.URL, "params": params, "requested_points": [{"id": k, "lat": pts[k]["lat"], "lon": pts[k]["lon"]} for k in keys], "coverage": cov},
+            "request": {"endpoint": rawfetch.URL, "params": params, "requested_points": [{"id": k, "lat": pts[k]["lat"], "lon": pts[k]["lon"], **({"location_id": ids[i]} if ids is not None else {})} for i, k in enumerate(keys)], "coverage": cov},
             "attempts": attempts, "outcome": outcome if response else "no_response", "response": response, "derived": derived if response else None}
 
 
-def build_record(site, pts, keys, models, get, sleep, clock, latest, log_rows, tz):
+def build_record(site, pts, keys, models, get, sleep, clock, latest, log_rows, tz, schema_version=SCHEMA_VERSION):
     """The whole archive document for one collection. Models are fetched one after another and kept apart; the coverage interval is fixed once, before the first request,
     so retries and later models cannot drift if the clock passes local midnight."""
+    if schema_version not in SUPPORTED_VERSIONS: raise ValueError(f"unsupported schema version {schema_version}")
+    ids = pointids.ids_for(keys) if schema_version == 2 else None          # raises before any request if a point has no registered ID
     cov = coverage_interval(clock(), tz); out = {}
     for m in models:
-        rec = fetch_model_raw(m, pts, keys, get, sleep, clock, cov)
+        rec = fetch_model_raw(m, pts, keys, get, sleep, clock, cov, ids)
         rep, src = reported_run_times(m, latest, log_rows)
         used = next((a for a in rec["attempts"] if rec["response"] and a["attempt"] == rec["response"]["attempt"]), None)
         rec["timestamps"] = {"confirmed_issue_time_utc": None, "confirmed_issue_time_note": CONFIRMED_NOTE, **rep,
                              "request_start_utc": used["request_start_utc"] if used else None, "response_complete_utc": used["response_complete_utc"] if used else None}
         rec["metadata_source"] = src; out[m] = rec
-    return {"schema": SCHEMA, "schema_version": SCHEMA_VERSION, "site": site, "provider": PROVIDER, "endpoint": rawfetch.URL,
+    return {"schema": SCHEMA, "schema_version": schema_version, "site": site, "provider": PROVIDER, "endpoint": rawfetch.URL,
             "archive_time_utc": utc_str(clock()), "archive_time_meaning": ARCHIVE_TIME_MEANING, "coverage": cov,
-            "collector": {"name": "pgforecast.rawarchive", "stage": 1}, "models": out}
+            "collector": {"name": "pgforecast.rawarchive", "stage": 1 if schema_version == 1 else 2}, "models": out}
 
 
 def write_record(arch_dir, record, root=REPO_ROOT):
@@ -274,5 +284,5 @@ def write_record(arch_dir, record, root=REPO_ROOT):
 def read_record(path):
     """Read a Stage 1 file back, refusing other schemas or versions."""
     with gzip.open(path, "rt", encoding="utf-8") as f: d = json.load(f)
-    if d.get("schema") != SCHEMA or d.get("schema_version") != SCHEMA_VERSION: raise ValueError(f"not a {SCHEMA} v{SCHEMA_VERSION} file")
+    if d.get("schema") != SCHEMA or d.get("schema_version") not in SUPPORTED_VERSIONS: raise ValueError(f"not a {SCHEMA} v{'/'.join(map(str, SUPPORTED_VERSIONS))} file")
     return d
