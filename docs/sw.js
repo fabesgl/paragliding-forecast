@@ -3,7 +3,7 @@
 //   The request revalidates with the server (no stale browser-cache copy). If the network is slow (>3.5 s) or down, the cached copy is shown,
 //   and a slow response still updates the cache in the background for next time.
 // Icons and the manifest: cache first (they rarely change).
-const CACHE = "mystic-v1";
+const CACHE = "mystic-v2";                                   // renamed 2026-12-06 so every cached forecast page and forecast.json of the old cache is deleted when this worker activates (forecasting suspended)
 const SCOPE = self.registration.scope;                       // e.g. https://user.github.io/paragliding-forecast/
 const PAGE = new URL("./", SCOPE).href;
 const PRECACHE = ["./", "manifest.webmanifest", "forecast.json", "icons/icon-192.png", "icons/icon-512.png", "icons/maskable-192.png",
