@@ -1,6 +1,6 @@
 # Pilot logbook and integrated paragliding platform — design record
 
-Status: **product design approved by Fabian 2026-12-07. Documentation only. Nothing is designed in detail, built, deployed or activated.** The next action is a design task (section 6), for Fabian's approval.
+Status: **product design approved by Fabian 2026-12-07. Documentation only. Nothing is designed in detail, built, deployed or activated.** Final product-scope decisions 14.2 to 14.5 (flight classification, flight sharing, commercial model and data contribution, XContest integration) were approved 2026-12-07 and supersede earlier wording below where marked. Technical selections and a staged development sequence were also approved 2026-12-07 (`design/pilot_logbook_architecture.md`; not implemented, not validated). The next action is in section 6.
 
 This is an expansion of the long-term product vision. It does not change the current development direction (data foundation, TODO 25 research, acro evidence collection). **The logbook is developed independently of the forecasting engine** and of the current collection-integrity work.
 
@@ -40,10 +40,10 @@ Each item carries one status:
 - Pilots can update their experience.
 - Avoid double-counting hours when historical flights are imported.
 
-### 2.3 Personal logbook and XContest — Approved; XContest submission Conditional
+### 2.3 Personal logbook and XContest — Approved; XContest integration Deferred
 - Private personal flight logbook.
-- Optional simultaneous IGC submission to XContest. **Conditional** on an authorised integration being available.
-- Explicit pilot consent for each kind of external submission.
+- **Deferred until after the initial release (decision 14.5, 2026-12-07; replaces "optional simultaneous IGC submission, Conditional").** Pilots can upload their IGC files to the logbook and to XContest independently.
+- A future integration needs an officially authorised method and explicit pilot permission. **Whether an authorised integration exists is unverified.**
 - XContest passwords are never stored.
 - No automated fetching from XContest and no unauthorised browser automation (existing standing rule).
 
@@ -85,10 +85,15 @@ The standard feedback form stays short: about 30 seconds, excluding uploads.
 - Provenance and missing information are recorded.
 
 ### 2.8 Data contribution — Approved; legal review Conditional
-- Permission to use contributed flight data and feedback to improve the forecast is a condition of using the free logbook. This is explained clearly **before registration**.
+- **Commercial model (decision 14.4, 2026-12-07; replaces "a condition of using the free logbook").** Access is free initially, while the product is validated. The long-term commercial intention is a monthly subscription. **Pricing, subscription features and commercial release timing are undecided.** The logbook is **not** described as permanently free in exchange for data.
+- Commercial terms are kept separate from data-contribution agreements.
+- A **versioned data-contribution agreement** is part of account registration (Stage 3); the agreement version and acceptance date are recorded. How the data will be used is explained transparently **before registration**.
+- **Data-contribution permission does not independently authorise model training.** Training use needs the separate approval and validation in section 3.
+- **Unresolved:** whether data contribution stays mandatory for future paying subscribers.
+- Payment processing and subscription management are deferred until the core product is validated. No payment infrastructure is installed or integrated initially.
 - Individual feedback ratings stay optional.
 - Personal information and individual flight tracks stay private.
-- **Conditional:** privacy terms and applicable legal requirements must be reviewed before any public release.
+- **Conditional:** a legal and privacy review is required **before accepting real pilot registrations**, and privacy terms and applicable legal requirements must be reviewed before any public release.
 
 ### 2.9 Weather-adjusted personal progression — Approved; Dependent
 - Pilots can compare their own performance across historically comparable weather.
@@ -100,11 +105,13 @@ The standard feedback form stays short: about 30 seconds, excluding uploads.
 ### 2.10 Pilot comparisons — Deferred
 Anonymous comparisons between pilots are a possible future feature. Not part of the initial implementation scope.
 
-### 2.11 Automatic flight classification — Approved; use for training Conditional
-- Obvious XC and acro flights are categorised automatically.
+### 2.11 Flight classification — Approved; automatic classification placed in Stage 7; use for training Conditional
+- **Manual XC and acro classification is available during initial flight logging** (decision 14.2, 2026-12-07).
+- **Automatic classification is implemented in Stage 7**, after the flight measurements are validated. Obvious XC and acro flights are then categorised automatically.
 - Pilots can confirm or correct each classification.
 - Uncertain, unconfirmed flights stay uncategorised.
-- Automatic and pilot-confirmed classifications are stored as different things.
+- Automatic (inferred) and pilot-confirmed classifications are stored as different things and stay distinguishable.
+- **No inferred classification enters forecasting training without separate validation and approval.**
 - **Conditional:** classification accuracy must be validated before any inferred label is used for training.
 
 ### 2.12 Historical weather replay — Approved; Dependent
@@ -115,12 +122,11 @@ Anonymous comparisons between pilots are a possible future feature. Not part of 
 
 ### 2.13 Privacy — Approved
 - Profiles, flights, statistics and feedback are private by default.
-- Pilots control optional sharing of individual flights and selected information.
-- Shareable flight links are revocable.
-- Sharing never exposes unrelated private account information.
+- Flight records stay private by default.
+- **Deferred until after the initial release (decision 14.3, 2026-12-07):** public flight sharing, public profiles and revocable sharing links. When they are built: pilots control optional sharing of individual flights and selected information, shareable links are revocable, and sharing never exposes unrelated private account information.
 
 ### 2.14 Data ownership — Approved; policies Conditional
-- Pilots can export their original IGC files, flight history, statistics and feedback.
+- Pilots can export their original IGC files, flight history, statistics and feedback. **Data export is part of the initial release** (decision 14.3).
 - Pilots can delete individual records or whole accounts.
 - **Conditional:** backup retention, deletion and trained-model data handling policies must be defined and transparent before release.
 - **Deleting a record does not promise to remove its influence from an already-trained model.** This must not be promised anywhere.
@@ -131,14 +137,18 @@ One application covering before, during and after flying, with one integrated us
 - Current product design (Approved): site-specific forecasting; personal flight logbook; historical weather analysis; weather-adjusted personal progression.
 - Future expansion (Deferred): XCTrack-style navigation; variometer and flight instruments; GPS flight recording; route planning, waypoints and airspace warnings; direct transfer of recorded flights into the logbook.
 - Flight instruments and navigation need independent safety, offline-function and reliability validation before any release.
-- Intended hosting direction: self-hosted private infrastructure. Foundational architecture is approved (`design/pilot_logbook_architecture.md`, 2026-12-07). Specific software selections, detailed configuration and technical validation remain outstanding.
+- Intended hosting direction: self-hosted private infrastructure. Foundational architecture is approved (`design/pilot_logbook_architecture.md`, 2026-12-07). Technical selections were approved 2026-12-07 as directions subject to validation; detailed configuration and technical validation remain outstanding.
 
 ## 3. Dependencies
 
 | Feature | Depends on |
 |---|---|
 | Logbook, accounts, feedback, imports, export/delete | Nothing in the forecasting engine; its own architecture design (section 6) and legal/privacy review before public release |
-| XContest submission | An authorised integration being available; pilot consent |
+| XContest integration | Deferred until after the initial release; an officially authorised method (availability unverified) and explicit pilot permission |
+| Public sharing, public profiles, revocable links | Deferred until after the initial release |
+| Real pilot registrations | Legal and privacy review; versioned data-contribution agreement (Stage 3) |
+| Payment processing, subscriptions | Core product validated first; pricing and timing undecided |
+| Automatic classification | Stage 7, after the flight measurements are validated; pilot confirmation |
 | Training use of feedback, imports or inferred classifications | Separate approval, coverage and selection-bias review, classification accuracy validation |
 | Historical weather replay | Validated weather data foundation (TODO 25) |
 | Weather-adjusted progression | Validated weather-analysis methodology (Pattern Hunter, local atmospheric data) |
@@ -151,12 +161,14 @@ Related existing items: TODO 5 (logbook), TODO 32 (summer acro evidence: Fabian'
 
 Anonymous pilot comparisons; XCTrack-style navigation, variometer and instruments, GPS flight recording, route planning, waypoints and airspace warnings, direct transfer of recorded flights.
 
+**Also excluded from the initial implementation (2026-12-07; the product requirements above are not removed):** maps and terrain visualisation, offline functionality, native mobile applications, live forecasting integration, weather replay, weather-adjusted progression and any XContest integration. **Also deferred until after the initial release (14.3 to 14.5):** public flight sharing, public profiles, revocable sharing links, and payment processing and subscription management. Their status stays as given in section 2 (Approved, Conditional, Dependent or Deferred); where the implementation stage is unresolved, the architecture record says so (`design/pilot_logbook_architecture.md` section 5). Placement of the features that the first sequence left open (decisions 14.2 to 14.4): manual classification from first flight logging, automatic classification in Stage 7, the versioned data-contribution agreement in Stage 3; sharing and XContest are deferred beyond the initial release.
+
 ## 5. Unresolved design questions
 
 1. Exact wording of the 1–5 scales for the four XC ratings and the new launching-difficulty rating (the three acro scales are already defined in `design/acro_rules.md`).
 2. Whether launching difficulty needs a definition that separates wind strength, direction, terrain and crowding.
-3. Which XContest integration, if any, is authorised, and its terms.
-4. Technologies, authentication, database architecture, deployment and backup design.
+3. Whether an officially authorised XContest integration exists (unverified) and its terms. Deferred until after the initial release.
+4. Detailed schema, deployment, backup frequency, retention and recovery targets, and technical validation of the selected technologies (directions approved 2026-12-07; see the architecture record).
 5. Privacy terms, applicable law, consent wording, minimum age, and the retention, deletion and trained-model policies.
 6. How hours entered by a pilot are reconciled with hours derived from imported flights (the double-counting rule).
 7. Duplicate-flight detection rule (same pilot, different devices or file formats).
@@ -164,12 +176,18 @@ Anonymous pilot comparisons; XCTrack-style navigation, variometer and instrument
 9. Automatic classification method and its validation design for XC and acro flights.
 10. How the logbook's data would ever be admitted to training: coverage, selection bias, time-gating, and the separate approval step.
 11. Relationship to the existing local IGC import (`scripts/import_igc.py`, `igc_files/<pilot>/`): the logbook is a separate product; no migration is decided.
+12. Pricing, subscription features and commercial release timing.
+13. Whether data contribution remains mandatory for future paying subscribers.
+14. Wording of the versioned data-contribution agreement, and the legal and privacy review required before real registrations.
+15. When, after the initial release, public sharing and XContest integration are scheduled.
 
 ## 6. Next action
 
-Foundational architecture decisions were approved 2026-12-07 and are recorded in `design/pilot_logbook_architecture.md` (not implemented, not technically validated). The next task is technical research and stack feasibility evaluation, then a staged implementation plan (dependencies, acceptance criteria, tests, rollback) for Fabian's approval. No implementation before that approval. See TODO 5 (cross-reference TODO 32).
+Foundational architecture decisions and a second round of technical selections, deferred scope and a development sequence were approved 2026-12-07 and are recorded in `design/pilot_logbook_architecture.md` (not implemented, not technically validated). The next actionable task is **Stage 1 — technical feasibility testing and laptop resource assessment**. **Stage 1 is not authorised by the documentation record**; it needs Fabian's separate approval. No implementation before the staged plan is approved. See TODO 5 (cross-reference TODO 32).
 
 ## 7. Record
 
 - 2026-12-07 — product design decisions 1–15 approved by Fabian; documentation-only update (this file, DECISIONS.md, PLANS.md, TODO.md, CLAUDE.md). No code, configuration, workflow, SPEC.md or data change.
 - 2026-12-07 — foundational architecture decisions 1–15 approved; see `design/pilot_logbook_architecture.md`. Product decisions above are unchanged.
+- 2026-12-07 — technical selections, deferred scope and development sequence approved; recorded in `design/pilot_logbook_architecture.md`. Product decisions above are unchanged; the initial-scope exclusions in section 4 are additions, not removals. Documentation only; not committed.
+- 2026-12-07 — final product-scope decisions 14.2 (classification), 14.3 (sharing), 14.4 (commercial model and data contribution) and 14.5 (XContest) approved. They supersede the earlier wording on a free logbook as a condition of use, simultaneous XContest submission, and revocable sharing links in the initial scope. Other product decisions unchanged. Documentation only.
