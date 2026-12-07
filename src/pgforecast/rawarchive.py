@@ -26,8 +26,11 @@ SCHEMA VERSIONS  1 = the original Stage 1 layout (no explicit location IDs: entr
   2 = Stage 2 (2026-12-06): the request carries `location_id` (comma separated, same order as the coordinates, from pointids.POINT_IDS: permanent IDs, never derived from
   the configuration order) and every requested_points item carries its `location_id`. Version 1 files stay readable and are never rewritten. build_record writes version
   `schema_version` (default 1 so the Stage 1 behaviour and tests are unchanged); the local collector script passes CURRENT_SCHEMA_VERSION (2).
-Not here: alignment of returned points with requested points and completeness classes (Stage 2, closed 2026-12-07: rawalign.py, covmonitor.py; read-only on these files), checksums / unique ids / recovery (Stage 3, not started)."""
-import csv, datetime as dt, gzip, json, os, time
+  3 = Stage 3 (2026-12-07, local, not deployed): written ONLY by archivestore.py (unique id, journal, checksums, recovery; its docstring is the schema addendum). Same model
+  records as version 2 plus `sha256` on every body block, and top-level `archive_id` and `collection`. read_record refuses version 3: use archivestore.read_verified.
+Not here: alignment of returned points with requested points and completeness classes (Stage 2, closed 2026-12-07: rawalign.py, covmonitor.py; read-only on these files); unique ids,
+checksums, verification and recovery (Stage 3: archivestore.py)."""
+import csv, datetime as dt, gzip, hashlib, json, os, time
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -206,9 +209,12 @@ def derive(body_bytes):
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError): return None, "received_unparsable"
 
 
-def body_block(content):
+def body_block(content, hash_body=False):
+    """{body_encoding, body, body_bytes} (+ sha256 of the received bytes, computed here before anything is saved, when hash_body: schema version 3)."""
     enc, body = encode_body(content)
-    return {"body_encoding": enc, "body": body, "body_bytes": len(content)}
+    out = {"body_encoding": enc, "body": body, "body_bytes": len(content)}
+    if hash_body: out["sha256"] = hashlib.sha256(content).hexdigest()
+    return out
 
 
 def attempt_body(model_record, n):
@@ -219,11 +225,13 @@ def attempt_body(model_record, n):
     return decode_body(b)
 
 
-def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None):
+def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None, on_attempt=None, hash_bodies=False):
     """One model, same retry rules as rawfetch.fetch_model (4 tries, 60 s timeout, 10/20/30 s waits, an all-null 200 is not retried).
-    Returns the model record without metadata fields. Never raises. Request start is read just before each request. response_complete_utc is set only when an HTTP response
-    (any status) was received, just after it returned; when the request itself failed, failure_utc is set instead and response_complete_utc stays null.
-    Every body received is kept on its attempt; the last 200 body is the model's `response` (its attempt then points to it instead of repeating the body)."""
+    Returns the model record without metadata fields. Never raises for the request errors it knows (requests errors, ValueError, KeyError, TypeError). Request start is read just
+    before each request. response_complete_utc is set only when an HTTP response (any status) was received, just after it returned; when the request itself failed, failure_utc is
+    set instead and response_complete_utc stays null. Every body received is kept on its attempt; the last 200 body is the model's `response` (its attempt then points to it).
+    Stage 3 (archivestore): `on_attempt(entry)` is called as soon as each attempt has ended, before any retry wait, so the attempt can be stored durably at once; `hash_bodies`
+    adds the SHA-256 of each received body. Both default off, so version 1/2 records are unchanged."""
     params = request_params(pts, keys, model, cov, ids); attempts = []; response = None; derived = None; outcome = "no_response"
     for n in range(1, 5):
         start = clock(); entry = {"attempt": n, "request_start_utc": utc_str(start), "response_complete_utc": None, "failure_utc": None, "outcome": None,
@@ -233,7 +241,7 @@ def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None):
             r = get(rawfetch.URL, timeout=60, params=dict(params))
             done = clock(); entry["response_complete_utc"] = utc_str(done); entry["http_status"] = r.status_code
             content = r.content if isinstance(getattr(r, "content", None), bytes) else str(r.text).encode("utf-8")
-            entry["body"] = body_block(content)
+            entry["body"] = body_block(content, hash_bodies)
             if r.status_code == 200:
                 response = {"attempt": n, "http_status": 200, **entry["body"]}
                 derived, outcome = derive(content); entry["outcome"] = outcome
@@ -242,6 +250,7 @@ def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None):
             else: entry["outcome"] = "http_error"; entry["error_text"] = str(r.text)[:MAX_ERROR_TEXT]
         except (requests.RequestException, ValueError, KeyError, TypeError) as e:
             entry["failure_utc"] = utc_str(clock()); entry["outcome"] = "exception"; entry["error_type"] = type(e).__name__
+        if on_attempt is not None: on_attempt(entry)
         if not retry: break
         if n < 4: sleep(10 * n)
     if response: attempts[response["attempt"] - 1]["body"] = {"stored_in": "response"}
@@ -269,20 +278,31 @@ def build_record(site, pts, keys, models, get, sleep, clock, latest, log_rows, t
 
 
 def write_record(arch_dir, record, root=REPO_ROOT):
-    """Atomic-by-rename write; never overwrites. Returns the path or None if that archive time already has a file. (Verification and recovery are Stage 3.)
+    """Version 1/2 writer (kept for compatibility and tests; new collections use archivestore, schema version 3). Never overwrites: the file is written to a unique temporary
+    name in the same folder (O_EXCL), flushed and fsync'd, then given its final name with os.link, which fails atomically if the name exists (Stage 3 decision 2; it replaced
+    a check-then-os.replace that two writers could race). Returns the path or None if that archive time already has a file. No checksum: that is schema version 3 only.
     The resolved directory is checked against the operational folders of `root` before it is created and again after, so no symbolic link can redirect the write."""
+    import tempfile
     arch_dir = check_resolved(arch_dir, root); arch_dir.mkdir(parents=True, exist_ok=True); check_resolved(arch_dir, root)
     stamp = parse_utc(record["archive_time_utc"]).strftime("%Y-%m-%dT%H%M%S.%fZ")
     path = arch_dir / f"{stamp}.json.gz"
-    if path.exists(): return None
-    tmp = path.with_name(path.name + ".part")
-    with gzip.open(tmp, "wt", encoding="utf-8") as f: json.dump(record, f, separators=(",", ":"), ensure_ascii=False)
-    os.replace(tmp, path)
-    return path
+    fd, tmp = tempfile.mkstemp(dir=arch_dir, prefix="." + path.name + ".", suffix=".part")
+    try:
+        with os.fdopen(fd, "wb") as raw:
+            with gzip.GzipFile(filename=path.name, mode="wb", fileobj=raw) as gz: gz.write(json.dumps(record, separators=(",", ":"), ensure_ascii=False).encode("utf-8"))
+            raw.flush(); os.fsync(raw.fileno())
+        try: os.link(tmp, path)
+        except FileExistsError: return None
+        return path
+    finally:
+        try: os.unlink(tmp)
+        except FileNotFoundError: pass
 
 
 def read_record(path):
-    """Read a Stage 1 file back, refusing other schemas or versions."""
+    """Read a version 1/2 file back (the compatibility path: these files have no collection-time checksum and are never reported as Stage 3 verified), refusing other schemas
+    or versions. Version 3 files are refused here on purpose: they may only be read through archivestore.read_verified, which checks their separate checksum record."""
     with gzip.open(path, "rt", encoding="utf-8") as f: d = json.load(f)
+    if d.get("schema") == SCHEMA and d.get("schema_version") == 3: raise ValueError("schema version 3 archive: read it with archivestore.read_verified (checksum verification)")
     if d.get("schema") != SCHEMA or d.get("schema_version") not in SUPPORTED_VERSIONS: raise ValueError(f"not a {SCHEMA} v{'/'.join(map(str, SUPPORTED_VERSIONS))} file")
     return d

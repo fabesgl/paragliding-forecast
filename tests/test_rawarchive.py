@@ -399,10 +399,18 @@ class SchemaAndIsolation(unittest.TestCase):
         out = Path(tempfile.mkdtemp()); (out / "model_runs").mkdir()
         (out / "model_runs" / "latest.json").write_text(json.dumps({"ncep_gfs025": {"run_init_utc": "2026-12-06T00:00Z", "available_utc": "2026-12-06T06:33Z", "status": "newest"}}))
         before = (out / "model_runs" / "latest.json").read_bytes()
-        rc = self.run_script(out, get=getter(lambda m, p: Resp(body(m))))
-        self.assertEqual(rc, 0); self.assertEqual(sorted(p.name for p in out.iterdir()), ["model_runs", "stage1"]); self.assertEqual((out / "model_runs" / "latest.json").read_bytes(), before)
-        files = list((out / "stage1" / "raw_archive_v1").iterdir()); self.assertEqual(len(files), 1)
-        self.assertEqual(RA.read_record(files[0])["models"]["gfs_seamless"]["timestamps"]["reported_init_time"]["utc"], "2026-12-06T00:00:00.000000Z")
+        from tests.test_stage3 import responder
+        rc = self.run_script(out, get=responder(None))
+        # ADJUSTED 2026-12-07 for the approved Stage 3 storage format (decisions 1-3): the script now writes schema version 3 under <out>/stage3/ (was <out>/stage1/raw_archive_v1/).
+        # Same protections: only its own folder plus the untouched model_runs; exactly one archive; reported metadata read from model_runs; and now also checksum-verified.
+        # ADJUSTED AGAIN 2026-12-07 (Stage 3 verification finding C): exit 0 now also requires usable weather (unchanged Stage 2 classes), and the old 3-hour stub body is
+        # correctly classed failed (exit 1). The INPUT was changed to complete simulated weather (the Stage 3 fixture); the assertion rc == 0 is unchanged.
+        from pgforecast import archivestore as AS
+        self.assertEqual(rc, 0); self.assertEqual(sorted(p.name for p in out.iterdir()), ["model_runs", "stage3"]); self.assertEqual((out / "model_runs" / "latest.json").read_bytes(), before)
+        arch, other = AS.list_published(out / "stage3" / "raw_archive_v3"); self.assertEqual(len(arch), 1); self.assertEqual(len(other), 0)
+        self.assertEqual(sorted(p.name for p in (out / "stage3" / "raw_archive_v3").iterdir()), sorted([arch[0].name, arch[0].name + ".sha256"]))
+        self.assertEqual(list((out / "stage3" / "work").iterdir()), [])                                                      # journal removed after verified publication
+        self.assertEqual(AS.read_verified(arch[0])["models"]["gfs_seamless"]["timestamps"]["reported_init_time"]["utc"], "2026-12-06T00:00:00.000000Z")
     def test_script_makes_no_live_request_without_flag_and_refuses_ops_dirs(self):
         out = Path(tempfile.mkdtemp())
         with mock.patch("requests.get", side_effect=AssertionError("live request")): self.assertEqual(self.run_script(out), 2)

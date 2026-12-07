@@ -22,7 +22,10 @@ DAY (a QUALIFYING DAY): the calendar day is the site's local day of the collecti
  So repeated assessments or several collections on one day count once, failed requests and ambiguous responses never count, and missing days interrupt (never extend) a run.
 RUN: consecutive calendar days with the SAME state, different from the expected one. When a run reaches the threshold (DEFAULT_THRESHOLD_DAYS = 7, configurable) the change is flagged
  for review (`flags`); shorter deviating runs are listed under `watching`. Seven days is a review trigger, not proof that a variable is permanently available or removed.
-STATE FILE: {"state_version", "archives": {archive_time_utc: observation}}. Keyed by archive, so replaying an archive replaces its own entry and never duplicates evidence; streaks and flags
+SUSPENDED EVIDENCE (Stage 3 correction A, 2026-12-07): `suspended` {archive key: why, source file, quarantine} lists archives whose source can no longer be verified; their observations
+ are kept in `archives` for traceability but count for nothing (active_archives) and are never reactivated automatically. The key is absent when nothing is suspended.
+STATE FILE: {"state_version", "archives": {archive key: observation}, ["suspended": {...}]}; the key is archive_time_utc for version 1/2 archives and the uuid4 archive_id for version 3 (Stage 3,
+ 2026-12-07: distinct collections with identical timestamps stay distinct). Keyed by archive, so replaying an archive replaces its own entry and never duplicates evidence; streaks and flags
  are recomputed from the stored observations every time (nothing cumulative is kept)."""
 import datetime as dt, json
 from pathlib import Path
@@ -109,24 +112,64 @@ def observe(assessment):
         items, why, loc = observe_model(m, ma)
         dev = sorted(i for i, s in items.items() if s != expected(m, i))
         models[m] = {"items": items, "ambiguous": why, "deviations": dev, "locations": loc, "unknown_locations": sorted(p for p, x in loc.items() if x != "clean")}
-    return {"archive_id": src["archive_time_utc"], "day": cov.get("first_local_day"), "assessment_version": assessment["assessment_version"],
-            "coverage_register_version": assessment["coverage_register_version"], "source_sha256": src.get("sha256"), "models": models}
+    obs = {"archive_id": archive_key(src), "day": cov.get("first_local_day"), "assessment_version": assessment["assessment_version"],
+           "coverage_register_version": assessment["coverage_register_version"], "source_sha256": src.get("sha256"), "models": models}
+    if src.get("schema_version", 0) >= 3: obs["identity_basis"] = "archive_id (uuid4, Stage 3)"; obs["archive_time_utc"] = src.get("archive_time_utc")
+    return obs
+
+
+def archive_key(src):
+    """The evidence key of one archive. Version 3 (Stage 3): its uuid4 `archive_id`, so distinct collections with identical timestamps stay distinct and a replay or a repeated
+    recovery of one archive replaces its own entry. Version 1/2: `archive_time_utc` as before (unchanged keys; no id is invented for them). No identity -> ValueError."""
+    if src.get("schema_version", 0) >= 3:
+        if not isinstance(src.get("archive_id"), str) or not src["archive_id"]: raise ValueError("version 3 assessment without archive_id")
+        return src["archive_id"]
+    if not isinstance(src.get("archive_time_utc"), str) or not src["archive_time_utc"]: raise ValueError("assessment without archive identity")
+    return src["archive_time_utc"]
 
 
 def new_state(): return {"state_version": STATE_VERSION, "archives": {}}
 
 
 def add(state, obs):
-    """Idempotent: the observation replaces the entry with the same archive_id. Returns True if the stored state changed. An observation without a day cannot be used and is refused."""
+    """Idempotent: the observation replaces the entry with the same archive_id. Returns True if the stored state changed. An observation without a day cannot be used and is refused.
+    Evidence of a SUSPENDED archive is never replaced or reactivated here (returns False): reinstating it is a manual decision."""
     if not obs.get("day"): raise ValueError("observation has no calendar day")
+    if obs["archive_id"] in state.get("suspended", {}): return False
     if state["archives"].get(obs["archive_id"]) == obs: return False
     state["archives"][obs["archive_id"]] = obs; return True
 
 
+def suspend(state, key, info):
+    """Mark the evidence of one archive as SUSPENDED (Stage 3 correction A, 2026-12-07): its source archive can no longer be verified (failed verification after it was
+    assessed, or it is missing). The observation stays in `archives` unchanged (traceability; the earlier values are not assumed wrong) but no longer counts in day states,
+    runs or flags. Persistent (stored in the state file); never lifted automatically. Returns True if the state changed. The key `suspended` is written only when used, so
+    states without suspensions keep their earlier bytes."""
+    sus = state.setdefault("suspended", {})
+    if key in sus: return False
+    sus[key] = info; return True
+
+
+def mark_untrusted(state, problems, utc):
+    """Persistent marker (final verification corrections, 2026-12-07): reconciliation of assessment flags and suspensions could not be completed, so this state cannot be
+    trusted. Removed by clear_untrusted once a later run completes it. Absent when there is no problem."""
+    state["reconciliation"] = {"complete": False, "problems": sorted(problems), "since_utc": state.get("reconciliation", {}).get("since_utc", utc)}
+
+
+def clear_untrusted(state):
+    return state.pop("reconciliation", None) is not None
+
+
+def active_archives(state):
+    """The observations that count: every stored observation except the suspended ones."""
+    sus = state.get("suspended", {})
+    return {k: o for k, o in state["archives"].items() if k not in sus}
+
+
 def day_states(state):
-    """{(model, item): {day: state or 'inconsistent'}} from every stored observation (ambiguous models contribute nothing)."""
+    """{(model, item): {day: state or 'inconsistent'}} from every ACTIVE stored observation (ambiguous models and suspended archives contribute nothing)."""
     raw = {}
-    for o in state["archives"].values():
+    for o in active_archives(state).values():
         for m, mo in o["models"].items():
             for item, s in mo["items"].items(): raw.setdefault((m, item), {}).setdefault(o["day"], []).append(s)
     return {k: {d: (v[0] if len(set(v)) == 1 and v[0] != "mixed" else "inconsistent") for d, v in days.items()} for k, days in raw.items()}
@@ -150,7 +193,7 @@ def review(state, threshold_days=DEFAULT_THRESHOLD_DAYS):
                 rec["action"] = "MANUAL REVIEW: nothing was changed; the register and all inputs are untouched"; flags.append(rec)
             else: watching.append(rec)
             i = j + 1
-    return {"threshold_days": threshold_days, "register_version": reg.REGISTER_VERSION, "flags": flags, "watching": watching}
+    return {"threshold_days": threshold_days, "register_version": reg.REGISTER_VERSION, "flags": flags, "watching": watching, "suspended": len(state.get("suspended", {}))}
 
 
 def read_state(path):
@@ -161,6 +204,12 @@ def read_state(path):
 
 
 def write_state(path, state):
-    """Deterministic JSON; atomic by rename."""
-    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True); tmp = path.with_name(path.name + ".part")
-    tmp.write_text(json.dumps(state, indent=1, sort_keys=True)); tmp.replace(path)
+    """Deterministic JSON; atomic by rename from a UNIQUE temporary file (two writers never share a temporary name; Stage 3). The caller serialises read-modify-write."""
+    import os, tempfile
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix="." + path.name + ".", suffix=".part")
+    try:
+        with os.fdopen(fd, "w") as f: f.write(json.dumps(state, indent=1, sort_keys=True)); f.flush(); os.fsync(f.fileno())
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp): os.unlink(tmp)

@@ -24,3 +24,13 @@ xcontest_pages/
 # IGC flight tracks from pilots (personal data, never commit)
 igc_files/
 *.igc
+
+# Collection-integrity Stage 3 (local development output, 2026-12-07): temporary, interrupted-collection and isolated files never enter Git.
+# Scoped to the development folders so the operational job's `git add` is unchanged. Verified archives in stage3/raw_archive_v3/ stay eligible (still under data/ by default).
+**/stage1/**/*.part
+**/stage2/**/*.part
+**/stage2/monitoring/.lock
+**/stage3/**/*.part
+**/stage3/work/**
+**/stage3/quarantine/**
+**/stage3/recovered/**

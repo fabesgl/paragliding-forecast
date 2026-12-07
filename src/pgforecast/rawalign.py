@@ -1,6 +1,7 @@
 """Collection-integrity Stage 2 (CLOSED 2026-12-07 after independent verification; local and read-only, committed as a Git checkpoint, NOT deployed, not in the daily job): align a Stage 1 raw archive record by validated UTC time and requested point id, and classify completeness.
 
-Input: a Stage 1 record (rawarchive.read_record). Output: an assessment dict (plus aligned values on request). Read-only: it never changes the record, never makes a request,
+Input: a version 1/2 record (rawarchive.read_record) or a version 3 record read and checksum-verified by archivestore.read_verified (Stage 3, 2026-12-07; same identity rules as
+version 2; refused unless the caller marks it verified). Output: an assessment dict (plus aligned values on request). Read-only: it never changes the record, never makes a request,
 and is not used by any operational script. It RE-PARSES each model's original response body (rawarchive.decode_body) and does not trust `derived`.
 
 ALIGNMENT RULES
@@ -38,6 +39,7 @@ import datetime as dt, json, math
 from . import coverage_register, pointids, rawarchive
 
 STAGE2_VERSION = 3
+ASSESSABLE_VERSIONS = (1, 2, 3)  # 3 = Stage 3 archives; the caller must have read them with archivestore.read_verified (checksum verified)
 COORD_TOL_DEG = 0.25       # largest observed offset between a requested point and its returned grid cell is about 0.13 deg (ECMWF 0.25 deg grid); 0.25 leaves room, not a free pass
 KNOWN_LIMITATIONS = coverage_register.unavailable_map()      # expectations from the versioned register (observed, not proven permanent)
 HOUR = dt.timedelta(hours=1)
@@ -145,7 +147,7 @@ def identify_v2(entries, requested):
 
 
 def identify(entries, requested, schema_version=1):
-    return (identify_v2 if schema_version == 2 else identify_v1)(entries, requested)
+    return (identify_v2 if schema_version >= 2 else identify_v1)(entries, requested)       # version 3 (Stage 3) uses the version 2 explicit-ID rules unchanged
 
 
 def _classify_cells(n_ok, n_expected):
@@ -255,7 +257,7 @@ def assess_model(rec, want_values=False, schema_version=1):
         return out, aligned
     if rec["response"] is None: return fail("no response received (outcome no_response)")
     if not exp or cprob: return fail("coverage interval invalid or inconsistent: " + "; ".join(cprob))
-    if schema_version == 2:
+    if schema_version >= 2:
         reg = pointids.POINT_IDS; ids = [p.get("location_id") for p in reqd]
         if any(type(i) is not int for i in ids) or len(set(ids)) != len(ids): return fail("version 2 record: requested location IDs missing, non-integer or duplicated")
         wrong = [p["id"] for p in reqd if reg.get(p["id"]) != p["location_id"]]
@@ -268,7 +270,7 @@ def assess_model(rec, want_values=False, schema_version=1):
     variables = [v for v in rec["request"]["params"]["hourly"].split(",") if v]
     limits = set(KNOWN_LIMITATIONS.get(rec["model"], ()))
     mapping, per, missing, bad = identify(entries, reqd, schema_version)
-    out["identity"] = {"method": "explicit location_id" if schema_version == 2 else "v1: location_id by position/elimination", "entries_returned": len(entries),
+    out["identity"] = {"method": "explicit location_id" if schema_version >= 2 else "v1: location_id by position/elimination", "entries_returned": len(entries),
                        "entries_requested": len(reqd), "per_entry": per, "missing_points": missing, "rejected_entries": bad}
     if len(entries) != len(reqd): out["issues"].append(f"{len(entries)} entries returned for {len(reqd)} requested points")
     for p in pids:
@@ -286,14 +288,19 @@ def assess_model(rec, want_values=False, schema_version=1):
 
 
 def assess_record(record, want_values=False, source=None):
-    """Assess every model of a Stage 1 (version 1 or 2) record independently. `source` (optional dict, e.g. file name and sha256) is copied into the result.
+    """Assess every model of a version 1, 2 or 3 record independently. `source` (optional dict, e.g. file name and sha256) is copied into the result. A version 3 (Stage 3)
+    record is accepted only with source["stage3_verified"] True, set by the caller that read it through archivestore.read_verified; its archive_id and collection status go into
+    `source` (version 1/2 results are byte-for-byte unchanged).
     Returns (assessment, aligned {model: {point: {var: {utc: value}}}}). The result holds no wall-clock time, so the same archive always gives the same assessment."""
-    if record.get("schema") != rawarchive.SCHEMA or record.get("schema_version") not in rawarchive.SUPPORTED_VERSIONS: raise ValueError("not a supported raw archive record")
+    if record.get("schema") != rawarchive.SCHEMA or record.get("schema_version") not in ASSESSABLE_VERSIONS: raise ValueError("not a supported raw archive record")
     ver = record["schema_version"]; res, al = {}, {}
+    if ver >= 3 and not (source or {}).get("stage3_verified") is True:     # decision 6: an unverified Stage 3 archive never enters downstream processing
+        raise ValueError("schema version 3 record not marked as read through archivestore.read_verified (checksum verification); refused")
+    ident = {"archive_id": record.get("archive_id"), "collection_status": (record.get("collection") or {}).get("status")} if ver >= 3 else {}      # Stage 3 identity; nothing added for v1/2
     for m, rec in record["models"].items():
         try: res[m], al[m] = assess_model(rec, want_values, ver)
         except Exception as e:                                 # one model's failure must not stop or change the others
             res[m] = {"model": m, "class": "failed", "issues": [f"assessment error: {type(e).__name__}"], "warnings": [], "points": {}}; al[m] = {}
     return {"assessment_version": STAGE2_VERSION, "coverage_register_version": coverage_register.REGISTER_VERSION, "source": {"archive_time_utc": record.get("archive_time_utc"),
-            "schema_version": ver, **(source or {})}, "coverage": record.get("coverage"), "known_limitations": {m: list(v) for m, v in KNOWN_LIMITATIONS.items()},
+            "schema_version": ver, **ident, **(source or {})}, "coverage": record.get("coverage"), "known_limitations": {m: list(v) for m, v in KNOWN_LIMITATIONS.items()},
             "coordinate_tolerance_deg": COORD_TOL_DEG, "models": res}, al
