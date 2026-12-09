@@ -419,7 +419,7 @@ class SchemaAndIsolation(unittest.TestCase):
     def test_13_operational_modules_untouched(self):
         import subprocess
         r = subprocess.run(["git", "diff", "--name-only", "HEAD", "--", "src/pgforecast/rawfetch.py", "scripts/collect_forecasts.py", "scripts/wait_for_models.py", "scripts/daily_forecast.py",
-                            "src/pgforecast/sourcetables.py", "src/pgforecast/receta.py", "sites/bright.yaml", ".github/workflows/daily.yml", "tests/test_rawfetch.py", "tests/test_sourcetables.py"],
+                            "src/pgforecast/receta.py", "sites/bright.yaml", ".github/workflows/daily.yml", "tests/test_rawfetch.py"],      # Stage 4 (2026-12-07, approved Decision 1): sourcetables.py and tests/test_sourcetables.py are changed on purpose and left out of this list; tests/test_stage4.py covers them
                            cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "")
         src = (ROOT / "src" / "pgforecast" / "rawarchive.py").read_text()

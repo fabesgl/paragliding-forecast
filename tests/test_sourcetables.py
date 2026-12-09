@@ -27,7 +27,7 @@ def make_project(root):
     # forecast_archive: file 1 has model_runs (newest run 18:00 UTC the day before: later than the first local hours), file 2 has none
     def arch(name, fetched, runs):
         h = {"time": HOURS, "wind_speed_10m_gfs_seamless": [5.0, 6, 7, 8, 9, 10], "wind_speed_10m_bom_access_global": [None] * 6, "temperature_2m_gfs_seamless": [20.0] * 6}
-        d_ = {"fetched_utc": fetched, "points": ["mystic_launch"], "response": [{"hourly": h}]}
+        d_ = {"fetched_utc": fetched, "points": ["mystic_launch"], "response": [{"utc_offset_seconds": 39600, "timezone": "Australia/Melbourne", "hourly": h}]}   # real responses carry the offset (Stage 4 converts with it)
         if runs is not None: d_["model_runs"] = runs
         (root / "forecast_archive" / name).write_bytes(gzip.compress(json.dumps(d_).encode()))
     arch("2026-11-25T0241Z.json.gz", "2026-11-25T02:41:00.123456+00:00", {"ncep_gfs025": {"run_init_utc": "2026-11-24T18:00Z", "available_utc": "2026-11-25T00:12Z", "status": "newest"}})
@@ -86,14 +86,17 @@ class T(unittest.TestCase):
         v = ST.verify(self.dir)                                                           # raises if any row anywhere has issue_time_utc after valid_time_utc
         a = v["src_forecast_archive"]; self.assertEqual(a["rows"], 12)                    # 2 files x 6 hours x (gfs only; ACCESS-G sent nothing so it has no rows); none dropped
         # run 2026-11-24T18:00Z vs local hours 00:00..05:00 AEDT = 2026-11-24T13:00Z..18:00Z: hours 13..17 are before the run (5 rows, NULL), 18:00 is the run's own start (kept)
-        self.assertEqual(a["issue_null"], 11)                                             # file 1: 5 hours before the run; file 2: no model_runs (6)
+        # STAGE 4 (Decision 3, approved): issue_time_utc is the CONFIRMED issue time and no archive file establishes one, so it is NULL on all 12 rows; the metadata's run moved to reported_issue_time_utc
+        self.assertEqual(a["issue_null"], 12)
+        c0 = sqlite3.connect(self.dir / "data" / ST.DB_NAME); self.assertEqual(c0.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NULL").fetchone()[0], 11)     # was issue_null 11
         self.assertEqual(a["issue_after_valid"], 0)
         for t in ("src_forecast_hist", "src_forecast_prev"): self.assertEqual(v[t]["issue_null"], v[t]["rows"], t)
         self.assertEqual(v["src_forecast_single"]["issue_after_valid"], 0)
         c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NOT NULL AND issue_time_source IS NOT 'model_runs'").fetchone()[0], 0)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NULL AND issue_time_source IS NOT NULL").fetchone()[0], 0)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_source='model_runs'").fetchone()[0], 1)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NOT NULL AND reported_issue_source IS NOT 'model_runs'").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NULL AND reported_issue_source IS NOT NULL").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_source='model_runs'").fetchone()[0], 1)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NOT NULL OR issue_time_source IS NOT NULL").fetchone()[0], 0)      # nothing is "confirmed"
 
     def test_verify_fails_on_issue_after_valid(self):
         c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
@@ -125,8 +128,8 @@ class T(unittest.TestCase):
 
     def test_issue_times_only_where_the_source_has_them(self):
         c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND issue_time_utc='2026-11-24T18:00:00Z'").fetchone()[0], 1)
-        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0110Z.json.gz' AND issue_time_utc IS NOT NULL").fetchone()[0], 0)
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND reported_issue_time_utc='2026-11-24T18:00:00Z' AND issue_time_utc IS NULL").fetchone()[0], 1)      # Stage 4: reported, not confirmed
+        self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0110Z.json.gz' AND (issue_time_utc IS NOT NULL OR reported_issue_time_utc IS NOT NULL)").fetchone()[0], 0)
         self.assertEqual(c.execute("SELECT DISTINCT issue_time_utc FROM src_forecast_single").fetchall(), [("2026-04-02T00:00:00Z",)])
         self.assertEqual(c.execute("SELECT retrieved_at_utc FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' LIMIT 1").fetchone()[0], "2026-11-25T02:41:00Z")
         self.assertEqual(c.execute("SELECT DISTINCT retrieved_at_utc FROM src_forecast_hist WHERE model='ecmwf_ifs025'").fetchall(), [("2026-11-25T01:00:00Z",)])      # chunk's own download time
@@ -226,7 +229,7 @@ class Failures(unittest.TestCase):
 
     def test_unrecognised_archive_keys_fail_and_keep_failing_until_fixed(self):
         f = self.dir / "forecast_archive" / "2026-11-26T0000Z.json.gz"
-        d = {"fetched_utc": "2026-11-26T00:00:00+00:00", "points": ["mystic_launch"], "response": [{"hourly": {"time": HOURS, "wind_speed_10m_gfs_seamless": [5.0] * 6, "wind_speed_10m_newmodel": [1.0] * 6}}]}
+        d = {"fetched_utc": "2026-11-26T00:00:00+00:00", "points": ["mystic_launch"], "response": [{"utc_offset_seconds": 39600, "timezone": "Australia/Melbourne", "hourly": {"time": HOURS, "wind_speed_10m_gfs_seamless": [5.0] * 6, "wind_speed_10m_newmodel": [1.0] * 6}}]}
         f.write_bytes(gzip.compress(json.dumps(d).encode()))
         self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")
         self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")                    # the same file is read again, not remembered as done

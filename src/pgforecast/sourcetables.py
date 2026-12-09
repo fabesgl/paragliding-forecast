@@ -15,7 +15,7 @@ Tiers: regional = forecast tables and BARRA; micro = BOM observations, FreeFligh
 table they read is up to date with its original and raise `StaleSourceError` (message: run scripts/build_source_tables.py) when it is behind.
 Pure standard library for building (BARRA index needs xarray); the loaders need pandas.
 """
-import csv, datetime as dt, glob, gzip, hashlib, json, re, sqlite3
+import csv, datetime as dt, glob, gzip, hashlib, json, os, re, sqlite3
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from pgforecast import receta
@@ -43,7 +43,7 @@ class StaleSourceError(RuntimeError):
 def iso_z(t):
     """datetime (aware or naive UTC) -> 'YYYY-MM-DDTHH:MM:SSZ'."""
     if t.tzinfo is not None: t = t.astimezone(dt.UTC)
-    return t.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return f"{t.year:04d}" + t.strftime("-%m-%dT%H:%M:%SZ")          # the year is padded here, not by strftime (glibc writes years below 1000 unpadded)
 
 
 def norm_stamp(s):
@@ -92,6 +92,7 @@ def _file_sha(path): return hashlib.sha1(Path(path).read_bytes()).hexdigest()
 class Paths:
     def __init__(self, root=None):
         self.root = Path(root) if root else DEFAULT_ROOT; d = self.root / "data"
+        self.out = Path(os.environ["PGFORECAST_OUT"]) if root is None and os.environ.get("PGFORECAST_OUT") else d / "local_out"      # raw-archive development output (Stage 1-3): stage1/, stage2/, stage3/
         self.data = d; self.db = d / DB_NAME
         self.forecast = d / "forecast.sqlite"; self.single = d / "single_runs"; self.archive = self.root / "forecast_archive"; self.obs = self.root / "observations"
         self.ffwx = d / "ffwx" / "mystic.csv"; self.ffwx_hist = d / "ffwx" / "historic"; self.xcontest = d / "xcontest_flights.sqlite"; self.igc = d / "igc_flights.sqlite"; self.barra = d / "barra2"
@@ -151,13 +152,19 @@ def fp_xcontest(p): return fp_sqlite_tables(p.xcontest, ["SELECT * FROM xc_fligh
 def fp_igc(p): return fp_sqlite_tables(p.igc, ["SELECT * FROM igc_flight ORDER BY rowid", "SELECT * FROM igc_thermal ORDER BY rowid"])
 
 
+def fp_archive(p):
+    """Original merged files + Stage 1/2 and Stage 3 raw archives (names and sizes). Verification state is NOT in it: the loader re-checks that on every read (archivesrc.gate)."""
+    sub = [p.out / "stage1" / "raw_archive_v1", p.out / "stage3" / "raw_archive_v3"]
+    return _sha([fp_dir_files(p.archive, "*.json.gz") if p.archive.exists() else None, *[fp_dir_files(d, "*.json.gz") if d.is_dir() else None for d in sub]])
+
+
 FINGERPRINTS = {
     "src_forecast_hist": fp_forecast_db, "src_forecast_prev": fp_forecast_db,
-    "src_forecast_archive": lambda p: fp_dir_files(p.archive, "*.json.gz") if p.archive.exists() else _sha(None),
+    "src_forecast_archive": lambda p: fp_archive(p),
     "src_forecast_single": lambda p: fp_dir_files(p.single, "*.json") if p.single.exists() else _sha(None),
     "src_reanalysis_barra_index": fp_barra, "src_obs_bom": fp_obs, "src_obs_ffwx": fp_ffwx, "src_obs_ffwx_raw": fp_ffwx_raw, "src_obs_ffwx_conflicts": fp_ffwx_raw,
     "src_flight_xcontest": fp_xcontest, "src_flight_igc": fp_igc, "src_thermal_igc": fp_igc}
-ORIGINAL_OF = {"src_forecast_hist": "data/forecast.sqlite", "src_forecast_prev": "data/forecast.sqlite", "src_forecast_archive": "forecast_archive/", "src_forecast_single": "data/single_runs/",
+ORIGINAL_OF = {"src_forecast_hist": "data/forecast.sqlite", "src_forecast_prev": "data/forecast.sqlite", "src_forecast_archive": "forecast_archive/ and the Stage 1-3 raw archives", "src_forecast_single": "data/single_runs/",
                "src_reanalysis_barra_index": "data/barra2/", "src_obs_bom": "observations/", "src_obs_ffwx": "data/ffwx/mystic.csv", "src_obs_ffwx_raw": "data/ffwx/historic/", "src_obs_ffwx_conflicts": "data/ffwx/historic/", "src_flight_xcontest": "data/xcontest_flights.sqlite",
                "src_flight_igc": "data/igc_flights.sqlite", "src_thermal_igc": "data/igc_flights.sqlite"}
 
@@ -214,50 +221,108 @@ def build_forecast_fc(con, p, rebuild=False):
     return n_chunks
 
 
-def _archive_rows(path):
-    """Rows of one forecast_archive file: (point, model, valid, issue, {var: value}), plus the retrieved stamp. Pure."""
-    with gzip.open(path) as fh: d = json.loads(fh.read())
-    points = d["points"]; retrieved = norm_stamp(d.get("fetched_utc")); runs = d.get("model_runs") or {}; out = []; unknown = set()
-    for point, resp in zip(points, d["response"]):
-        h = resp["hourly"]; valid = local_hours_to_utc(h["time"]); per = {}
-        for k, series in h.items():
-            if k == "time": continue
-            for m in ARCHIVE_MODELS:
-                if k.endswith("_" + m): per.setdefault(m, {})[k[:-len(m) - 1]] = series; break
-            else: unknown.add(k)
-        for m, vs in per.items():
-            run = (runs.get(RUN_KEYS.get(m)) or {}).get("run_init_utc"); issue = norm_stamp(run) if run else None
-            for i, v in enumerate(valid):
-                iss = issue if issue and v >= issue else None               # the file's hours before the run started come from no run we know: NULL, never guessed
-                row = {var: s[i] for var, s in vs.items()}
-                if all(x is None for x in row.values()): continue          # the model sent nothing for this hour: no row (a missing record is not data)
-                out.append((point, m, v, iss, row))
-    return retrieved, out, unknown
+SOURCES_TABLE = "src_forecast_archive_sources"
+BLOCKS_TABLE = "src_forecast_archive_blocks"
+
+
+def _migrate_db_blocks(con, out):
+    """Round 1 kept blocks in a table of this rebuildable database; they now live in a file next to the Stage 2 evidence (archivesrc.blocks_path). Rows still in force are moved once, then the table is dropped."""
+    from pgforecast import archivesrc as AR
+    if not con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (BLOCKS_TABLE,)).fetchone(): return
+    rows = con.execute(f"SELECT source_id, status, reason, detected_utc FROM {BLOCKS_TABLE} WHERE cleared_utc IS NULL ORDER BY id").fetchall()
+    if rows: AR.record_blocks(out, rows)                       # raises when the record cannot be saved: the table is then kept
+    con.execute(f"DROP TABLE {BLOCKS_TABLE}"); con.commit()
+
+
+_PENDING = {}      # blocks that could not be saved yet (this process only): held in memory and saved again on the next read, so restoring the file meanwhile does not reinstate the source
+
+
+def _all_blocked(sources, status, why): return {s["source_id"]: (False, status, why) for s in sources}
+
+
+def _gate_held(con, sources, p):
+    """archivesrc.gate with the blocks in force (read from the block record OUTSIDE this database), recording every newly seen block of the source itself (missing, changed, unreadable, failed
+    verification, checksum or identity disagreement) so that it outlives restarts, rebuilds of this database and the restoration of the file. A gap in the evidence (no assessment yet, an incomplete
+    reconciliation) is not recorded: it ends when the evidence is there. FAIL CLOSED: a block record that cannot be read, or a new block that cannot be saved, blocks every source for this read."""
+    from pgforecast import archivesrc as AR
+    _migrate_db_blocks(con, p.out); blocks, err = AR.read_blocks(p.out)
+    if err: return _all_blocked(sources, "block_record_unreadable", f"the block record cannot be read ({err}); nothing is served until it is repaired by hand")
+    held = AR.in_force(blocks); pend = _PENDING.setdefault(str(p.out), {}); held = {**{k: {"status": v[1], "reason": v[2]} for k, v in pend.items()}, **held}
+    g = AR.gate(sources, p.archive, p.out, held)
+    new = [(sid, st, why, iso_z(dt.datetime.now(dt.UTC))) for sid, (act, st, why) in g.items() if st in AR.PERSISTENT and sid not in held]
+    todo = [*new, *[(k, v[1], v[2], v[0]) for k, v in pend.items() if k not in AR.in_force(blocks)]]
+    if todo:
+        try: AR.record_blocks(p.out, todo); pend.clear()
+        except Exception as e:
+            for sid, st, why, utc in todo: pend.setdefault(sid, (utc, st, why))
+            return _all_blocked(sources, "block_record_unsaved", f"a new block could not be saved ({type(e).__name__}); nothing is served until it can be")
+    return g
 
 
 def build_forecast_archive(con, p, rebuild=False):
-    """src_forecast_archive from forecast_archive/*.json.gz (raw, before bias correction). One row per (file, point, model, valid hour). retrieved_at = the file's fetched_utc.
-    issue_time = the model run the job recorded in the file's model_runs (ECMWF 0.25, GFS, ICON), only for hours at or after that run's start (issue_time_source = 'model_runs');
-    NULL (and issue_time_source NULL) where the file has no model_runs (older files), for ACCESS-G, and for the hours before the run started (the file starts at local midnight)."""
-    con.execute("CREATE TABLE IF NOT EXISTS src_forecast_archive (archive_file TEXT NOT NULL, point_key TEXT NOT NULL, model TEXT NOT NULL, valid_time_utc TEXT NOT NULL, issue_time_utc TEXT, retrieved_at_utc TEXT, PRIMARY KEY (archive_file, point_key, model, valid_time_utc)) WITHOUT ROWID")
-    if "issue_time_source" not in _cols(con, "src_forecast_archive"): rebuild = True        # table from before the issue-time fix: its issue times were wrong, copy it again
-    _ensure_cols(con, "src_forecast_archive", ["issue_time_source"], "TEXT")
-    con.execute("CREATE TABLE IF NOT EXISTS src_file_done (table_name TEXT, file TEXT, size INTEGER, PRIMARY KEY (table_name, file))")
-    if rebuild: con.execute("DELETE FROM src_forecast_archive"); con.execute("DELETE FROM src_file_done WHERE table_name='src_forecast_archive'")
-    done = dict(con.execute("SELECT file, size FROM src_file_done WHERE table_name='src_forecast_archive'")); bad = []
-    for f in sorted(p.archive.glob("*.json.gz")) if p.archive.exists() else []:
-        size = f.stat().st_size
-        if done.get(f.name) == size: continue
-        try: retrieved, rows, unknown = _archive_rows(f)
-        except Exception as e: bad.append((f.name, str(e))); continue
-        cols = sorted({k for r in rows for k in r[4]}); _ensure_cols(con, "src_forecast_archive", cols); con.execute("BEGIN")
+    """src_forecast_archive (Stage 4, 2026-12-07) from every archive format: the original merged files `forecast_archive/*.json.gz` and the Stage 1/2/3 raw archives under the output folder
+    (stage1/raw_archive_v1, stage3/raw_archive_v3); readers and rules in pgforecast/archivesrc.py. One row per (source_id, point, model, valid hour); one row per source in
+    src_forecast_archive_sources (identity, sha256 of the bytes imported). issue_time_utc = CONFIRMED issue time (NULL unless the record establishes it); the metadata's run is
+    reported_issue_time_utc. Never overwrites: a source whose id is known with other bytes is a collision / change, reported and left as it was. A source blocked by the verification gate
+    (archivesrc.gate) is not imported; rows already imported stay but are never served (the loader `forecast_archive` re-checks on every read). Returns a list of problems (a file
+    that cannot be turned into rows without guessing, unrecognised keys); verification failures and collisions are notes, not build failures."""
+    from pgforecast import archivesrc as AR, archivestore
+    old = "source_id" not in _cols(con, "src_forecast_archive") if con.execute("SELECT 1 FROM sqlite_master WHERE name='src_forecast_archive'").fetchone() else False
+    if old: con.execute("DROP TABLE src_forecast_archive"); con.execute("DROP TABLE IF EXISTS " + SOURCES_TABLE)         # pre-Stage-4 shape (file-keyed, issue time = reported): a derived copy, rebuilt
+    con.execute("CREATE TABLE IF NOT EXISTS src_forecast_archive (source_id TEXT NOT NULL, archive_file TEXT NOT NULL, schema_version INTEGER, point_key TEXT NOT NULL, model TEXT NOT NULL, "
+                "valid_time_utc TEXT NOT NULL, issue_time_utc TEXT, issue_time_source TEXT, reported_issue_time_utc TEXT, reported_issue_source TEXT, reported_available_utc TEXT, "
+                "request_start_utc TEXT, response_complete_utc TEXT, retrieved_at_utc TEXT, point_class TEXT, time_basis TEXT, flags TEXT, PRIMARY KEY (source_id, point_key, model, valid_time_utc)) WITHOUT ROWID")
+    con.execute("CREATE TABLE IF NOT EXISTS src_file_done (table_name TEXT, file TEXT, size INTEGER, PRIMARY KEY (table_name, file))")      # shared with the other file-based builders
+    con.execute(f"CREATE TABLE IF NOT EXISTS {SOURCES_TABLE} (source_id TEXT PRIMARY KEY, kind TEXT NOT NULL, schema_version INTEGER, archive_file TEXT NOT NULL, folder TEXT, sha256 TEXT NOT NULL, size INTEGER, "
+                "archive_id TEXT, archive_time_utc TEXT, collection_status TEXT, n_rows INTEGER, imported_utc TEXT)")
+    known = {r[0]: dict(zip(("source_id", "kind", "archive_file", "sha256", "archive_id", "archive_time_utc"), r)) for r in con.execute(f"SELECT source_id, kind, archive_file, sha256, archive_id, archive_time_utc FROM {SOURCES_TABLE}")}
+    out = p.out; bad = []; notes = []; _migrate_db_blocks(con, out); blocks, err = AR.read_blocks(out)
+    if err: raise RuntimeError(f"the archive block record cannot be read ({err}); the archive table is not built until it is repaired by hand")
+    held = AR.in_force(blocks)
+    if rebuild and known:                         # a manual rebuild re-imports what is currently active; blocked sources keep their rows (retained, never served) and are never re-accepted here
+        g = _gate_held(con, list(known.values()), p)
+        for sid, (active, _, _) in g.items():
+            if active:
+                con.execute("DELETE FROM src_forecast_archive WHERE source_id=?", (sid,)); con.execute(f"DELETE FROM {SOURCES_TABLE} WHERE source_id=?", (sid,)); known.pop(sid)
+    for kind, f in AR.discover(p.archive, out):
+        try: meta, rec = AR.identify(kind, f)
+        except archivestore.IntegrityError as e:
+            notes.append(f"{f.name}: failed verification, not imported ({str(e)[:120]})")
+            if "file:" + f.name not in held:       # remembered by file name (no id could be read): restoring the file later does not make it servable
+                AR.record_blocks(out, [("file:" + f.name, "source_failed_verification", f"{type(e).__name__}: {str(e)[:150]}", iso_z(dt.datetime.now(dt.UTC)))]); held["file:" + f.name] = {}
+            continue
+        except Exception as e:
+            bad.append((f.name, f"{type(e).__name__}: {str(e)[:200]}"))
+            if kind != "hist" and "file:" + f.name not in held:       # a raw archive that cannot be read at first sight is remembered like a failed verification
+                AR.record_blocks(out, [("file:" + f.name, "source_unreadable", f"{type(e).__name__}: {str(e)[:150]}", iso_z(dt.datetime.now(dt.UTC)))]); held["file:" + f.name] = {}
+            continue
+        sid = meta["source_id"]; prior = known.get(sid)
+        if prior:
+            if prior["sha256"] != meta["sha256"] or prior["archive_file"] != meta["archive_file"]: notes.append(f"{f.name}: SOURCE IDENTITY {sid} already imported from {prior['archive_file']} with other bytes; not overwritten, the imported source is blocked if its own file changed")
+            continue
+        meta["kind"] = "hist" if kind == "hist" else f"v{meta['schema_version']}"
+        g = AR.gate([{**meta, "archive_id": meta.get("archive_id"), "archive_time_utc": meta.get("archive_time_utc")}], p.archive, out, held)[sid]
+        if not g[0] and g[1] not in ("verification_record_missing", "blocked_until_cleared"):
+            notes.append(f"{f.name}: not imported, blocked ({g[1]}: {g[2]})")
+            if g[1] in AR.PERSISTENT and sid not in held:       # an integrity finding at the first import is held like any other: restoring the file or its records does not reinstate it
+                AR.record_blocks(out, [(sid, g[1], g[2], iso_z(dt.datetime.now(dt.UTC)))]); held[sid] = {"status": g[1], "reason": g[2]}
+            continue      # no Stage 2 evidence yet, or a block held from before: imported (rows retained), not served
+        try:
+            if kind == "hist": rows, unknown, extra = AR.read_historical(f, meta)
+            else: rows, _ = AR.read_stage(rec, meta, meta.get("verified", False)); unknown = set()
+        except Exception as e: bad.append((f.name, f"{type(e).__name__}: {str(e)[:200]}")); continue
+        cols = sorted({k for r in rows for k in r["values"]}); _ensure_cols(con, "src_forecast_archive", cols); con.execute("BEGIN")
         if unknown: bad.append((f.name, f"unrecognised keys left out: {sorted(unknown)[:5]}"))
-        con.execute("DELETE FROM src_forecast_archive WHERE archive_file=?", (f.name,))
+        con.execute("DELETE FROM src_forecast_archive WHERE source_id=?", (sid,))
         if rows:
-            con.executemany(f"INSERT INTO src_forecast_archive (archive_file, point_key, model, valid_time_utc, issue_time_utc, issue_time_source, retrieved_at_utc, {', '.join(cols)}) VALUES (?,?,?,?,?,?,?,{', '.join('?' * len(cols))})",
-                            [(f.name, pt, m, v, iss, "model_runs" if iss else None, retrieved, *[r.get(c) for c in cols]) for pt, m, v, iss, r in rows])
-        if not unknown: con.execute("INSERT OR REPLACE INTO src_file_done VALUES ('src_forecast_archive', ?, ?)", (f.name, size))      # a file with unrecognised keys is not 'done': it is read again (and fails again) until fixed
+            con.executemany(f"INSERT INTO src_forecast_archive ({', '.join(AR.COLS)}, {', '.join(cols)}) VALUES ({', '.join('?' * (len(AR.COLS) + len(cols)))})",
+                            [(*[r[c] for c in AR.COLS], *[r["values"].get(c) for c in cols]) for r in rows])
+        if not unknown:      # a file with unrecognised keys is not 'done': it is read again (and fails again) until fixed
+            con.execute(f"INSERT INTO {SOURCES_TABLE} VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", (sid, meta["kind"], meta["schema_version"], f.name, meta["folder"], meta["sha256"], meta["size"], meta.get("archive_id"),
+                        meta.get("archive_time_utc"), meta.get("collection_status"), len(rows), iso_z(dt.datetime.now(dt.UTC))))
+            known[sid] = {"source_id": sid, "kind": meta["kind"], "archive_file": f.name, "sha256": meta["sha256"], "archive_id": meta.get("archive_id"), "archive_time_utc": meta.get("archive_time_utc")}
         con.execute("COMMIT")
+    if notes: NOTES.setdefault("archive", []).extend(notes)
     return bad
 
 
@@ -575,8 +640,18 @@ def require_fresh(*tables, root=None):
 def forget_freshness(): _fresh_cache.clear()
 
 
+_ARCHIVE_NAME = re.compile(r"src_forecast_archive", re.I)
+
+
+def _no_ungated(tables, sql=""):
+    """The archive tables (rows, sources, blocks) are read only through forecast_archive() / archive_sources(): they re-check every source's verification on every read. A generic reader is refused when
+    the archive is named in its table list OR anywhere in its SQL (naming a different table list does not help)."""
+    if any(_ARCHIVE_NAME.search(str(x)) for x in tables) or _ARCHIVE_NAME.search(str(sql)):
+        raise ValueError("the archive tables are read only through forecast_archive() (it re-checks every source's verification on every read); the generic readers would bypass that")
+
+
 def _read(root, tables, sql, params=()):
-    require_fresh(*tables, root=root); con = sqlite3.connect(Paths(root).db, timeout=60)
+    _no_ungated(tables, sql); require_fresh(*tables, root=root); con = sqlite3.connect(Paths(root).db, timeout=60)
     try: return con, con.execute(sql, params)
     except Exception: con.close(); raise
 
@@ -591,7 +666,7 @@ def read_rows(tables, sql, params=(), root=None):
 def read_frame(tables, sql, params=(), root=None):
     """Same, as a pandas DataFrame. Columns named valid_time_utc / issue_time_utc / retrieved_at_utc / valid_time_end_utc come back timezone-aware UTC."""
     import pandas as pd
-    require_fresh(*tables, root=root); con = sqlite3.connect(Paths(root).db, timeout=60)
+    _no_ungated(tables, sql); require_fresh(*tables, root=root); con = sqlite3.connect(Paths(root).db, timeout=60)
     try: df = pd.read_sql(sql, con, params=list(params))
     finally: con.close()
     for c in ("valid_time_utc", "issue_time_utc", "retrieved_at_utc", "valid_time_end_utc"):
@@ -633,6 +708,54 @@ def forecast_all(cols, point_keys=None, root=None):
     h = read_frame(["src_forecast_hist"], f"SELECT 'hist' AS source, 0 AS lead_days, point_key, model, valid_time_utc, {','.join(cols)} FROM src_forecast_hist{where} ORDER BY point_key, model, valid_time_utc", prm, root)
     v = read_frame(["src_forecast_prev"], f"SELECT 'prev' AS source, lead_days, point_key, model, valid_time_utc, {','.join(cols)} FROM src_forecast_prev{where} ORDER BY lead_days, point_key, model, valid_time_utc", prm, root)
     return pd.concat([h, v], ignore_index=True)
+
+
+ARCHIVE_STAMPS = ("valid_time_utc", "issue_time_utc", "reported_issue_time_utc", "reported_available_utc", "request_start_utc", "response_complete_utc", "retrieved_at_utc")
+
+
+def archive_sources(root=None):
+    """Every imported archive source with its verification status evaluated NOW (list of dicts: the sources-table columns plus `active`, `status`, `reason`)."""
+    p = Paths(root); require_fresh("src_forecast_archive", root=root); con = sqlite3.connect(p.db, timeout=60); con.row_factory = sqlite3.Row
+    try: src = [dict(r) for r in con.execute(f"SELECT * FROM {SOURCES_TABLE} ORDER BY source_id")]; g = _gate_held(con, src, p)         # records new blocks, so this read can write
+    finally: con.close()
+    return [{**s, "active": g[s["source_id"]][0], "status": g[s["source_id"]][1], "reason": g[s["source_id"]][2]} for s in src]
+
+
+def archive_blocks(root=None):
+    """Every block ever recorded on an archive source (list of dicts, oldest first), from the block record outside this database; `cleared_utc` is None while the block is in force.
+    Raises OSError when the record cannot be read (it is never treated as empty)."""
+    from pgforecast import archivesrc as AR
+    p = Paths(root); blocks, err = AR.read_blocks(p.out)
+    if err: raise OSError(f"block record unreadable ({err})")
+    return blocks
+
+
+def clear_archive_block(source_id, note, root=None):
+    """The ONLY way to reinstate a blocked archive source: a manual decision with a written reason. It ends the block in force, nothing else (a Stage 2 flag or suspension still blocks; a
+    later change of the file is a new block). Raises ValueError for a blank reason or a source with no block in force. Not called by any script."""
+    from pgforecast import archivesrc as AR
+    if not isinstance(note, str) or not note.strip(): raise ValueError("a clearance needs a written reason")
+    AR.clear_block(Paths(root).out, source_id, note.strip(), iso_z(dt.datetime.now(dt.UTC)))
+
+
+def forecast_archive(cols, point_keys=None, models=None, root=None):
+    """ACTIVE archive rows only (the one reader of src_forecast_archive). Every call re-evaluates each source (archivesrc.gate: file unchanged, version 3 checksum, Stage 2 flag, suspension,
+    reconciliation); rows of a blocked source stay in the table but are never returned, whatever was true at import. Columns: source_id, archive_file, schema_version, point_key, model,
+    valid_time_utc, issue_time_utc (CONFIRMED; NULL unless the record establishes it), reported_issue_time_utc (reported by metadata, NOT confirmed), reported_available_utc,
+    request_start_utc, response_complete_utc (receipt; NULL = unknown), point_class, flags, <cols>. Stamps are timezone-aware UTC with microseconds kept."""
+    import pandas as pd
+    act = [s["source_id"] for s in archive_sources(root) if s["active"]]; con = sqlite3.connect(Paths(root).db, timeout=60)
+    try:
+        con.execute("CREATE TEMP TABLE _active (source_id TEXT PRIMARY KEY)"); con.executemany("INSERT INTO _active VALUES (?)", [(a,) for a in act])
+        q = ("SELECT a.source_id, a.archive_file, a.schema_version, a.point_key, a.model, a.valid_time_utc, a.issue_time_utc, a.reported_issue_time_utc, a.reported_available_utc, a.request_start_utc, "
+             f"a.response_complete_utc, a.point_class, a.flags, {','.join('a.' + c for c in cols)} FROM src_forecast_archive a JOIN _active USING (source_id) WHERE 1=1"); prm = []
+        if point_keys: q += f" AND a.point_key IN ({','.join('?' * len(point_keys))})"; prm += list(point_keys)
+        if models: q += f" AND a.model IN ({','.join('?' * len(models))})"; prm += list(models)
+        df = pd.read_sql(q + " ORDER BY a.source_id, a.model, a.point_key, a.valid_time_utc", con, params=prm)
+    finally: con.close()
+    for c in ARCHIVE_STAMPS:
+        if c in df.columns: df[c] = pd.to_datetime(df[c], utc=True, format="ISO8601")
+    return df
 
 
 def forecast_single(models, cols, point_key=SINGLE_POINT, root=None):
@@ -704,7 +827,7 @@ def verify(root=None):
     Returns {table: dict(rows, valid_min, valid_max, null_valid, bad_format, duplicates, issue_null, issue_after_valid, issue_violations[sample])}.
     Raises IssueAfterValidError (carrying that dict as .report) if any row anywhere has issue_time_utc after valid_time_utc. Rows are never dropped."""
     p = Paths(root); con = sqlite3.connect(p.db); out = {}
-    keys = {"src_forecast_hist": "point_key, model, valid_time_utc", "src_forecast_prev": "lead_days, point_key, model, valid_time_utc", "src_forecast_archive": "archive_file, point_key, model, valid_time_utc",
+    keys = {"src_forecast_hist": "point_key, model, valid_time_utc", "src_forecast_prev": "lead_days, point_key, model, valid_time_utc", "src_forecast_archive": "source_id, point_key, model, valid_time_utc",
             "src_forecast_single": "issue_time_utc, point_key, model, valid_time_utc", "src_reanalysis_barra_index": "box, variable, month", "src_obs_bom": "station_id, valid_time_utc",
             "src_obs_ffwx": "valid_time_utc", "src_obs_ffwx_raw": "station, time_millis", "src_obs_ffwx_conflicts": "station, time_millis, source_file, line_no", "src_flight_xcontest": "flight_id", "src_flight_igc": "src_file", "src_thermal_igc": "src_file, n"}
     for t in TIERS:
@@ -717,8 +840,9 @@ def verify(root=None):
             r["issue_null"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc IS NULL").fetchone()[0]
             r["issue_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc > valid_time_utc").fetchone()[0]
             r["issue_violations"] = con.execute(f"SELECT {keys[t]}, issue_time_utc FROM {t} WHERE issue_time_utc > valid_time_utc LIMIT 5").fetchall()
+        if "reported_issue_time_utc" in _cols(con, t): r["reported_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE reported_issue_time_utc > valid_time_utc").fetchone()[0]
         out[t] = r
     con.close()
-    bad = {t: r["issue_after_valid"] for t, r in out.items() if r.get("issue_after_valid")}
+    bad = {t: r["issue_after_valid"] + r.get("reported_after_valid", 0) for t, r in out.items() if r.get("issue_after_valid") or r.get("reported_after_valid")}
     if bad: raise IssueAfterValidError(f"issue_time_utc after valid_time_utc: {bad}", out)
     return out

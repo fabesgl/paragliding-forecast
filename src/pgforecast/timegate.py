@@ -12,6 +12,9 @@ When a row counts as known (kind):
             (https://open-meteo.com/en/docs/previous-runs-api); it does not say which run. So the run started at or before valid - N x 24 h and was
             published by valid - N x 24 h + publish delay at the latest: pass if that bound is at or before the cut-off, otherwise can't tell (never
             "would block": the run may have been earlier).
+  'received' src_forecast_archive rows (Stage 4): response_complete_utc, the time the whole response had been received (exact, microsecond precision, no publish delay added). Known only
+            for stage archives; NULL (historical files record only the request start) = can't tell. Passing means "was received at or before the cut-off": availability, NOT a confirmed
+            lead time and NOT proof that an operational prediction at that cut-off could have used it. A response completed after the cut-off is 'would block'. Never use retrieved_at_utc (rounded).
   'none'    rows with no issue time (src_forecast_hist; archive rows with a NULL issue time): can't tell.
   'event'   observations and flights: valid_time_utc.
   'barra'   BARRA-C2: the end of the hourly mean (stamps at HH:30 are mid-hour, so + 30 min; a stamp on the hour is taken as it is).
@@ -21,7 +24,7 @@ from pgforecast import receta
 
 PASS, BLOCK, UNKNOWN = "pass", "would block", "can't tell"
 GROUPS = (PASS, BLOCK, UNKNOWN)
-KINDS = ("issue", "prev", "none", "event", "barra")
+KINDS = ("issue", "prev", "none", "event", "barra", "received")
 
 
 def _utc(s):
@@ -40,6 +43,8 @@ def known_at(df, kind, delays=None):
         return _utc(df["issue_time_utc"]) + _delay(df["model"], delays), True
     if kind == "prev":
         return _utc(df["valid_time_utc"]) - pd.to_timedelta(df["lead_days"].astype(float) * 24, unit="h") + _delay(df["model"], delays), False
+    if kind == "received":
+        return _utc(df["response_complete_utc"]), True
     if kind == "none":
         return pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]"), True
     if kind == "event":

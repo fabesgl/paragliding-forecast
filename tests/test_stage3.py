@@ -483,9 +483,9 @@ class C17C18Compatibility(Tmp):
 # ---------- 19 operational collection untouched, safety ----------
 class C19Operational(unittest.TestCase):
     def test_c19_operational_files_untouched(self):
-        protected = ["src/pgforecast/rawfetch.py", "scripts/collect_forecasts.py", "scripts/wait_for_models.py", "scripts/daily_forecast.py", "src/pgforecast/sourcetables.py",
+        protected = ["src/pgforecast/rawfetch.py", "scripts/collect_forecasts.py", "scripts/wait_for_models.py", "scripts/daily_forecast.py",
                      "src/pgforecast/receta.py", "sites/bright.yaml", ".github/workflows/daily.yml", "scripts/fetch_era5.py", "scripts/write_suspended_page.py",
-                     "src/pgforecast/opmode.py", "tests/test_rawfetch.py", "tests/test_sourcetables.py"]
+                     "src/pgforecast/opmode.py", "tests/test_rawfetch.py"]      # Stage 4 (2026-12-07, approved Decision 1): sourcetables.py and tests/test_sourcetables.py are changed on purpose (tests/test_stage4.py)
         r = subprocess.run(["git", "diff", "--name-only", "HEAD", "--", *protected], cwd=ROOT, capture_output=True, text=True); self.assertEqual(r.stdout.strip(), "")
         r = subprocess.run(["git", "status", "--porcelain", "--", "forecast_archive", "observations", "predictions", "model_runs", "corrections", "docs"], cwd=ROOT, capture_output=True, text=True)
         self.assertEqual(r.stdout.strip(), "")

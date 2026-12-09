@@ -137,7 +137,8 @@ def reported_run_times(model, latest, log_rows):
     mine = [r for r in log_rows if r.get("model") == pid]
     if isinstance(rec, dict) and mine:
         last = mine[-1]; t = parse_utc(last.get("checked_utc"))
-        if t and all(rec.get(k) is not None and last.get(k) == rec[k] for k in CHECK_FIELDS):      # all three present in BOTH and equal
+        def present(v): return isinstance(v, str) and v.strip() != ""      # Stage 4 (Decision 6): an empty string is no value, so two empty fields never "match"
+        if t and all(present(rec.get(k)) and last.get(k) == rec[k] for k in CHECK_FIELDS):      # all three present (non-empty) in BOTH and equal
             checked.update(matching_log_row_utc=utc_str(t), source="model_runs/log.csv: the LAST row for this product equals latest.json in " + ", ".join(CHECK_FIELDS) + " (minute precision)")
     return ({"reported_init_time": init, "reported_availability_time": avail, "metadata_checked": checked}, src)
 
