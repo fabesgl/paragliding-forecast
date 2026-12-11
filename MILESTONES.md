@@ -19,10 +19,16 @@ Display order only: this file shows progress and does not authorise any work, de
 - [ ] Recent ERA5 download
 
 ## M3. Historical weather data integrity
-- [ ] Historical data integrity audit
+- [x] Historical data integrity audit (investigation closed 2026-12-12)
+- [x] Unclosed database connection warnings investigated (2026-12-12; correction not yet made)
 - [ ] Representative historical test dataset
-- [ ] Common data integrity standard across weather sources
-- [ ] Unclosed database connection warnings investigated
+- [ ] Database connection correction
+- [ ] Shared integrity, checksum, manifest and recovery functions
+- [ ] Common timestamp, availability and provenance definitions
+- [ ] GFS tools and verification corrections
+- [ ] Existing historical dataset integrity records
+- [ ] BOM and Mystic collector improvements
+- [ ] Integrated regression, retrieval and failure-recovery testing
 
 ## M4. Validation and reactivation
 - [ ] Benchmark provenance

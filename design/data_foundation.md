@@ -1,8 +1,8 @@
 # Data foundation design (approved 2026-12-06)
 
-Status: **design approved by Fabian 2026-12-06. Collection-integrity Stage 1 is CLOSED (2026-12-06; section A5) and Stage 2 is CLOSED (2026-12-07; section A6): each approved, implemented, locally tested, independently verified by ChatGPT and committed to `main` as a Git checkpoint; neither is deployed. Stage 3 (seven decisions approved 2026-12-07; section A7) is CLOSED 2026-12-07 by Fabian after ChatGPT's independent round-3 verification (274/274 relevant tests; all findings of rounds 1 and 2 corrected and verified, A7); Git checkpoint `0c4d701` 2026-12-07, pushed; NOT deployed. Stage 4 is CLOSED 2026-12-09 (A8; committed as `577c06348d7dcc19058ce2f6ed0cbb7ae2f30be8`, not deployed) and Stage 5 is CLOSED 2026-12-11 (A9; committed as `2eecabd` 2026-12-11, nothing deployed): all five collection-integrity stages are closed.** (Corrected 2026-12-07 and 2026-12-11: this line previously said Stages 2-5, then Stages 4-5, were not started.) Nothing in this file changes runtime code, configuration, databases or the raw archives. Each implementation stage needs its own verification and report before the next starts; existing archive compatibility is preserved throughout. This file holds the detail; `DECISIONS.md` holds the dated decisions, `TODO.md` (item 25) the actions, `PLANS.md` the direction and `SPEC.md` only what is actually implemented.
+Status: **design approved by Fabian 2026-12-06. Collection-integrity Stage 1 is CLOSED (2026-12-06; section A5) and Stage 2 is CLOSED (2026-12-07; section A6): each approved, implemented, locally tested, independently verified by ChatGPT and committed to `main` as a Git checkpoint; neither is deployed. Stage 3 (seven decisions approved 2026-12-07; section A7) is CLOSED 2026-12-07 by Fabian after ChatGPT's independent round-3 verification (274/274 relevant tests; all findings of rounds 1 and 2 corrected and verified, A7); Git checkpoint `0c4d701` 2026-12-07, pushed; NOT deployed. Stage 4 is CLOSED 2026-12-09 (A8; committed as `577c06348d7dcc19058ce2f6ed0cbb7ae2f30be8`, not deployed) and Stage 5 is CLOSED 2026-12-11 (A9; committed as `2eecabd` 2026-12-11, nothing deployed): all five collection-integrity stages are closed.** **The historical weather data integrity audit (TODO 34) is CLOSED 2026-12-12 as an investigation only (section E); its eight-stage development sequence is approved and not started.** (Corrected 2026-12-07 and 2026-12-11: this line previously said Stages 2-5, then Stages 4-5, were not started.) Nothing in this file changes runtime code, configuration, databases or the raw archives. Each implementation stage needs its own verification and report before the next starts; existing archive compatibility is preserved throughout. This file holds the detail; `DECISIONS.md` holds the dated decisions, `TODO.md` (item 25) the actions, `PLANS.md` the direction and `SPEC.md` only what is actually implemented.
 
-Contents: A. Forecast collection integrity (audit, seven decisions, stages). B. Direct NOAA GFS reference candidate (research checkpoint). C. Outstanding investigations. D. Historical weather preparation research (Tasks 1-5, closed 2026-12-12; authoritative detailed record).
+Contents: A. Forecast collection integrity (audit, seven decisions, stages). B. Direct NOAA GFS reference candidate (research checkpoint). C. Outstanding investigations. D. Historical weather preparation research (Tasks 1-5, closed 2026-12-12; authoritative detailed record). E. Historical weather data integrity audit (TODO 34, investigation closed 2026-12-12; nine approved decisions and the eight-stage development sequence; nothing implemented).
 
 ---
 
@@ -324,6 +324,93 @@ Collected: **19 historical days and 17 recent days (36 days), 144 complete cycle
 - One local operational archive file differs from its committed counterpart.
 - Duplicate Mystic historical files exist.
 - Source tables reported stale during the inventory (`build_source_tables.py` not run; no rebuild authorised).
-- BARRA-C2: float32 conversion not shown to preserve upstream values losslessly; variable-specific time semantics and product-version information to be verified (TODO 34).
+- BARRA-C2: float32 conversion not shown to preserve upstream values losslessly; variable-specific time semantics and product-version information to be verified (TODO 34). Update 2026-12-12: audited in E3 (product version absent from the files; time meaning per variable recorded; gust interval and float32 equality still unknown).
 - Existing historical provenance limitations (A3).
-- `ResourceWarning: unclosed database` in `sourcetables.py` (TODO 34).
+- `ResourceWarning: unclosed database` in `sourcetables.py` (TODO 34). Update 2026-12-12: investigated in E5 (the warnings in the test runs come from test code; one production defect in `sourcetables.verify()`); correction approved, not implemented (TODO 42).
+
+---
+
+## E. Historical weather data integrity audit (TODO 34; investigation CLOSED 2026-12-12 by Fabian)
+
+**Status.** Read-only investigation by Claude Code (2026-12-12); reviewed by Fabian with ChatGPT; nine design decisions, the eight-stage development sequence and formal closure of TODO 34 approved 2026-12-12. **Closure is of the investigation only: nothing was implemented, downloaded, converted, rebuilt or deployed.** Labels: **V** verified by Claude Code on the laptop 2026-12-12 (code, files or test runs); **R** reported in earlier records, not reproduced; **I** inferred; **U** unknown. **Independent review:** ChatGPT inspected the relevant GitHub documentation and code and confirmed the memory-efficiency limitation of `archivestore.durable_write`, the time-gate behaviour and the database connection exception-handling gap. **Local dataset findings and Claude Code's test results were NOT independently reproduced.**
+
+### E1. Scope and method
+
+Actual collection, storage, verification and retrieval code of: ERA5 original (`fetch_era5.py`, read only, not modified) and recent (`fetch_era5_recent.py`, read only; its uncommitted lag edit preserved), BARRA-C2 (`fetch_barra2.py`, `data/barra2/`), the NOAA GFS reference tools (`data/raw/gfs_reference/tools/`, outside Git), BOM (`collect_bom.py`, `fetch_bom_dwo.py`), Mystic (`collect_ffwx.py`, `fetch_ffwx.py`, `ffwx.py`), Open-Meteo Historical/Previous (`fetch_forecasts.py`) and Single Runs (`fetch_single_runs.py`), flight importers (`igc.py`, `xcontest.py`), and `sourcetables.py`, `timegate.py`, the Stage 1-4 modules. NetCDF attributes were read with the project interpreter; manifests were counted. No network, no writes to the repository or datasets; temporary scripts only in the session scratch folder.
+
+### E2. Existing protection by source (V unless marked)
+
+| Source | Originals preserved | Checksum | Write | Verification at collection | Provenance / versions | Recovery |
+|---|---|---|---|---|---|---|
+| ERA5 original | multi-month answers split and re-encoded (`split_months`) | none | `.part` + rename, no fsync; `jobs.json` written non-atomically | opens, variables, grid, every step, data at sampled steps | manifest `downloaded_at`, `preliminary_expver5`; preliminary **overwritten** by a refresh | re-attach via `jobs.json` |
+| ERA5 recent | **not preserved** when CDS answers a zip (merged and re-encoded, zip deleted) | none | `.part` + rename, no fsync | same; data checked at 3 steps only | `preliminary` flag; overwritten by a refresh; request spec only in code | job id cleared **before** verification (D2) |
+| BARRA-C2 | **not preserved**: box slice, cast to float32, all global attributes dropped | none | `.tmp` + rename, no fsync | **none** (an existing file counts as done) | URL uses `latest/` (product version **U**); retrieval time = file mtime only | rerun skips existing files |
+| GFS reference | **byte-exact** GRIB2 message subsets + source `.idx` | SHA-256 per file and per index | fsync + read-back + `os.replace`; `.idx` and NetCDF without directory fsync | every message's structure, count, length, parameter code; converted NetCDF values compared exactly (`verify_cycle.py`) | URL, ETag, Last-Modified, `retrieved_utc`, statistical-processing keys per variable | manifest append + fsync; `.part` |
+| BOM | selected JSON fields only | none | **direct whole-file rewrite** | none beyond de-duplication | no retrieval time; a BOM revision replaces the earlier value | rerun |
+| BOM DWO | CSV as received | none | direct `write_bytes` | HTTP 200 only | current month overwritten | rerun |
+| Mystic | raw only in `data/ffwx/historic/`; ongoing collection keeps 10-minute bins | none | **direct whole-file rewrite** | impossible values blanked | no retrieval time; saved row never changed, thinned replaced by full | rerun (24 h window) |
+| Open-Meteo hist/prev | **not preserved** (SQLite rows; all-null hours skipped) | none | SQLite commit per chunk | none | `fetch_log` retrieval time; `INSERT OR REPLACE` overwrites; issue time impossible (A3) | `fetch_log` |
+| Open-Meteo Single Runs | hourly block only (coordinates, elevation, units dropped) | none | direct write | none | issue time **confirmed** (`run`); no retrieval time | rerun |
+| Flights | IGC files and saved pages kept by their owners | IGC SHA-1 (duplicate detection) | SQLite | low-rate flag | `imported_utc`; XContest `INSERT OR IGNORE` | rerun |
+
+Source tables cover BOM, Mystic, Open-Meteo, flights and a BARRA-C2 index; not ERA5 or GFS. Freshness for BARRA-C2, Mystic raw and Single Runs uses names, sizes and mtimes only.
+
+### E3. Verified gaps and consequences
+
+1. **BARRA-C2 provenance (V):** no product version, licence, tracking id or history in the files; `latest/` in the URL means a later NCI version would silently differ. `pr` keeps `bounds: time_bnds` without the variable. Float32 equality with upstream is **U** (needs a network read). `ua850` has 25,023 masked values in 2024-01 (I: 850 hPa below terrain; must read as not applicable, not missing).
+2. **BARRA-C2 time meaning by variable (V):** `pr`, `rsds`, `cll` hourly means stamped HH:30; `tas`, `uas`, `psl`, `zmla` points at HH:00; `wsgs` and `CAPE` have no `cell_methods`, so the gust interval is **U**: if it covers the hour after the stamp, the `timegate` `barra` kind would admit up to one hour of future information (I). Local coverage complete: 13,380 files = 20 variables x 3 boxes x 223 months; no "GAVE UP" in the logs.
+3. **ERA5 (V):** zip answers re-encoded (dropping the original encoding is I, from xarray behaviour); preliminary overwritten by final; job id cleared before verification; data checked at 3 steps; `tp`/`ssrd` are hourly accumulations ending at `valid_time` (GRIB `stepType=accum`, m and J m-2), recorded only in file attributes. Short delivery under a successful CDS status (`cc74b9ad`, R) is caught by the step check, but no request record is stored.
+4. **GFS reference (V):** collection and conversion tools are outside Git; their interpreter is `data/raw/gfs_reference/venv` (ecCodes 2.50); the `ndata` check in `fetch_gfs_ref.py` is dead code (`... and False`; the grid-point count check still works); `.idx` written directly; no directory fsync. Manifest: 1,152 records, 1,152 unique keys, all `ok`, no warnings; 144 conversions. The 47,952 exact comparisons remain R.
+5. **BOM (V):** a crash during the rewrite would leave a truncated CSV (I: on the runner it could be committed); original JSON not kept; revisions overwrite; `rain_trace` accumulates since 09:00 local (not recorded); no retrieval time.
+6. **Mystic (V):** `obs_time_utc` is the start of a 10-minute bin; the `event` gate kind uses it as the known time (up to 10 minutes early); direct rewrites; duplicate historic files remain (D7, R).
+7. **Open-Meteo history (V):** dropped all-null hours make missing and not served indistinguishable; re-downloads overwrite; model cell and elevation not stored. Single Runs: direct write, no retrieval time, keys renamed for a single model.
+8. **Source-table freshness (V):** size and mtime fingerprints do not detect a same-size change with a restored mtime (design choice, recorded).
+
+### E4. Reusable components (assessment)
+
+- `archivestore` helpers (`fsync_dir`, `link_noreplace`, `sha256_hex`, `checksum_record`, `isolate`): reusable in principle. **`durable_write` reads the whole file into memory and must not be applied directly to large gridded files** (review refinement); large files need incremental hashing.
+- `archivestore.Collection`/journal/`recover`: forecast-specific (small JSON bodies); not for gridded downloads.
+- `archivesrc.gate` and the persistent block record: the verify-on-read and manual-clearance pattern is reusable; the code is forecast-archive-specific.
+- `sourcetables` freshness, `require_fresh`, `verify`: keep; checksum-based fingerprints where a manifest exists.
+- `timegate`: keep; the `barra` and `event` kinds use the end or start of the observation interval, which is **not** publication or availability time (review refinement).
+- `receta`, `tzlookup`: no change required. `rawarchive` UTC helpers reusable; `rawalign`, `covmonitor`, `coverage_register`, `pointids` stay forecast-specific (the versioned register idea is reusable).
+
+### E5. Database connection warnings (Stage 5 report)
+
+- **Verified:** with a connection-tracking wrapper, every unclosed connection in `tests.test_sourcetables` (23), `tests.test_stage4` (22) and `tests.test_stage5` (16) was opened by test code (`test_sourcetables.py` own connections; helper `tests/test_stage4.py:41`); `test_stage5_retrieval_day` and `test_stage5_covday` none. All those tests passed (test_stage5: one expected skip). Production code left 0 connections open in these runs; the Stage 5 attribution to `sourcetables.py` does not hold for them. Subprocess children were not tracked.
+- **Verified production defect:** `sourcetables.verify()` (line 829) has no `try/finally`; a failing query leaves its connection open (reproduced).
+- **Inferred, not reproduced:** `build_forecast_fc` (line 193) and `_copy_sqlite_table` (line 523) close their read-only connection only after success; `open_db` if its PRAGMA fails. Scripts that never close: `fetch_forecasts.py`, `init_db.py`, `scoreboard.py:176`; `xcontest.py`, `igc.py`, `chatlog/store.py` return connections to callers.
+- **Consequence (I):** no data risk (read-only or autocommit connections, closed on deallocation); noise that can hide real warnings; a read lock held until garbage collection. Not in the daily job.
+
+### E6. Representative sample limitations
+
+No ERA5 pressure-level file and no preliminary/final pair; one preliminary ERA5 recent file; BARRA-C2 three small boxes with no upstream original to compare; GFS 36 days, steps 0-6 only; Mystic thinned rows unusable for wind; no overseas grid. Integrity samples cannot show upstream BARRA-C2 float32 equality, ERA5 version-change behaviour or real CDS short deliveries; those need simulated failures or the deferred downloads (D6), each separately approved. Corruption tests use isolated copies.
+
+### E7. Approved design decisions (Fabian, 2026-12-12)
+
+1. **Existing historical data:** retain all existing datasets; record provenance and verification limitations; establish checksums against future corruption **without claiming retrospective verification of the original downloads**; no re-downloads or conversions.
+2. **Common integrity architecture:** one shared integrity standard, reusing existing components wherever practical, with source-specific collection and storage implementations.
+3. **Storage and verification:** native scientific formats; SQLite indexes gridded datasets rather than storing every atmospheric value; incremental hashing and memory-efficient verification; full verification at collection, transfer or change, and before scientific analysis and model training; lightweight routine retrieval checks and periodic full checks permitted, with verification levels explicitly distinguished.
+4. **Scientific time integrity:** separate valid time, observation interval, issue time, publication time, retrieval time and revision time; distinguish confirmed, estimated and unknown availability; never treat estimated availability as verified; preserve existing benchmarks; operational time-gate changes need separate approval.
+5. **GFS tools:** bring collection and conversion scripts under version control, record dependencies and versions, preserve numerical results, correct the identified verification defects; raw datasets and virtual environments stay outside Git.
+6. **Database connections:** correct the identified connection-handling defects and test closure under normal and exceptional conditions.
+7. **BOM and Mystic:** develop and test atomic writes, original response preservation, retrieval timestamps, checksums, revision preservation, duplicate prevention and interrupted-collection recovery; operational collection unchanged until separate deployment approval.
+8. **ERA5:** both collectors and `era5.service` untouched; shared integrity components developed with existing samples; ERA5-specific implementation and full integrated verification deferred until the self-hosted server is operational and migration is separately approved.
+9. **Development sequence:** the eight stages in E8, each with separate approval, testing and independent verification.
+
+**Independent review refinements (recorded as requirements):** newly established historical checksums do not prove original download integrity; file size and modification time checks are not equivalent to checksum verification; observation interval end does not establish publication or availability time; `archivestore.durable_write` reads entire files into memory and must not be applied directly to large gridded datasets; manifest publication and recovery must prevent inconsistent file and manifest states; representative test samples must precede shared integrity implementation.
+
+### E8. Approved development sequence (none started; each needs its own approval, tests and independent verification)
+
+| Stage | Scope | TODO |
+|---|---|---|
+| 1 | Representative historical test samples | 35 |
+| 2 | Database connection correction | 42 |
+| 3 | Shared integrity, checksum, manifest and recovery functions | 43 |
+| 4 | Common timestamp, availability and provenance definitions | 44 |
+| 5 | GFS tools and verification corrections | 45 |
+| 6 | Existing historical dataset integrity records | 46 |
+| 7 | BOM and Mystic collector improvements | 47 |
+| 8 | Integrated regression, retrieval and failure-recovery testing | 48 |
+
+All development is directed towards the permanent self-hosted server architecture. **Next task: TODO 35 (Stage 1), not yet authorised for execution.** Open findings in D7 and the limitations above remain unresolved.
