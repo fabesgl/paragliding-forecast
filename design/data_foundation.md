@@ -2,7 +2,7 @@
 
 Status: **design approved by Fabian 2026-12-06. Collection-integrity Stage 1 is CLOSED (2026-12-06; section A5) and Stage 2 is CLOSED (2026-12-07; section A6): each approved, implemented, locally tested, independently verified by ChatGPT and committed to `main` as a Git checkpoint; neither is deployed. Stage 3 (seven decisions approved 2026-12-07; section A7) is CLOSED 2026-12-07 by Fabian after ChatGPT's independent round-3 verification (274/274 relevant tests; all findings of rounds 1 and 2 corrected and verified, A7); Git checkpoint `0c4d701` 2026-12-07, pushed; NOT deployed. Stage 4 is CLOSED 2026-12-09 (A8; committed as `577c06348d7dcc19058ce2f6ed0cbb7ae2f30be8`, not deployed) and Stage 5 is CLOSED 2026-12-11 (A9; changes uncommitted, nothing deployed): all five collection-integrity stages are closed.** (Corrected 2026-12-07 and 2026-12-11: this line previously said Stages 2-5, then Stages 4-5, were not started.) Nothing in this file changes runtime code, configuration, databases or the raw archives. Each implementation stage needs its own verification and report before the next starts; existing archive compatibility is preserved throughout. This file holds the detail; `DECISIONS.md` holds the dated decisions, `TODO.md` (item 25) the actions, `PLANS.md` the direction and `SPEC.md` only what is actually implemented.
 
-Contents: A. Forecast collection integrity (audit, seven decisions, stages). B. Direct NOAA GFS reference candidate (research checkpoint). C. Outstanding investigations.
+Contents: A. Forecast collection integrity (audit, seven decisions, stages). B. Direct NOAA GFS reference candidate (research checkpoint). C. Outstanding investigations. D. Historical weather preparation research (Tasks 1-5, closed 2026-12-12; authoritative detailed record).
 
 ---
 
@@ -193,7 +193,7 @@ Verified: ChatGPT's fourth independent review passed all four requested integrit
 
 **Limitations and retained risks.** Stage 4 residual risks (1)-(6) unchanged; risk (7) closed for `covmonitor`, while `rawalign` with a malformed `coverage.start_utc`/`end_utc_exclusive` still aligns no values (fails closed). The `ResourceWarning: unclosed database` (`sourcetables.py`) seen in the runs is not investigated (TODO 34). `tests/test_receta.py` publication-delay failure is pre-existing and unchanged (TODO 26). Stage 5 is verification, not deployment evidence: no scheduled run, GitHub run or live collection used the new chain. Before forecasting is reactivated: A8 requirements (a) daylight saving and (b) receipt-based time gate, plus workflow failure isolation, deployment approval, forecast validation and a separate reactivation approval (TODO 36-41).
 
-**Next development area (direction agreed 2026-12-11, nothing built):** historical weather data integrity under one common standard, with source-specific implementations allowed; representative samples first; existing datasets before new downloads; bulk ERA5 deferred until the dedicated server is operational and migration approved; NOAA GFS comparison independent; no source replacement or bulk GFS collection approved. DECISIONS 2026-12-11.
+**Next development area (direction agreed 2026-12-11, nothing built):** historical weather data integrity under one common standard, with source-specific implementations allowed; representative samples first; existing datasets before new downloads; bulk ERA5 deferred until the dedicated server is operational and migration approved; NOAA GFS comparison independent; no source replacement or bulk GFS collection approved. DECISIONS 2026-12-11. The five preparation investigations for it closed 2026-12-12 (section D).
 
 ---
 
@@ -207,7 +207,7 @@ Approved parameters:
 - Variables: the approved surface fields and the five fields at each of 900, 850, 800 and 700 hPa, listed under "Approved GFS variables" below. Preserve native units, statistical processing metadata and analysis-versus-forecast provenance.
 - Preferred storage: packed NetCDF with full source metadata, subject to a verified representative lossless conversion. Preserve original regional numerical information and provenance. **Accuracy takes priority over storage savings.**
 - Inclusion of the higher-resolution surface-flux products is **undecided**, pending comparative testing.
-- Approved initial comparison: 19 historical days plus 10 recent days. **Paused pending Wi-Fi** (another session owns the investigation and its files).
+- Approved initial comparison: 19 historical days plus 10 recent days. **Status 2026-12-12: collection done (19 historical + 17 recent days, 144 cycles); the scientific comparison was never run and remains outstanding (D5).** The earlier "paused pending Wi-Fi" status is superseded.
 - Reported estimate for the main historical set: about **77 GB stored, 1.9 TB transferred, 14-16 GB a year growth**. Based on **one measured cycle**; not an established full-dataset size.
 - ERA5 replacement or reduction: **undecided**. The earlier 2026-12-06 findings (latency, product contents, grid, GDAS gaps; DECISIONS 2026-12-06) stand, reported and not independently reproduced.
 
@@ -252,8 +252,77 @@ For comparison only (neither is this approval): the ERA5 recent collector holds 
 
 ---
 
-## C. Outstanding investigations (reported, not resolved)
+## C. Outstanding investigations
 
-- **Recent ERA5 download (`fetch_era5_recent.py`) reported stalled (2026-12-06).** Earlier records say it was running (confirmed by Fabian 2026-12-02; DECISIONS and PLANS history keep that wording). Whether it is stalled, how long, and why are **not established**: no cause is assumed (CDS queue, disk space, network, the uncommitted `LATEST_LAG_DAYS` edit, a service or process state and others are all unchecked). `era5.service` was paused for the recent download (2026-12-02) and its current state is also unverified. No ERA5 script or service is to be touched by documentation or audit work.
-- **Unexplained reduction of about 43 GB in free laptop storage reported.** Cause not investigated.
-- Both are recorded under TODO 24 as open actions. Neither is assumed related to the other or to the GFS investigation.
+- **Both 2026-12-06 investigations are CLOSED (2026-12-12, Fabian):** the recent ERA5 stall (D2) and the original 43 GB storage reduction (D3). History: the stall was reported 2026-12-06 with state and cause not established; the 43 GB was reported the same day with cause not investigated.
+- Findings still open after the 2026-12-12 closure are listed in D7. They are recorded, not resolved, and are not authorisation to change anything.
+
+---
+
+## D. Historical weather preparation research (Tasks 1-5; all CLOSED 2026-12-12 by Fabian)
+
+**This section is the authoritative detailed record.** Other documents cross-reference it. Closing an investigation is not implementation and not scientific validation: nothing was built, downloaded, deleted or changed by these tasks. Labels: **verified** = checked by Claude Code on the laptop (dated); **reported** = from the task reports (Claude Code), reviewed by ChatGPT, laptop measurements not independently reproduced; **inferred**; **unknown**.
+
+### D1. Task 1: physical dataset inventory (CLOSED)
+
+| Source | Local coverage (reported unless marked) |
+|---|---|
+| Original ERA5 (`data/raw/era5/`) | 22 single-level months (`msl`, `tcwv`, 3-hourly), 2008-01 to 2009-10; **no pressure-level files** (verified 2026-12-12) |
+| Recent ERA5 (`data/raw/era5_recent/`) | one file: preliminary (ERA5T, `expver` 0005) hourly surface data, 2026-11-01 to 2026-11-25, 13 variables, 600 steps (verified 2026-12-12) |
+| BARRA-C2 (`data/barra2/`) | 2008-01 to 2026-07, 13,380 files (verified 2026-12-12) |
+| NOAA GFS reference (`data/raw/gfs_reference/`) | 36 days (19 historical, 17 recent), 144 cycles; see D5 |
+| Open-Meteo Single Runs | 237 daily runs, with identified partial coverage |
+| Open-Meteo Historical and Previous Runs | existing archives with identified coverage and provenance limitations (A3; SPEC 1.4) |
+| BOM observations | historical daily observations and ongoing station collection |
+| Mystic (FreeFlightWx) | historical records from 2016 and ongoing collection |
+
+### D2. Task 2: ERA5 stall investigation (CLOSED)
+
+- **Cause (reported, most likely):** the recent collector (`fetch_era5_recent.py`, run with nohup) stopped during the laptop shutdown on 2026-12-02 and was never restarted. Its last log line is 2026-12-02 22:14 local, submitting the November pressure-level request (verified 2026-12-12).
+- **Outstanding remote request:** `64e555c2-189d-4bd6-9467-4c94a3414dff` = recent ERA5 pressure levels (u, v, t at 900/850/800/700 hPa, hourly, 2026-11-01 to 25). Submitted 2026-12-02 22:14 local (verified), completed on CDS about 2026-12-03 (reported), never downloaded; its id is still in `data/raw/era5_recent/jobs.json` (verified). **Its result has most likely expired but this is unconfirmed:** ECMWF documentation states results are generally cached for about 1.5-2 days (the applicability of that page to the current CDS is unconfirmed). Plan for a new request if the data is ever needed (separate approval).
+- **Recovery limitations (reported; carry into the historical collection integrity design, TODO 34):** transient status-query errors can trigger duplicate requests; job ids are cleared before the file is verified; the original collector writes its job records non-atomically; the two collectors have independent locks; interrupted downloads have no byte-level resumption; preliminary and final files can overwrite earlier versions; fixed publication-lag assumptions can cause verification failures; the recent collector has no automatic restart.
+- **State (verified 2026-12-12):** both collectors stopped; no ERA5 process running; `era5.service` inactive and disabled. Bulk ERA5 collection stays deferred until the dedicated server is operational and migration is separately approved.
+- **Uncommitted edit preserved:** `scripts/fetch_era5_recent.py` `LATEST_LAG_DAYS` 6 to 7 (and its docstring). Five `tests/test_fetch_era5_recent.py` tests fail against it (reported, DECISIONS 2026-12-11); unresolved.
+
+### D3. Task 3: storage reduction investigation (CLOSED)
+
+- **Original "43 GB":** partly a GB-versus-GiB comparison. The actual reduction was about **27.2 GB (25.3 GiB)**, mainly a Thunderbird profile duplication (about 17.1 GB) and acro training videos (about 8.6 GB), plus smaller changes and measurement uncertainty. No material connection to ERA5 (reported).
+- **Later reduction, 10 to 12 December (CLOSED 2026-12-12, explained):** 150.4 GiB available on 2026-12-10 07:30 (`df`, recorded by Task 3); 86.65 GiB (93,037,182,976 bytes) on 2026-12-12 (verified), a drop of **about 63.75 GiB**. Two language-model files were created after the 10 December measurement (verified 2026-12-12 with `stat`; Fabian reported them as downloaded on 11 December, but the file system records creation on 10 December):
+
+  | File (`~/projects/self-hosted-ai/models/`) | Created | Allocated |
+  |---|---|---|
+  | `Qwen4-35B-A3B-uncensored-Q4_K_M/…Q4_K_M.gguf` | 2026-12-10 09:40 | 34,220,636 KiB (32.64 GiB) |
+  | `Qwen4-35B-A3B-uncensored-IQ4_XS/…IQ4_XS.gguf` | 2026-12-10 16:42 | 31,793,752 KiB (30.32 GiB) |
+  | **Total** | | **62.96 GiB** |
+
+  Remaining unexplained difference: **about 0.8 GiB** over two days (inferred to be ordinary file churn; not investigated further, by decision). No other file over 500 MB was created or modified on the root file system since 2026-12-10 (verified). The 35 GiB GFS staging data predates the 10 December measurement and is not part of this drop.
+- No cleanup or deletion is approved.
+
+### D4. Task 4: representative scientific test samples (CLOSED)
+
+About **3.1 GB of existing samples** proposed for integrity development (reported); the exact minimum selection is TODO 35. Keep complete GFS cycles for completeness and interval tests. The samples should cover surface and pressure-level variables; seasonal and geographic differences; instantaneous, averaged and accumulated variables; different time and coordinate conventions; leap days and daylight-saving boundaries; missing and partial records; preliminary and final product labels; GRIB2, NetCDF, compressed JSON, CSV and SQLite; numerical preservation, provenance and verified retrieval. Corruption and recovery tests use isolated modified copies and simulated failures. **Integrity samples are not scientific validation or training data.**
+
+### D5. GFS reference collection (status correction; scientific research separate)
+
+Collected: **19 historical days and 17 recent days (36 days), 144 complete cycles, 1,152 original GRIB2 subset files and 144 converted NetCDF files** (file counts verified 2026-12-12). Earlier numerical verification reported **47,952 exact message comparisons with zero failures** (reported). The comparison against BARRA-C2 and observations was **never run** and stays outstanding. This supersedes "19 historical plus 10 recent days, paused pending Wi-Fi" in B. No source replacement and no bulk GFS collection is approved. This research stays independent of historical collection integrity development.
+
+### D6. Task 5: additional data requirements (CLOSED)
+
+**No additional download is needed before development.** Existing data, the collection-integrity components and simulated failures are enough to start.
+
+- **Existing real overlaps (verified 2026-12-12 from file dates and variables):** recent ERA5 and GFS recent, 2026-11-22 to 25 (surface temperature, dew point, 10 m wind, CAPE, cloud, surface pressure, boundary-layer height, radiation, precipitation, with real unit and interval clashes: cloud fraction vs %, accumulated J/m² vs averaged W/m², m vs kg/m², GFS `HPBL` units "unknown"); BARRA-C2 and the original ERA5 (`psl`/`msl`, 22 months); BARRA-C2 and the 19 GFS historical days; recent ERA5 and the BOM/Mystic observations (November 2026).
+- **Existing conventions (verified):** latitude descending (ERA5, GFS) and ascending (BARRA-C2); `latitude`/`longitude` vs `lat`/`lon`; time as epoch seconds (`valid_time`), days since 1949-12-01, and forecast step in GFS variable names; unpacked float32 vs packed integers with scale factors; pressure level as a scalar coordinate (BARRA-C2) or in variable names (GFS); per-time `expver` labels (ERA5).
+- **The two ERA5 collections share no single-level variable and do not overlap in time** (verified); nothing to reconcile.
+- **Deferred, each needing separate approval when required:** (1) a real ERA5 pressure-level sample before full ERA5-specific integrated verification (proposed minimum 1-2 days, 2026-11-22/23, u, v, t at 900/850/800/700 hPa, the usual area and grid, about 11-22 MB estimated; best taken on the server with the request shape used there); (2) a real matched preliminary-to-final ERA5 sample once final data exists (November 2026 final inferred about February 2027); (3) real alternative longitude conventions and overseas grids when a site outside Australia is added.
+- **Request-versus-delivery evidence (inferred from `data/raw/era5_recent/fetch.log`, not independently confirmed):** CDS job `cc74b9ad` was reported successful but returned 600 hourly steps when 624 (26 days) had been requested; a later job returned 624 once the 26th existed. Completeness must therefore be checked against the original request specification, never the provider's success status (TODO 34).
+
+### D7. Open findings after closure (recorded, not resolved, not expanded)
+
+- Storage: about 0.8 GiB of the 10-12 December reduction unexplained (D3).
+- `era5.service` unit file modified 2026-12-08 09:29 AEST (verified); origin unknown; service inactive and disabled; not modified.
+- One local operational archive file differs from its committed counterpart.
+- Duplicate Mystic historical files exist.
+- Source tables reported stale during the inventory (`build_source_tables.py` not run; no rebuild authorised).
+- BARRA-C2: float32 conversion not shown to preserve upstream values losslessly; variable-specific time semantics and product-version information to be verified (TODO 34).
+- Existing historical provenance limitations (A3).
+- `ResourceWarning: unclosed database` in `sourcetables.py` (TODO 34).
