@@ -31,7 +31,7 @@ from . import archivestore, covmonitor, rawalign, rawarchive, sourcetables as ST
 CONFIRMED_COLS = ("issue_time_utc",)
 STAGE_KINDS = ("v1", "v2", "v3")
 # a block seen on the source itself (not a gap in the evidence) is held until a person clears it: restoring the file never reinstates it (Stage 4 correction C)
-PERSISTENT = frozenset({"source_missing", "source_unreadable", "source_changed", "source_failed_verification", "checksum_disagreement", "identity_disagreement", "stage2_flagged", "monitoring_suspended"})
+PERSISTENT = frozenset({"source_missing", "source_unreadable", "source_changed", "source_failed_verification", "checksum_disagreement", "identity_disagreement", "stage2_flagged", "monitoring_suspended", "coverage_day_invalid"})
 SHA_RE = re.compile(r"^[0-9a-f]{64}$")
 # the only timestamp shape accepted: ISO date and time with an explicit zone (what the collectors write); a date alone, a time with no zone, basic format, a space separator or trailing text is malformed
 STAMP_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d{1,6})?)?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)$")      # real clock values only (Python would read T24:00 as the next midnight)
@@ -371,7 +371,9 @@ def gate(sources, archive_dir, out, held=None):
         if not (isinstance(amodels, dict) and amodels and all(isinstance(v, dict) and isinstance(v.get("class"), str) and v["class"] and isinstance(v.get("points"), dict) and v["points"] for v in amodels.values())):
             block("verification_record_missing", "the assessment holds no complete model records"); continue
         if src.get("schema_version") != int(kind[1:]): block("identity_disagreement", f"the assessment records schema version {src.get('schema_version')!r}, the source is version {kind[1:]}"); continue
-        if not (isinstance(day, str) and re.fullmatch(r"\d{4}-\d{2}-\d{2}", day)): block("verification_record_missing", "the assessment has no coverage day"); continue
+        if day is None or day == "": block("verification_record_missing", "the assessment has no coverage day"); continue
+        dp = covmonitor.day_problem(day)                                    # Stage 5 correction (2026-12-10): the one date check, shared with monitoring; an impossible or malformed day is an adverse finding (persistent block), never repaired
+        if dp: block("coverage_day_invalid", f"the assessment's coverage day {str(day)[:20]!r}: {dp}"); continue
         ent = state["archives"].get(s.get(id_key))
         if ent is None: block("verification_record_missing", f"the monitoring state has no entry for {s.get(id_key)}; run scripts/assess_stage2.py"); continue
         emodels = ent.get("models") if isinstance(ent, dict) else None

@@ -13,24 +13,32 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Time and location alignment
 - [x] Archive verification and recovery
 - [x] Source-table and time-gate compatibility
-- [ ] Integrated testing
-- [ ] Approved deployment
+- [x] Integrated testing
+- [ ] Approved deployment of the verified collection system
 - [ ] Source research
 - [ ] Recent ERA5 download
 
-## M3. Validation and reactivation
+## M3. Historical weather data integrity
+- [ ] Historical data integrity audit
+- [ ] Representative historical test dataset
+- [ ] Common data integrity standard across weather sources
+- [ ] Unclosed database connection warnings investigated
+
+## M4. Validation and reactivation
 - [ ] Benchmark provenance
 - [ ] Time-gate assumptions
 - [ ] Daylight-saving fix
+- [ ] Operational workflow failure isolation
+- [ ] Forecast availability and publication delay
 - [ ] Time-gate integration
 - [ ] XC window validation
 - [ ] Approved reactivation
 
-## M4. Learning and checks
+## M5. Learning and checks
 - [ ] Pattern hunter
 - [ ] Creo retrain
 - [ ] Check
 
-## M5. Acro rules
+## M6. Acro rules
 - [ ] Acro baseline
 - [ ] Acro evidence

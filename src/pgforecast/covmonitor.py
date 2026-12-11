@@ -27,7 +27,7 @@ SUSPENDED EVIDENCE (Stage 3 correction A, 2026-12-07): `suspended` {archive key:
 STATE FILE: {"state_version", "archives": {archive key: observation}, ["suspended": {...}]}; the key is archive_time_utc for version 1/2 archives and the uuid4 archive_id for version 3 (Stage 3,
  2026-12-07: distinct collections with identical timestamps stay distinct). Keyed by archive, so replaying an archive replaces its own entry and never duplicates evidence; streaks and flags
  are recomputed from the stored observations every time (nothing cumulative is kept)."""
-import datetime as dt, json
+import datetime as dt, json, re
 from pathlib import Path
 
 from . import coverage_register as reg
@@ -131,9 +131,23 @@ def archive_key(src):
 def new_state(): return {"state_version": STATE_VERSION, "archives": {}}
 
 
+_DAY_RE = re.compile(r"\d{4}-\d{2}-\d{2}", re.ASCII)
+
+
+def day_problem(day):
+    """None if `day` is a valid calendar date written exactly YYYY-MM-DD, else why not (Stage 5 correction, 2026-12-10). Never repairs or replaces a value."""
+    if not isinstance(day, str): return f"calendar day is not a date string ({type(day).__name__})"
+    if not _DAY_RE.fullmatch(day): return "calendar day is not written YYYY-MM-DD"
+    try: dt.date.fromisoformat(day)
+    except ValueError: return "calendar day is not a valid calendar date"
+    return None
+
+
 def add(state, obs):
     """Idempotent: the observation replaces the entry with the same archive_id. Returns True if the stored state changed. An observation without a day cannot be used and is refused.
-    Evidence of a SUSPENDED archive is never replaced or reactivated here (returns False): reinstating it is a manual decision."""
+    Evidence of a SUSPENDED archive is never replaced or reactivated here (returns False): reinstating it is a manual decision.
+    An observation whose day is MALFORMED (day_problem; Stage 5 correction, 2026-12-10) is stored unchanged for traceability but never counts (active_archives) and is listed by review
+    under `excluded`; no replacement day is invented."""
     if not obs.get("day"): raise ValueError("observation has no calendar day")
     if obs["archive_id"] in state.get("suspended", {}): return False
     if state["archives"].get(obs["archive_id"]) == obs: return False
@@ -160,10 +174,21 @@ def clear_untrusted(state):
     return state.pop("reconciliation", None) is not None
 
 
+def excluded_archives(state):
+    """{archive key: why} for stored observations that cannot count because their calendar day is malformed (Stage 5 correction, 2026-12-10). Checked on every read, so evidence
+    already present in a saved state is handled the same way as new evidence; the stored observation is kept unchanged. Suspended archives are reported as suspended, not here."""
+    sus = state.get("suspended", {}); out = {}
+    for k, o in state["archives"].items():
+        if k in sus: continue
+        why = day_problem(o.get("day")) if isinstance(o, dict) else "observation is not an object"
+        if why: out[k] = why
+    return out
+
+
 def active_archives(state):
-    """The observations that count: every stored observation except the suspended ones."""
-    sus = state.get("suspended", {})
-    return {k: o for k, o in state["archives"].items() if k not in sus}
+    """The observations that count: every stored observation except the suspended ones and those with a malformed calendar day (excluded_archives)."""
+    sus = state.get("suspended", {}); bad = excluded_archives(state)
+    return {k: o for k, o in state["archives"].items() if k not in sus and k not in bad}
 
 
 def day_states(state):
@@ -193,7 +218,9 @@ def review(state, threshold_days=DEFAULT_THRESHOLD_DAYS):
                 rec["action"] = "MANUAL REVIEW: nothing was changed; the register and all inputs are untouched"; flags.append(rec)
             else: watching.append(rec)
             i = j + 1
-    return {"threshold_days": threshold_days, "register_version": reg.REGISTER_VERSION, "flags": flags, "watching": watching, "suspended": len(state.get("suspended", {}))}
+    excl = [{"archive": k, "day": repr(state["archives"][k].get("day") if isinstance(state["archives"][k], dict) else None)[:80], "reason": why}
+            for k, why in sorted(excluded_archives(state).items())]
+    return {"threshold_days": threshold_days, "register_version": reg.REGISTER_VERSION, "flags": flags, "watching": watching, "suspended": len(state.get("suspended", {})), "excluded": excl}
 
 
 def read_state(path):

@@ -223,9 +223,10 @@ def main(files=None, base=None, threshold=covmonitor.DEFAULT_THRESHOLD_DAYS, mon
                 untrusted.append(f"state.json not saved ({type(e).__name__})")
         if monitor and state_ok:
             r = covmonitor.review(state, threshold)
-            print(f"monitoring: {len(covmonitor.active_archives(state))} active archive(s) of evidence ({r['suspended']} suspended); threshold {threshold} days; {len(r['flags'])} flag(s) for manual review; {len(r['watching'])} deviation(s) being watched")
+            print(f"monitoring: {len(covmonitor.active_archives(state))} active archive(s) of evidence ({r['suspended']} suspended); threshold {threshold} days; {len(r['flags'])} flag(s) for manual review; {len(r['watching'])} deviation(s) being watched; {len(r['excluded'])} excluded (malformed calendar day)")
             for x in r["flags"]: print("  FLAG", x)
             for x in r["watching"]: print("  watching", x)
+            for x in r["excluded"]: print(f"  EXCLUDED {x['archive']}: {x['reason']} (day {x['day']}); its evidence is kept in state.json but counts for nothing")
         if untrusted: print(f"MONITORING STATE cannot be trusted (reconciliation incomplete): {untrusted}")
     finally:
         os.close(lock)

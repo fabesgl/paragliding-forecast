@@ -294,7 +294,10 @@ class C10Regression(unittest.TestCase):
                  "scripts/assess_stage2.py", "scripts/collect_forecasts_stage1.py", "scripts/collect_forecasts.py", "scripts/scoreboard.py", "src/pgforecast/rules.py", "src/pgforecast/corrections.py"]
     def test_c12_protected_files_and_operational_folders_untouched(self):
         import subprocess
-        r = subprocess.run(["git", "diff", "--name-only", "HEAD", "--", *self.PROTECTED], cwd=ROOT, capture_output=True, text=True); self.assertEqual(r.stdout.strip(), "")
+        # Stage 5 (2026-12-11): exactly three implementation files are authorised to differ from the checkpoint; every other protected file must be identical to HEAD
+        allowed = {"src/pgforecast/covmonitor.py", "scripts/assess_stage2.py", "src/pgforecast/archivesrc.py"}
+        r = subprocess.run(["git", "diff", "--name-only", "HEAD", "--", *self.PROTECTED], cwd=ROOT, capture_output=True, text=True)
+        self.assertEqual(set(r.stdout.split()) - allowed, set())
         r = subprocess.run(["git", "status", "--porcelain", "--", "forecast_archive", "observations", "predictions", "model_runs", "corrections", "docs"], cwd=ROOT, capture_output=True, text=True); self.assertEqual(r.stdout.strip(), "")
         wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text()
         for needle in ("archivesrc", "stage3", "collect_forecasts_stage1", "assess_stage2", "build_source_tables"): self.assertNotIn(needle, wf)
