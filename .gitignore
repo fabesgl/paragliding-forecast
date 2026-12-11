@@ -34,3 +34,6 @@ igc_files/
 **/stage3/work/**
 **/stage3/quarantine/**
 **/stage3/recovered/**
+
+# Review and evaluation exports (never tracked)
+/evaluations/
