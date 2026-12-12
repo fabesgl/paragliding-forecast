@@ -21,7 +21,7 @@ Display order only: this file shows progress and does not authorise any work, de
 ## M3. Historical weather data integrity
 - [x] Historical data integrity audit (investigation closed 2026-12-12)
 - [x] Unclosed database connection warnings investigated (2026-12-12; correction not yet made)
-- [ ] Representative historical test dataset
+- [x] Representative historical test dataset (closed 2026-12-12 after independent verification)
 - [ ] Database connection correction
 - [ ] Shared integrity, checksum, manifest and recovery functions
 - [ ] Common timestamp, availability and provenance definitions
