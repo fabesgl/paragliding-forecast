@@ -1,6 +1,7 @@
 """Run: PYTHONPATH=src .venv/bin/python -m unittest tests.test_sourcetables -v
 Builds the source tables from a small made-up project in a temp folder (never the real data)."""
-import csv, gzip, json, shutil, sqlite3, sys, tempfile, unittest
+import csv, gzip, json, os, shutil, sqlite3, stat, sys, tempfile, types, unittest
+from unittest import mock
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
@@ -59,16 +60,34 @@ def make_project(root):
     except Exception: pass
 
 
-class T(unittest.TestCase):
+class OwnedConnections:
+    """TODO 42: every connection a test opens goes through connect(); tearDown closes them all before the folder is removed (also when the test fails)."""
+    def connect(self, path):
+        c = sqlite3.connect(path); self.__dict__.setdefault("_cons", []).append(c); return c
+    def close_connections(self):
+        for c in self.__dict__.pop("_cons", []): c.close()
+
+
+class T(OwnedConnections, unittest.TestCase):
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); ST.forget_freshness(); self.log = []; ST.build(self.dir, log=self.log.append)
-    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+    def tearDown(self):
+        try: self.close_connections()
+        finally: shutil.rmtree(self.dir, ignore_errors=True)
 
-    def dump(self):
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); out = {}
+    # Columns that record WHEN the build ran (operational provenance), not data: a rebuild from scratch re-imports and legitimately records a new time.
+    IMPORT_STAMPS = {"imported_utc"}
+
+    def dump(self, import_stamps=True):
+        """Every src_ table (src_meta aside), sorted. import_stamps=False leaves out the IMPORT_STAMPS columns (the data only)."""
+        c = self.connect(self.dir / "data" / ST.DB_NAME); out = {}
         for (t,) in c.execute("SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'src_%' AND name NOT IN ('src_meta')").fetchall():
-            n = len(list(c.execute(f"PRAGMA table_info({t})"))); out[t] = c.execute(f"SELECT * FROM {t} ORDER BY {','.join(str(i) for i in range(1, n + 1))}").fetchall()
+            cols = [r[1] for r in c.execute(f"PRAGMA table_info({t})")]; keep = [x for x in cols if import_stamps or x not in self.IMPORT_STAMPS]
+            out[t] = c.execute(f"SELECT {','.join(keep)} FROM {t} ORDER BY {','.join(keep)}").fetchall()
         return out
+
+    def import_stamps(self):
+        return dict(self.connect(self.dir / "data" / ST.DB_NAME).execute(f"SELECT source_id, imported_utc FROM {ST.SOURCES_TABLE}").fetchall())
 
     # ---- the four requirements
     def test_every_row_has_valid_time_in_utc(self):
@@ -79,7 +98,7 @@ class T(unittest.TestCase):
 
     def test_no_duplicate_keys(self):
         for t, r in ST.verify(self.dir).items(): self.assertEqual(r["duplicates"], 0, t)
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)       # the overlapping hist chunks (gfs 2024-03-01 appears once) leave one row per hour
+        c = self.connect(self.dir / "data" / ST.DB_NAME)       # the overlapping hist chunks (gfs 2024-03-01 appears once) leave one row per hour
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_hist WHERE model='gfs_seamless'").fetchone()[0], 48)
 
     def test_issue_never_after_valid(self):
@@ -88,26 +107,46 @@ class T(unittest.TestCase):
         # run 2026-11-24T18:00Z vs local hours 00:00..05:00 AEDT = 2026-11-24T13:00Z..18:00Z: hours 13..17 are before the run (5 rows, NULL), 18:00 is the run's own start (kept)
         # STAGE 4 (Decision 3, approved): issue_time_utc is the CONFIRMED issue time and no archive file establishes one, so it is NULL on all 12 rows; the metadata's run moved to reported_issue_time_utc
         self.assertEqual(a["issue_null"], 12)
-        c0 = sqlite3.connect(self.dir / "data" / ST.DB_NAME); self.assertEqual(c0.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NULL").fetchone()[0], 11)     # was issue_null 11
+        c0 = self.connect(self.dir / "data" / ST.DB_NAME); self.assertEqual(c0.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NULL").fetchone()[0], 11)     # was issue_null 11
         self.assertEqual(a["issue_after_valid"], 0)
         for t in ("src_forecast_hist", "src_forecast_prev"): self.assertEqual(v[t]["issue_null"], v[t]["rows"], t)
         self.assertEqual(v["src_forecast_single"]["issue_after_valid"], 0)
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c = self.connect(self.dir / "data" / ST.DB_NAME)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NOT NULL AND reported_issue_source IS NOT 'model_runs'").fetchone()[0], 0)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_time_utc IS NULL AND reported_issue_source IS NOT NULL").fetchone()[0], 0)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE reported_issue_source='model_runs'").fetchone()[0], 1)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE issue_time_utc IS NOT NULL OR issue_time_source IS NOT NULL").fetchone()[0], 0)      # nothing is "confirmed"
 
     def test_verify_fails_on_issue_after_valid(self):
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c = self.connect(self.dir / "data" / ST.DB_NAME)
         c.execute("UPDATE src_forecast_single SET issue_time_utc='2099-01-01T00:00:00Z'"); c.commit(); c.close()
         with self.assertRaises(ST.IssueAfterValidError) as cm: ST.verify(self.dir)
         self.assertGreater(cm.exception.report["src_forecast_single"]["issue_after_valid"], 0)
 
+    def rebuild_sequence(self):
+        """Returns the import times before the rebuilds and after them; asserts the data are identical throughout."""
+        first, data, stamps0 = self.dump(), self.dump(import_stamps=False), self.import_stamps()
+        ST.build(self.dir, log=lambda s: None); self.assertEqual(self.dump(), first)                               # nothing changed: nothing changes, import times included
+        for _ in range(2):                                                                                         # from scratch (twice): same rows; the import time is re-recorded
+            ST.build(self.dir, rebuild=True, log=lambda s: None); self.assertEqual(self.dump(import_stamps=False), data)
+            now = self.import_stamps(); self.assertEqual(set(now), set(stamps0))
+            for sid, t in now.items(): self.assertRegex(t or "", ST.STAMP_RE.pattern, sid)                         # provenance kept: every source has a well-formed UTC import time
+        return stamps0, now
+
     def test_rebuild_twice_identical(self):
-        first = self.dump(); ST.build(self.dir, log=lambda s: None); self.assertEqual(self.dump(), first)           # nothing changed: nothing changes
-        ST.build(self.dir, rebuild=True, log=lambda s: None); self.assertEqual(self.dump(), first)                  # from scratch: same rows
-        ST.build(self.dir, rebuild=True, log=lambda s: None); self.assertEqual(self.dump(), first)
+        self.rebuild_sequence()
+
+    def test_rebuild_identical_at_different_wall_clock_times(self):
+        """TODO 42: the builds fall in different seconds (a clock that advances one second per call), which made the old version of the test above fail."""
+        import datetime as real, types
+        from unittest import mock
+        class Tick(real.datetime):
+            t = real.datetime.now(real.UTC).replace(microsecond=0) + real.timedelta(days=1)                         # after the fixture's own (real-clock) build
+            @classmethod
+            def now(cls, tz=None): Tick.t += real.timedelta(seconds=1); return Tick.t if tz else Tick.t.replace(tzinfo=None)
+        shim = types.SimpleNamespace(**{k: getattr(real, k) for k in dir(real) if not k.startswith("__")}); shim.datetime = Tick
+        with mock.patch.object(ST, "dt", shim): before, after = self.rebuild_sequence()
+        self.assertTrue(all(after[s] != before[s] for s in before), (before, after))                               # the import times really changed: the test is not vacuous
 
     # ---- time stamps
     def test_dst_series_crosses_both_changes(self):
@@ -127,7 +166,7 @@ class T(unittest.TestCase):
         with self.assertRaises(ValueError): ST.local_hours_to_utc(["2026-11-25T00:00", "2026-11-25T02:00"], zone)    # not consecutive: never a silent mis-stamp
 
     def test_issue_times_only_where_the_source_has_them(self):
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c = self.connect(self.dir / "data" / ST.DB_NAME)
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0241Z.json.gz' AND reported_issue_time_utc='2026-11-24T18:00:00Z' AND issue_time_utc IS NULL").fetchone()[0], 1)      # Stage 4: reported, not confirmed
         self.assertEqual(c.execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-25T0110Z.json.gz' AND (issue_time_utc IS NOT NULL OR reported_issue_time_utc IS NOT NULL)").fetchone()[0], 0)
         self.assertEqual(c.execute("SELECT DISTINCT issue_time_utc FROM src_forecast_single").fetchall(), [("2026-04-02T00:00:00Z",)])
@@ -147,7 +186,7 @@ class T(unittest.TestCase):
         self.assertEqual(ST.local_to_utc("2024-01-05", "11:16", "UTC+11:00"), "2024-01-05T00:16:00Z")
         self.assertEqual(ST.local_to_utc("2024-06-05", "00:30", "UTC+10:00"), "2024-06-04T14:30:00Z")         # previous UTC day
         self.assertEqual(ST.local_to_utc("2024-01-05", "23:50", "+1100"), "2024-01-05T12:50:00Z"); self.assertEqual(ST.local_to_utc("x", None, "+1100"), None)
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c = self.connect(self.dir / "data" / ST.DB_NAME)
         self.assertEqual(c.execute("SELECT valid_time_utc FROM src_flight_xcontest ORDER BY flight_id").fetchall(), [("2024-01-05T00:16:00Z",), ("2024-06-04T14:30:00Z",)])
         self.assertEqual(c.execute("SELECT valid_time_utc, retrieved_at_utc FROM src_flight_igc").fetchone(), ("2024-01-05T12:50:00Z", "2026-11-26T01:02:03Z"))
         # thermal 2 happened after local midnight (00:10 on the next local day): 2024-01-06 00:10 +11 = 2024-01-05 13:10Z
@@ -156,7 +195,7 @@ class T(unittest.TestCase):
         with self.assertRaises(ValueError): ST.offset_minutes("eleven")
 
     def test_flight_fields_same_as_original(self):
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); o = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite")
+        c = self.connect(self.dir / "data" / ST.DB_NAME); o = self.connect(self.dir / "data" / "xcontest_flights.sqlite")
         names = [r[1] for r in o.execute("PRAGMA table_info(xc_flight)")]
         self.assertEqual(c.execute(f"SELECT {','.join(names)} FROM src_flight_xcontest ORDER BY rowid").fetchall(), o.execute(f"SELECT {','.join(names)} FROM xc_flight ORDER BY rowid").fetchall())
         self.assertEqual(ST.xcontest_rows("SELECT date, glider_class, distance_km FROM src_flight_xcontest WHERE site=? AND date>=?", ("mystic", "2024-01-01"), root=self.dir), [("2024-01-05", "A", 42.0), ("2024-06-05", "T", 3.0)])
@@ -183,7 +222,7 @@ class T(unittest.TestCase):
         ST.build(self.dir, log=lambda s: None); ST.forget_freshness(); self.assertEqual(ST.read_rows(["src_obs_bom"], "SELECT count(*) FROM src_obs_bom", root=self.dir), [(3,)])
 
     def test_loader_stops_when_forecast_original_gets_new_chunk_and_missing_db(self):
-        db = sqlite3.connect(self.dir / "data" / "forecast.sqlite"); db.execute("INSERT INTO fc (source, lead_days, point_key, model, time_utc, wind_speed_10m) VALUES ('hist',0,'mystic_launch','gfs_seamless','2024-03-03T00:00',9.0)")
+        db = self.connect(self.dir / "data" / "forecast.sqlite"); db.execute("INSERT INTO fc (source, lead_days, point_key, model, time_utc, wind_speed_10m) VALUES ('hist',0,'mystic_launch','gfs_seamless','2024-03-03T00:00',9.0)")
         db.execute("INSERT INTO fetch_log VALUES ('hist',0,'mystic_launch','gfs_seamless','2024-03-03','2024-03-03','2026-11-29T00:00:00+00:00',1)"); db.commit(); db.close(); ST.forget_freshness()
         with self.assertRaises(ST.StaleSourceError): ST.forecast_hist("mystic_launch", ["gfs_seamless"], ["wind_speed_10m"], root=self.dir)
         self.log.clear(); ST.build(self.dir, log=self.log.append); ST.forget_freshness()
@@ -202,17 +241,19 @@ class T(unittest.TestCase):
         self.assertEqual(len(after), len(before) + 6); self.assertTrue(set(before) <= set(after))
 
 
-class Failures(unittest.TestCase):
+class Failures(OwnedConnections, unittest.TestCase):
     """Every problem a builder finds fails the build: the problem is returned, the group's fingerprint is removed (readers stop), the script exits non-zero. Small made-up data in a temp folder."""
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); ST.forget_freshness(); ST.build(self.dir, log=lambda s: None)
-    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+    def tearDown(self):
+        try: self.close_connections()
+        finally: shutil.rmtree(self.dir, ignore_errors=True)
 
     def rebuild_expecting(self, group, tables, item_part):
         ST.forget_freshness(); problems = ST.build(self.dir, log=lambda s: None)
         self.assertTrue(problems[group], problems); self.assertTrue(any(item_part in str(i) for i in problems[group]), problems[group])
         self.assertEqual([g for g, r in problems.items() if r], [group])                                   # only the broken group fails
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME)
+        c = self.connect(self.dir / "data" / ST.DB_NAME)
         for t in tables:
             self.assertIsNone(c.execute("SELECT 1 FROM src_meta WHERE table_name=?", (t,)).fetchone(), t)  # fingerprint not kept
             ST.forget_freshness()
@@ -233,7 +274,7 @@ class Failures(unittest.TestCase):
         f.write_bytes(gzip.compress(json.dumps(d).encode()))
         self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")
         self.rebuild_expecting("archive", ["src_forecast_archive"], "unrecognised keys")                    # the same file is read again, not remembered as done
-        n = sqlite3.connect(self.dir / "data" / ST.DB_NAME).execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-26T0000Z.json.gz'").fetchone()[0]; self.assertEqual(n, 6)   # good data still stored
+        n = self.connect(self.dir / "data" / ST.DB_NAME).execute("SELECT count(*) FROM src_forecast_archive WHERE archive_file='2026-11-26T0000Z.json.gz'").fetchone()[0]; self.assertEqual(n, 6)   # good data still stored
         f.unlink(); self.recovers("archive", ["src_forecast_archive"])
 
     def test_unreadable_single_runs_file_fails(self):
@@ -249,16 +290,16 @@ class Failures(unittest.TestCase):
         self.rebuild_expecting("barra", ["src_reanalysis_barra_index"], "odd_name.nc"); (b / "odd_name.nc").unlink(); self.recovers("barra", ["src_reanalysis_barra_index"])
 
     def test_xcontest_flight_without_valid_time_fails(self):
-        x = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time=NULL WHERE flight_id='b'"); x.commit(); x.close()
+        x = self.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time=NULL WHERE flight_id='b'"); x.commit(); x.close()
         self.rebuild_expecting("xcontest", ["src_flight_xcontest"], "b")
-        x = sqlite3.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time='00:30' WHERE flight_id='b'"); x.commit(); x.close(); self.recovers("xcontest", ["src_flight_xcontest"])
+        x = self.connect(self.dir / "data" / "xcontest_flights.sqlite"); x.execute("UPDATE xc_flight SET start_time='00:30' WHERE flight_id='b'"); x.commit(); x.close(); self.recovers("xcontest", ["src_flight_xcontest"])
 
     def test_igc_flight_and_thermal_without_valid_time_fail(self):
-        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time=NULL WHERE n=2"); g.commit(); g.close()
+        g = self.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time=NULL WHERE n=2"); g.commit(); g.close()
         self.rebuild_expecting("igc", ["src_flight_igc", "src_thermal_igc"], "pilot1/a.igc")
-        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time='00:10:00' WHERE n=2"); g.execute("UPDATE igc_flight SET launch_time=NULL"); g.commit(); g.close()
+        g = self.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_thermal SET local_time='00:10:00' WHERE n=2"); g.execute("UPDATE igc_flight SET launch_time=NULL"); g.commit(); g.close()
         self.rebuild_expecting("igc", ["src_flight_igc", "src_thermal_igc"], "pilot1/a.igc")
-        g = sqlite3.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_flight SET launch_time='23:50'"); g.commit(); g.close(); self.recovers("igc", ["src_flight_igc", "src_thermal_igc"])
+        g = self.connect(self.dir / "data" / "igc_flights.sqlite"); g.execute("UPDATE igc_flight SET launch_time='23:50'"); g.commit(); g.close(); self.recovers("igc", ["src_flight_igc", "src_thermal_igc"])
 
     def test_failed_rebuild_with_unchanged_original_still_stops_readers(self):
         f = self.dir / "forecast_archive" / "2026-11-26T0000Z.json.gz"; f.write_bytes(b"not gzip"); f.unlink()            # original is the same as at the last good build
@@ -275,13 +316,15 @@ class Failures(unittest.TestCase):
         ok = subprocess.run([sys.executable, str(ROOT / "scripts" / "build_source_tables.py"), "--root", str(self.dir), "--verify"], capture_output=True, text=True); self.assertEqual(ok.returncode, 0)
 
 
-class FfwxRaw(unittest.TestCase):
+class FfwxRaw(OwnedConnections, unittest.TestCase):
     """src_obs_ffwx_raw / src_obs_ffwx_conflicts from small made-up files in data/ffwx/historic (the real files are never read)."""
     BASE = 1700000000000           # 2023-11-14T22:13:20Z
     HEAD_A = "id,time,Station,PowerOnIndex,Windspeedmph,WindspeedmphMax,WindspeedmphMin,Winddir,QNH,Tempc,Humidity,Battery,TimeMillis,CSQ"
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp()); make_project(self.dir); self.hist = self.dir / "data" / "ffwx" / "historic"; (self.hist / "seed.csv").unlink(); ST.forget_freshness()
-    def tearDown(self): shutil.rmtree(self.dir, ignore_errors=True)
+    def tearDown(self):
+        try: self.close_connections()
+        finally: shutil.rmtree(self.dir, ignore_errors=True)
 
     @staticmethod
     def vals(wind="3.1"): return f"7,{wind},4,2,180,92000,12.5,60.1,13.3"          # PowerOnIndex..Battery
@@ -290,7 +333,7 @@ class FfwxRaw(unittest.TestCase):
     def write(self, name, lines, header=None): (self.hist / name).write_text("\n".join(([header] if header else []) + lines) + "\n")
     def build(self): ST.forget_freshness(); return ST.build(self.dir, only=["obs_ffwx_raw"], log=lambda s: None)
     def q(self, sql, *a):
-        c = sqlite3.connect(self.dir / "data" / ST.DB_NAME); r = c.execute(sql, a).fetchall(); c.close(); return r
+        c = self.connect(self.dir / "data" / ST.DB_NAME); r = c.execute(sql, a).fetchall(); c.close(); return r
 
     def test_every_layout_gets_valid_time_from_time_millis(self):
         b = self.BASE
@@ -361,6 +404,96 @@ class FfwxRaw(unittest.TestCase):
         with self.assertRaises(ST.StaleSourceError): ST.require_fresh("src_obs_ffwx_raw", root=self.dir)
         ST.build(self.dir, log=lambda s: None); self.assertEqual(self.q("SELECT count(*) FROM src_obs_ffwx_raw"), [(2,)])
         self.assertEqual(before, {t: self.q(f"SELECT count(*) FROM {t}")[0][0] for t in before}); ST.verify(self.dir)
+
+
+class ConnectionClosure(OwnedConnections, unittest.TestCase):
+    """TODO 42: every connection sourcetables opens is closed, on success and when something fails, and the original error still reaches the caller.
+    Tracking: a sqlite3.Connection subclass injected into sourcetables only (factory=); close() marks it closed. `with con:` would NOT count (it only ends a transaction)."""
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp()); ST.forget_freshness(); self.opened = []
+        test = self
+        class Tracked(sqlite3.Connection):
+            def close(self): self.closed_by_owner = True; super().close()
+        def connect(*a, **k):
+            c = sqlite3.connect(*a, factory=Tracked, **k); c.closed_by_owner = False; test.opened.append(c); return c
+        shim = types.SimpleNamespace(**{k: getattr(sqlite3, k) for k in dir(sqlite3) if not k.startswith("__")}); shim.connect = connect
+        p = mock.patch.object(ST, "sqlite3", shim); p.start(); self.addCleanup(p.stop)
+    def tearDown(self):
+        try: self.close_connections()
+        finally:
+            for c in self.opened: c.close()                      # never leave a test's own leak behind, whatever the assertions said
+            shutil.rmtree(self.dir, ignore_errors=True)
+
+    def assertAllClosed(self, at_least=1):
+        self.assertGreaterEqual(len(self.opened), at_least, "nothing was opened: the tracker is not in the path")
+        self.assertEqual([c for c in self.opened if not c.closed_by_owner], [], "a connection opened by sourcetables was left open")
+
+    def room(self, name):
+        r = self.dir / name; (r / "data").mkdir(parents=True); return r
+
+    # ---- normal operation: build, verify and every reader close what they open
+    def test_build_verify_and_readers_close_every_connection(self):
+        make_project(self.dir); ST.build(self.dir, log=lambda s: None); ST.verify(self.dir)
+        ST.read_rows(["src_obs_bom"], "SELECT count(*) FROM src_obs_bom", root=self.dir); ST.read_frame(["src_obs_bom"], "SELECT * FROM src_obs_bom", root=self.dir)
+        ST.xcontest_status("mystic", root=self.dir); ST.archive_sources(self.dir); ST.forecast_archive(["wind_speed_10m"], root=self.dir)
+        ST.build(self.dir, rebuild=True, log=lambda s: None)
+        self.assertAllClosed(at_least=10)
+
+    # ---- failures: the five reproduced defects (design/data_foundation.md G1)
+    def test_verify_closes_when_a_query_fails(self):
+        r = self.room("v"); c = self.connect(r / "data" / ST.DB_NAME); c.execute("CREATE TABLE src_obs_bom (station_id TEXT)"); c.commit(); c.close()
+        with self.assertRaises(sqlite3.OperationalError): ST.verify(r)
+        self.assertAllClosed()
+
+    def test_verify_closes_before_raising_issue_after_valid(self):
+        r = self.room("i"); c = self.connect(r / "data" / ST.DB_NAME)
+        c.execute("CREATE TABLE src_forecast_single (issue_time_utc TEXT, point_key TEXT, model TEXT, valid_time_utc TEXT)")
+        c.execute("INSERT INTO src_forecast_single VALUES ('2026-01-02T00:00:00Z','p','m','2026-01-01T00:00:00Z')"); c.commit(); c.close()
+        with self.assertRaises(ST.IssueAfterValidError) as cm: ST.verify(r)
+        self.assertEqual(cm.exception.report["src_forecast_single"]["issue_after_valid"], 1)                   # same report as before
+        self.assertAllClosed()
+
+    def test_build_forecast_fc_closes_its_reader_and_leaves_the_callers_connection_open(self):
+        r = self.room("f"); c = self.connect(r / "data" / "forecast.sqlite"); c.execute("CREATE TABLE fc (source TEXT, lead_days INTEGER, point_key TEXT, model TEXT, time_utc TEXT, x REAL)"); c.commit(); c.close()
+        mine = self.connect(self.dir / "caller.sqlite")                                                         # the caller's connection: not sourcetables' to close
+        with self.assertRaises(sqlite3.OperationalError): ST.build_forecast_fc(mine, ST.Paths(r))
+        self.assertAllClosed(); self.assertEqual(mine.execute("SELECT 1").fetchone(), (1,))
+
+    def test_copy_sqlite_table_closes_its_reader_when_the_table_is_missing(self):
+        src = self.dir / "src.sqlite"; c = self.connect(src); c.execute("CREATE TABLE other (a)"); c.commit(); c.close()
+        mine = self.connect(self.dir / "caller.sqlite")
+        with self.assertRaises(sqlite3.OperationalError): ST._copy_sqlite_table(mine, src, "xc_flight", "src_flight_xcontest", lambda d: None, "")
+        self.assertAllClosed(); self.assertEqual(mine.execute("SELECT 1").fetchone(), (1,))
+
+    def test_open_db_closes_when_setup_fails(self):
+        r = self.room("o"); (r / "data" / ST.DB_NAME).write_bytes(b"this is not a database" * 100)
+        with self.assertRaises(sqlite3.DatabaseError): ST.open_db(ST.Paths(r))
+        self.assertAllClosed()
+
+    def test_open_db_returns_an_open_connection_the_caller_owns(self):
+        con = ST.open_db(ST.Paths(self.room("ok")))
+        self.assertFalse(con.closed_by_owner); self.assertEqual(con.execute("PRAGMA journal_mode").fetchone()[0], "delete"); self.assertIsNone(con.isolation_level)
+        con.close(); self.assertAllClosed()
+
+    def test_build_closes_when_the_metadata_table_cannot_be_created(self):
+        r = self.room("b"); c = self.connect(r / "data" / ST.DB_NAME); c.execute("CREATE TABLE x (a)"); c.commit(); c.close()
+        db = r / "data" / ST.DB_NAME; os.chmod(db, stat.S_IRUSR)
+        try:
+            if os.access(db, os.W_OK): self.skipTest("running with privileges that ignore file permissions")
+            with self.assertRaises(sqlite3.OperationalError): ST.build(r, log=lambda s: None)
+        finally: os.chmod(db, stat.S_IRUSR | stat.S_IWUSR)
+        self.assertAllClosed()
+
+    def test_build_closes_when_a_builder_fails(self):
+        make_project(self.dir); (self.dir / "data" / "forecast.sqlite").write_bytes(b"garbage" * 1000)       # the forecast fingerprint and builder cannot read it
+        with self.assertRaises(sqlite3.DatabaseError): ST.build(self.dir, log=lambda s: None)
+        self.assertAllClosed()
+
+    def test_sqlite_context_manager_does_not_close(self):
+        """Why the fix uses contextlib.closing: `with con:` commits or rolls back but leaves the connection open."""
+        c = sqlite3.connect(self.dir / "x.sqlite")
+        with c: c.execute("CREATE TABLE t (a)")
+        self.assertEqual(c.execute("SELECT count(*) FROM t").fetchone(), (0,)); c.close()
 
 
 if __name__ == "__main__":

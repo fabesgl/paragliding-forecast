@@ -16,6 +16,7 @@ table they read is up to date with its original and raise `StaleSourceError` (me
 Pure standard library for building (BARRA index needs xarray); the loaders need pandas.
 """
 import csv, datetime as dt, glob, gzip, hashlib, json, os, re, sqlite3
+from contextlib import closing
 from pathlib import Path
 from zoneinfo import ZoneInfo
 from pgforecast import receta
@@ -99,8 +100,12 @@ class Paths:
 
 
 def open_db(paths):
+    """Open the source database (autocommit). The caller owns the returned connection and must close it; if setting it up fails, it is closed here before the error is raised."""
     paths.data.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(paths.db, timeout=60, isolation_level=None); con.execute("PRAGMA journal_mode=DELETE"); return con
+    con = sqlite3.connect(paths.db, timeout=60, isolation_level=None)
+    try: con.execute("PRAGMA journal_mode=DELETE")
+    except BaseException: con.close(); raise
+    return con
 
 
 def _ro(path): return sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=60)
@@ -190,7 +195,8 @@ def build_forecast_fc(con, p, rebuild=False):
     issue_time_utc stays NULL: the Historical Forecast API stitches the first hours of each run and the Previous Runs API gives only 'N days earlier'; neither says which run.
     retrieved_at_utc = when the chunk the row came from was downloaded (fetch_log)."""
     if not p.forecast.exists(): return
-    ro = _ro(p.forecast); vals = [c for c in _cols(ro, "fc") if c not in FC_KEYS]; chunks = ro.execute("SELECT source, lead_days, point_key, model, start_date, end_date, fetched_at_utc, n_rows FROM fetch_log ORDER BY fetched_at_utc, source, lead_days, point_key, model, start_date").fetchall(); ro.close()
+    with closing(_ro(p.forecast)) as ro:      # closed on success and on failure (sqlite3's own `with con:` only ends a transaction)
+        vals = [c for c in _cols(ro, "fc") if c not in FC_KEYS]; chunks = ro.execute("SELECT source, lead_days, point_key, model, start_date, end_date, fetched_at_utc, n_rows FROM fetch_log ORDER BY fetched_at_utc, source, lead_days, point_key, model, start_date").fetchall()
     con.execute(_fc_table_sql("src_forecast_hist", ["point_key", "model", "valid_time_utc"], vals)); con.execute(_fc_table_sql("src_forecast_prev", ["lead_days", "point_key", "model", "valid_time_utc"], vals))
     _ensure_cols(con, "src_forecast_hist", vals); _ensure_cols(con, "src_forecast_prev", vals)
     con.execute("CREATE TABLE IF NOT EXISTS src_fc_chunk_done (source TEXT, lead_days INTEGER, point_key TEXT, model TEXT, start_date TEXT, end_date TEXT, fetched_at_utc TEXT, n_rows INTEGER, PRIMARY KEY (source, lead_days, point_key, model, start_date))")
@@ -520,9 +526,10 @@ def _stream_sha(path):
 
 def _copy_sqlite_table(con, src_path, table, newname, stamp_fn, extra_cols_sql, retrieved_fn=None, order="rowid"):
     """Replace `newname` by a copy of `table` in the original sqlite file: same columns in the same order, plus valid_time_utc and retrieved_at_utc. Rows without a computable valid time are skipped and returned."""
-    ro = _ro(src_path); info = list(ro.execute(f"PRAGMA table_info({table})")); names = [r[1] for r in info]
-    decl = ", ".join(f"{r[1]} {r[2] or ''}".strip() for r in info)
-    rows = ro.execute(f"SELECT * FROM {table} ORDER BY {order}").fetchall(); ro.close()
+    with closing(_ro(src_path)) as ro:        # closed on success and on failure
+        info = list(ro.execute(f"PRAGMA table_info({table})")); names = [r[1] for r in info]
+        decl = ", ".join(f"{r[1]} {r[2] or ''}".strip() for r in info)
+        rows = ro.execute(f"SELECT * FROM {table} ORDER BY {order}").fetchall()
     con.execute(f"DROP TABLE IF EXISTS {newname}")
     con.execute(f"CREATE TABLE {newname} ({decl}, valid_time_utc TEXT NOT NULL, retrieved_at_utc TEXT{extra_cols_sql})")
     ins = f"INSERT INTO {newname} ({', '.join(names)}, valid_time_utc, retrieved_at_utc) VALUES ({','.join('?' * (len(names) + 2))})"; skipped = []; batch = []
@@ -598,8 +605,9 @@ def build(root=None, only=None, rebuild=False, log=print):
     """Bring every src_ table up to date with its original. Returns {group: problems}. A group whose original is unchanged since the last build is skipped (unless rebuild).
     A group that returns any problem (unreadable file, unrecognised keys, a flight or thermal with no computable valid time, a BARRA file with a wrong name) fails: its src_meta rows are removed, so the readers raise StaleSourceError.
     Callers must treat a non-empty problem list as a failure (build_source_tables.py exits non-zero and lists every item)."""
-    p = Paths(root); con = open_db(p); _meta_init(con); problems = {}
+    p = Paths(root); con = open_db(p); problems = {}
     try:
+        _meta_init(con)                       # inside the try: a failure here also closes the connection
         for group, tables, fn in BUILDERS:
             if only and group not in only and not set(only) & set(tables): continue
             fp = {t: FINGERPRINTS[t](p) for t in tables}; cur = {r[0]: r[1] for r in con.execute("SELECT table_name, fingerprint FROM src_meta")}
@@ -826,23 +834,23 @@ def verify(root=None):
     """Checks on every built table: every valid_time_utc present and well-formed (UTC, 'Z'), no duplicate keys, issue_time <= valid_time, plus rows and date ranges.
     Returns {table: dict(rows, valid_min, valid_max, null_valid, bad_format, duplicates, issue_null, issue_after_valid, issue_violations[sample])}.
     Raises IssueAfterValidError (carrying that dict as .report) if any row anywhere has issue_time_utc after valid_time_utc. Rows are never dropped."""
-    p = Paths(root); con = sqlite3.connect(p.db); out = {}
+    p = Paths(root); out = {}
     keys = {"src_forecast_hist": "point_key, model, valid_time_utc", "src_forecast_prev": "lead_days, point_key, model, valid_time_utc", "src_forecast_archive": "source_id, point_key, model, valid_time_utc",
             "src_forecast_single": "issue_time_utc, point_key, model, valid_time_utc", "src_reanalysis_barra_index": "box, variable, month", "src_obs_bom": "station_id, valid_time_utc",
             "src_obs_ffwx": "valid_time_utc", "src_obs_ffwx_raw": "station, time_millis", "src_obs_ffwx_conflicts": "station, time_millis, source_file, line_no", "src_flight_xcontest": "flight_id", "src_flight_igc": "src_file", "src_thermal_igc": "src_file, n"}
-    for t in TIERS:
-        if not con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone(): continue
-        n, lo, hi, nnull = con.execute(f"SELECT count(*), min(valid_time_utc), max(valid_time_utc), sum(valid_time_utc IS NULL) FROM {t}").fetchone()
-        bad = sum(1 for (v,) in con.execute(f"SELECT valid_time_utc FROM {t} WHERE valid_time_utc IS NOT NULL") if not STAMP_RE.match(v))
-        dup = con.execute(f"SELECT count(*) FROM (SELECT 1 FROM {t} GROUP BY {keys[t]} HAVING count(*) > 1)").fetchone()[0]
-        r = dict(tier=TIERS[t], rows=n, valid_min=lo, valid_max=hi, null_valid=nnull or 0, bad_format=bad, duplicates=dup)
-        if "issue_time_utc" in _cols(con, t):
-            r["issue_null"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc IS NULL").fetchone()[0]
-            r["issue_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc > valid_time_utc").fetchone()[0]
-            r["issue_violations"] = con.execute(f"SELECT {keys[t]}, issue_time_utc FROM {t} WHERE issue_time_utc > valid_time_utc LIMIT 5").fetchall()
-        if "reported_issue_time_utc" in _cols(con, t): r["reported_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE reported_issue_time_utc > valid_time_utc").fetchone()[0]
-        out[t] = r
-    con.close()
+    with closing(sqlite3.connect(p.db)) as con:       # closed on success and when a query fails (TODO 42)
+        for t in TIERS:
+            if not con.execute("SELECT 1 FROM sqlite_master WHERE name=?", (t,)).fetchone(): continue
+            n, lo, hi, nnull = con.execute(f"SELECT count(*), min(valid_time_utc), max(valid_time_utc), sum(valid_time_utc IS NULL) FROM {t}").fetchone()
+            bad = sum(1 for (v,) in con.execute(f"SELECT valid_time_utc FROM {t} WHERE valid_time_utc IS NOT NULL") if not STAMP_RE.match(v))
+            dup = con.execute(f"SELECT count(*) FROM (SELECT 1 FROM {t} GROUP BY {keys[t]} HAVING count(*) > 1)").fetchone()[0]
+            r = dict(tier=TIERS[t], rows=n, valid_min=lo, valid_max=hi, null_valid=nnull or 0, bad_format=bad, duplicates=dup)
+            if "issue_time_utc" in _cols(con, t):
+                r["issue_null"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc IS NULL").fetchone()[0]
+                r["issue_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE issue_time_utc > valid_time_utc").fetchone()[0]
+                r["issue_violations"] = con.execute(f"SELECT {keys[t]}, issue_time_utc FROM {t} WHERE issue_time_utc > valid_time_utc LIMIT 5").fetchall()
+            if "reported_issue_time_utc" in _cols(con, t): r["reported_after_valid"] = con.execute(f"SELECT count(*) FROM {t} WHERE reported_issue_time_utc > valid_time_utc").fetchone()[0]
+            out[t] = r
     bad = {t: r["issue_after_valid"] + r.get("reported_after_valid", 0) for t, r in out.items() if r.get("issue_after_valid") or r.get("reported_after_valid")}
     if bad: raise IssueAfterValidError(f"issue_time_utc after valid_time_utc: {bad}", out)
     return out

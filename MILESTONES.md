@@ -22,9 +22,9 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Historical data integrity audit (investigation closed 2026-12-12)
 - [x] Unclosed database connection warnings investigated (2026-12-12; correction not yet made)
 - [x] Representative historical test dataset (closed 2026-12-12 after independent verification)
-- [ ] Database connection correction
-- [ ] Shared integrity, checksum, manifest and recovery functions
-- [ ] Common timestamp, availability and provenance definitions
+- [x] Database connection correction (TODO 42; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12))
+- [x] Shared integrity, checksum, manifest and recovery functions (TODO 43; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12); review rounds 1-3 corrections A-I and H2 accepted)
+- [x] Common timestamp, availability and provenance definitions (TODO 44; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12); review round 1 corrections F and G accepted)
 - [ ] GFS tools and verification corrections
 - [ ] Existing historical dataset integrity records
 - [ ] BOM and Mystic collector improvements

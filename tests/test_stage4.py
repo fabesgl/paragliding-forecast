@@ -18,7 +18,10 @@ class Project(unittest.TestCase):
     def setUp(self):
         self._d = tempfile.TemporaryDirectory(); self.root = Path(self._d.name); (self.root / "forecast_archive").mkdir(); (self.root / "data").mkdir()
         self.out = self.root / "data" / "local_out"; self.out.mkdir(); ST.forget_freshness(); self.n = 0
-    def tearDown(self): self._d.cleanup()
+    def tearDown(self):
+        try:
+            for c in self.__dict__.get("_cons", []): c.close()         # every connection handed out by con() is closed before the folder goes (TODO 42)
+        finally: self._d.cleanup()
 
     # ---- fixtures
     def hist(self, name, fetched="2026-11-25T02:41:00.123456+00:00", times=HOURS, offset=39600, runs=None, tzname="Australia/Melbourne", model="gfs_seamless", vals=None, resp_extra=None):
@@ -38,7 +41,8 @@ class Project(unittest.TestCase):
         self.n += 1; r = run_collect(self.out, spec=spec, clock=Clock(now or NOW + dt.timedelta(days=self.n))); return r["path"], r
     def build(self, **kw):
         ST.forget_freshness(); self.log = []; return ST.build(self.root, only=["archive"], log=self.log.append, **kw)
-    def con(self): return sqlite3.connect(self.root / "data" / ST.DB_NAME)
+    def con(self):
+        c = sqlite3.connect(self.root / "data" / ST.DB_NAME); self.__dict__.setdefault("_cons", []).append(c); return c    # owned by the test: closed in tearDown, also when the test fails
     def active(self): return ST.forecast_archive([VAR], root=self.root)
     def serve(self):      # Stage 4 correction A: version 1-3 sources are served only once Stage 2 has assessed them (the normal order: build, assess, read)
         assess_script(self.out); ST.forget_freshness(); return self.active()
