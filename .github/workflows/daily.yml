@@ -37,6 +37,7 @@ jobs:
         continue-on-error: true
         run: python scripts/collect_bom.py bright
       - name: Collect Mystic (FreeFlightWx)
+        id: ffwx
         continue-on-error: true
         env:
           FFWX_CONTACT: ${{ secrets.FFWX_CONTACT }}
@@ -44,8 +45,10 @@ jobs:
       - name: Check the saved observations for gaps (report only)
         continue-on-error: true
         run: python scripts/check_observations.py bright
-      - name: Update bias corrections (forecasts vs BOM observations)
+      - name: Update bias corrections (forecasts vs BOM observations; if this fails no forecast is published this run, the raw forecasts are still collected)
+        id: corrections
         if: steps.mode.outputs.forecasting == 'true'
+        continue-on-error: true
         run: python scripts/update_corrections.py bright
       - name: Weighting review (equal vs weighted models against BOM stations; opens one issue after 30 days)
         if: steps.mode.outputs.forecasting == 'true'
@@ -60,11 +63,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: python scripts/calibrate_valley_wind.py bright
       - name: Wait for the newest ECMWF, GFS and ICON runs
+        id: wait
+        continue-on-error: true
         run: python scripts/wait_for_models.py
       - name: Collect raw forecasts only (collection_only mode, no scoring, corrections, predictions, Creo or forecast page)
         id: collect
         if: steps.mode.outputs.forecasting != 'true'
         continue-on-error: true
+        env:
+          MODEL_RUNS_UNKNOWN: ${{ steps.wait.outcome == 'failure' && 'true' || '' }}     # the wait step failed: model_runs/latest.json is from an earlier run, so the archive records no run information
         run: python scripts/collect_forecasts.py bright
       - name: Dashboard notice - forecasting suspended (collection_only mode)
         id: suspended
@@ -73,18 +80,27 @@ jobs:
         run: python scripts/write_suspended_page.py bright
       - name: Fetch forecasts, score, build dashboard
         id: fc
-        if: steps.mode.outputs.forecasting == 'true'
+        if: steps.mode.outputs.forecasting == 'true' && steps.corrections.outcome == 'success'      # never publish a forecast made without this run's correction update
         continue-on-error: true
         env:
           MODEL_WEIGHTING: ${{ vars.MODEL_WEIGHTING }}         # set to equal in Settings > Variables to go back to the plain model average (empty = use model_weighting in sites/bright.yaml)
+          MODEL_RUNS_UNKNOWN: ${{ steps.wait.outcome == 'failure' && 'true' || '' }}
         run: python scripts/daily_forecast.py bright
-      - name: Commit new data
+      - name: Collect raw forecasts only (forecasting mode, corrections failed - the dashboard is left as it was)
+        id: collect_fallback
+        if: steps.mode.outputs.forecasting == 'true' && steps.corrections.outcome != 'success'
+        continue-on-error: true
+        env:
+          MODEL_RUNS_UNKNOWN: ${{ steps.wait.outcome == 'failure' && 'true' || '' }}
+        run: python scripts/collect_forecasts.py bright
+      - name: Commit new data (also when an earlier step failed, so what was collected is kept; temporary .part files are never added)
+        if: always()
         run: |
           git config user.name "daily-bot"
           git config user.email "actions@users.noreply.github.com"
-          git add observations forecast_archive predictions model_runs corrections docs
+          git add -- observations forecast_archive predictions model_runs corrections docs ':(exclude,glob)**/*.part'
           git diff --cached --quiet || git commit -m "Daily update $(date -u +%F)"
           git pull --rebase -q && git push
-      - name: Fail the run if a step failed
-        if: steps.mode.outcome == 'failure' || steps.bom.outcome == 'failure' || steps.fc.outcome == 'failure' || steps.collect.outcome == 'failure' || steps.suspended.outcome == 'failure'
+      - name: Fail the run if a step failed (after the commit, so a failure never costs the collected data)
+        if: always() && (failure() || steps.mode.outcome == 'failure' || steps.bom.outcome == 'failure' || steps.ffwx.outcome == 'failure' || steps.corrections.outcome == 'failure' || steps.wait.outcome == 'failure' || steps.fc.outcome == 'failure' || steps.collect.outcome == 'failure' || steps.collect_fallback.outcome == 'failure' || steps.suspended.outcome == 'failure')
         run: exit 1

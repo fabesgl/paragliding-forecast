@@ -22,6 +22,7 @@ def main(site="bright", get=None, sleep=None, now=None):
     mr = OUT / "model_runs" / "latest.json"
     try: runs = json.loads(mr.read_text()) if mr.exists() else {}      # which run each forecast comes from (written by wait_for_models.py)
     except (OSError, ValueError): runs = {}
+    if os.environ.get("MODEL_RUNS_UNKNOWN") == "true": runs = {}      # the workflow's wait step failed: latest.json is from an earlier run, so no run information is recorded (unknown, not guessed)
     path = rawfetch.write_archive(OUT / "forecast_archive", now, runs, ok, failed, keys, raw)
     if path is None: print("an archive file for this minute already exists; not overwritten"); return 0
     n = {m: sum(v is not None for p in got[m] for k, vals in p["hourly"].items() if k != "time" for v in vals) for m in ok}

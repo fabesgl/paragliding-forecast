@@ -90,6 +90,12 @@ class CollectScript(unittest.TestCase):
     def test_everything_down_writes_nothing_and_exits_1(self):
         class Bad: status_code = 500; text = "x"
         rc, out = self.run_main(lambda url, **kw: Bad()); self.assertEqual(rc, 1); self.assertFalse((out / "forecast_archive").exists())
+    def test_failed_wait_step_means_no_run_information_in_the_archive(self):
+        runs = '{"ncep_gfs025": {"run_init_utc": "2026-12-06T00:00Z"}}'; ok = lambda url, **kw: fake_response("m", kw["params"]["latitude"].split(","))
+        with mock.patch.dict(os.environ, {"MODEL_RUNS_UNKNOWN": "true"}): rc, out = self.run_main(ok, runs_json=runs)           # TODO 36: latest.json is from an earlier run
+        self.assertEqual((rc, json.load(gzip.open(next((out / "forecast_archive").iterdir()), "rt"))["model_runs"]), (0, {}))
+        with mock.patch.dict(os.environ, {"MODEL_RUNS_UNKNOWN": ""}): rc, out = self.run_main(ok, runs_json=runs)               # the workflow passes an empty string when the step succeeded
+        self.assertEqual(json.load(gzip.open(next((out / "forecast_archive").iterdir()), "rt"))["model_runs"]["ncep_gfs025"]["run_init_utc"], "2026-12-06T00:00Z")
     def test_unreadable_model_run_file_does_not_stop_the_archive(self):
         rc, out = self.run_main(lambda url, **kw: fake_response("m", kw["params"]["latitude"].split(",")), runs_json="{broken")
         self.assertEqual(rc, 0); self.assertEqual(json.load(gzip.open(next((out / "forecast_archive").iterdir()), "rt"))["model_runs"], {})

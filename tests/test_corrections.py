@@ -104,4 +104,25 @@ class T(unittest.TestCase):
         b = st1["bins"]["gfs|falls_creek|temperature_2m|all"]
         self.assertEqual(b["n_days"], 44); self.assertAlmostEqual(b["corr"], 1.0, delta=0.4); self.assertEqual(C.status(b), "active")
 
+class AtomicWrite(unittest.TestCase):
+    """TODO 36: the daily job commits whatever is in corrections/, so a failed update must leave the old file whole and no temporary file."""
+    def test_new_file_replaces_the_old_one_and_leaves_nothing_behind(self):
+        d = Path(tempfile.mkdtemp()); f = d / "sub" / "c.json"; U.write_atomic(f, '{"a": 1}'); U.write_atomic(f, '{"a": 2}')
+        self.assertEqual(json.loads(f.read_text()), {"a": 2}); self.assertEqual([p.name for p in f.parent.iterdir()], ["c.json"])
+    def test_a_failed_write_keeps_the_old_file_and_removes_the_temporary_one(self):
+        from unittest import mock
+        d = Path(tempfile.mkdtemp()); f = d / "c.json"; f.write_text('{"keep": true}')
+        with mock.patch("os.replace", side_effect=OSError(28, "No space left on device")):
+            with self.assertRaises(OSError): U.write_atomic(f, '{"new": true}')
+        self.assertEqual(json.loads(f.read_text()), {"keep": True}); self.assertEqual([p.name for p in d.iterdir()], ["c.json"])
+        orig = Path.write_text                                                           # a failure while writing the temporary file itself
+        def boom(self, text, *a, **k): orig(self, text[:3], *a, **k); raise OSError(5, "I/O error")
+        with mock.patch.object(Path, "write_text", boom):
+            with self.assertRaises(OSError): U.write_atomic(f, '{"new": true}')
+        self.assertEqual(json.loads(f.read_text()), {"keep": True}); self.assertEqual([p.name for p in d.iterdir()], ["c.json"])
+    def test_a_crashing_update_does_not_touch_the_saved_state(self):
+        d = Path(tempfile.mkdtemp()); (d / "arch").mkdir(); (d / "obs").mkdir(); f = d / "c.json"; f.write_text("{not json")        # unreadable saved state: the run stops before any write
+        with self.assertRaises(ValueError): U.run(d / "arch", d / "obs", f, {"timezone": "Australia/Melbourne", "points": {}}, today=dt.date(2026, 12, 1))
+        self.assertEqual(f.read_text(), "{not json"); self.assertEqual([p.name for p in d.iterdir() if p.suffix == ".part"], [])
+
 if __name__ == "__main__": unittest.main()

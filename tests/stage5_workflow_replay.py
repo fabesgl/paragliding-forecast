@@ -1,16 +1,17 @@
 """Collection-integrity Stage 5: LOCAL, ISOLATED replay of .github/workflows/daily.yml (NOT deployment verification; GitHub Actions itself is not involved).
-Run: .venv/bin/python tests/stage5_workflow_replay.py <empty work folder> [--json] [--only name,name]
+Run: .venv/bin/python tests/stage5_workflow_replay.py <empty work folder> [--json] [--only name,name] [--rev <commit>]
+(--rev replays the workflow and scripts of that commit instead of main's tip: used to show that a scenario detects the behaviour a later commit fixed.)
 Used by tests/test_stage5.py (S7WorkflowReplay, STAGE5_REPLAY=1). Not a test module itself.
 
 What it does, per scenario:
   * `git clone --bare` of this repository's COMMITTED main (working-tree edits are not replayed) into <work>/<scenario>/remote.git, then a normal clone of that as the runner checkout,
     so the workflow's own `git pull --rebase && git push` runs for real against a throw-away local remote. The real repository is only read.
   * The steps of daily.yml are executed in order with GitHub's rules as they apply to this file: `uses:` steps are replaced (the clone is the checkout, the project .venv is Python);
-    `run:` steps run with `bash --noprofile --norc -eo pipefail`; `if:` expressions over steps.<id>.outputs/outcome are evaluated; a step without `if` runs only while the job has not
-    failed (success()); continue-on-error keeps the job going while the step's outcome is 'failure'; GITHUB_OUTPUT, GITHUB_ACTIONS=true and GITHUB_EVENT_NAME=schedule are set;
-    ${{ vars.* }}/${{ secrets.* }} come from the scenario (empty otherwise). `pip` is a no-op shim (no installation).
+    `run:` steps run with `bash --noprofile --norc -eo pipefail`; `if:` expressions over steps.<id>.outputs/outcome and the status functions always(), success(), failure(), cancelled() are
+    evaluated (an `if` without a status function means success() && ..., as on GitHub); continue-on-error keeps the job going while the step's outcome is 'failure'; GITHUB_OUTPUT, GITHUB_ACTIONS=true and GITHUB_EVENT_NAME=schedule are set;
+    ${{ vars.* }}/${{ secrets.* }} come from the scenario (empty otherwise; `${{ <step outcome test> && 'x' || 'y' }}` is evaluated). `pip` is a no-op shim (no installation).
   * NETWORK: a sitecustomize module loaded by every Python process blocks every socket connection and answers requests.get with SIMULATED providers (Open-Meteo forecast in both the
-    operational format and the Stage 1-3 format, Open-Meteo meta.json, BOM, FreeFlightWx). Every call is logged; a socket attempt is a problem.
+    operational format and the Stage 1-3 format, Open-Meteo meta.json, BOM, FreeFlightWx with a station CSV unless the scenario says "unreachable"). Every call is logged; a socket attempt is a problem.
 The operational workflow file and scripts are never modified; only the scenario's own clone is written."""
 import datetime as dt, json, os, re, shutil, subprocess, sys, textwrap
 from pathlib import Path
@@ -92,7 +93,11 @@ if _rq is not None:
                    "wind_dir": "NW", "wind_spd_kmh": 9, "gust_kmh": 15, "press_qnh": 1015.2, "press_msl": 1015.0, "rain_trace": "0.0", "cloud": "-", "vis_km": "10"}
             return _R(200, _json.dumps({"observations": {"data": [row]}}))
         if "freeflightwx" in u:
-            _log({"kind": "freeflightwx", "behaviour": "unreachable"}); raise _rq.exceptions.ConnectionError("simulated: FreeFlightWx unreachable")
+            beh = _SC.get("ffwx", "ok"); _log({"kind": "freeflightwx", "behaviour": beh})
+            if beh != "ok": raise _rq.exceptions.ConnectionError("simulated: FreeFlightWx unreachable")
+            end = _dt.datetime.now(_Z("Australia/Melbourne")).replace(tzinfo=None, microsecond=0); t = end - _dt.timedelta(hours=3); rows = []        # station CSV: local naive times, newest first, a reading every 11 s
+            while t <= end: rows.append(f"{t:%Y-%m-%d %H:%M:%S},10.0,15.0,5.0,90,102400,20.0,10.0"); t += _dt.timedelta(seconds=11)
+            return _R(200, "Date_Time,Windspeedmph,WindspeedmphMax,WindspeedmphMin,Winddir,realQNH,Tempc,DewPoint\n" + "\n".join(reversed(rows)) + "\n", "text/csv")
         _log({"kind": "UNEXPECTED_URL", "url": u}); raise _rq.exceptions.ConnectionError("Stage 5 replay: unexpected URL")
     _rq.get = _get; _rq.api.get = _get
     def _sess(self, method, url, **kw): return _get(url, **kw)
@@ -104,9 +109,13 @@ SCENARIOS = {
     # B runs as a MANUAL run: in a scheduled run wait_for_models.py keeps waiting (up to 75 min, 5-min sleeps) while the metadata is unreachable; the replay does not sit through that
     "B_provider_outage":  {"scenario": {"forecast": {m: "503" for m in receta.MODELS_DAILY}, "meta": "error", "bom": "error"}, "vars": {}, "event": "workflow_dispatch"},
     "C_partial_gfs_down": {"scenario": {"forecast": {"gfs_seamless": "timeout"}}, "vars": {}},
-    "D_wait_step_crash":  {"scenario": {}, "vars": {}, "break_model_runs": True},
+    "D_wait_step_crash":  {"scenario": {}, "vars": {}, "readonly_dirs": ["model_runs"]},                  # the run-check step cannot write its output (TODO 36: the rest must carry on)
     "E_archive_rename_fails": {"scenario": {"fail_archive_rename": True}, "vars": {}},
     "F_unknown_mode_variable": {"scenario": {}, "vars": {"OPERATING_MODE": "bogus"}},
+    "H_mystic_unreachable": {"scenario": {"ffwx": "unreachable"}, "vars": {}},                           # TODO 36: the failure must show in the run status, nothing else is lost
+    "I_corrections_fail_forecasting": {"scenario": {}, "vars": {"OPERATING_MODE": "forecasting"}, "readonly_dirs": ["corrections"]},      # TODO 36: no forecast published, raw forecasts still collected
+    "J_forecasting_normal": {"scenario": {}, "vars": {"OPERATING_MODE": "forecasting"}},                  # the forecasting path itself (reactivation is not authorised: this is a local replay)
+    "K_stray_part_files": {"scenario": {}, "vars": {}, "stray_files": ["forecast_archive/2026-01-01T0000Z.json.gz.part", "corrections/corrections.json.part", "observations/94889.csv.part", "docs/index.html.part"]},
 }
 
 
@@ -120,19 +129,29 @@ def git(*a, cwd=None, git_dir=None):
     return r.stdout
 
 
-def evaluate(expr, steps):
+STATUS_FN = re.compile(r"\b(always|failure|cancelled|success)\s*\(\s*\)")
+
+
+def evaluate(expr, steps, job_failed=False):
+    """GitHub's `if` semantics for the subset daily.yml uses: steps.<id>.outputs/outcome, ==, !=, !, &&, ||, parentheses and the status functions. Without a status function the
+    expression is implicitly `success() && (...)`."""
     def val(m):
         p = m.group(0).split(".")
         if p[2] == "outputs": return repr(steps.get(p[1], {}).get("outputs", {}).get(p[3], ""))
         return repr(steps.get(p[1], {}).get("outcome", ""))
-    py = re.sub(r"steps\.[A-Za-z0-9_-]+\.(?:outputs\.[A-Za-z0-9_-]+|outcome)", val, expr.strip()).replace("||", " or ").replace("&&", " and ")
-    if re.search(r"\b(always|failure|cancelled|success)\s*\(", py): raise ValueError(f"status function not supported by the replay: {expr}")
-    return bool(eval(py, {"__builtins__": {}}))
+    py = re.sub(r"steps\.[A-Za-z0-9_-]+\.(?:outputs\.[A-Za-z0-9_-]+|outcome)", val, expr.strip())
+    has_status = bool(STATUS_FN.search(py))
+    py = STATUS_FN.sub(lambda m: {"always": "True", "failure": repr(job_failed), "cancelled": "False", "success": repr(not job_failed)}[m.group(1)], py)
+    py = re.sub(r"!(?!=)", " not ", py).replace("||", " or ").replace("&&", " and ")
+    if re.search(r"\b(always|failure|cancelled|success)\s*\(", py): raise ValueError(f"unsupported status function use: {expr}")
+    return bool(eval(py, {"__builtins__": {}})) and (has_status or not job_failed)
 
 
-def substitute(text, vars_, secrets):
+def substitute(text, vars_, secrets, steps=None):
     def rep(m):
         k = m.group(1).strip()
+        c = re.fullmatch(r"(steps\..+?) && '([^']*)' \|\| '([^']*)'", k)
+        if c: return c.group(2) if evaluate(c.group(1), steps or {}) else c.group(3)
         if k.startswith("vars."): return vars_.get(k[5:], "")
         if k.startswith("secrets."): return secrets.get(k[8:], "")
         if k == "github.token": return "replay-token-not-valid"
@@ -140,13 +159,17 @@ def substitute(text, vars_, secrets):
     return re.sub(r"\$\{\{\s*([^}]+?)\s*\}\}", rep, str(text))
 
 
+REV = None
+
+
 def setup(work, name):
     d = work / name; d.mkdir(parents=True)
     remote = d / "remote.git"; runner = d / "runner"; shim = d / "shim"; shim.mkdir(); site = d / "site"; site.mkdir()
     git("clone", "--bare", "--no-hardlinks", "-q", "--branch", "main", str(ROOT), str(remote))
+    if REV: git("update-ref", "refs/heads/main", REV, git_dir=remote)
     git("clone", "-q", str(remote), str(runner))
     (shim / "pip").write_text("#!/bin/sh\necho \"pip $* (Stage 5 replay: no installation; the project .venv is used)\"\n"); (shim / "pip").chmod(0o755)
-    (shim / "python").symlink_to(PY)
+    (shim / "python").write_text(f'#!/bin/sh\nexec "{PY}" "$@"\n'); (shim / "python").chmod(0o755)      # a wrapper, not a symlink: a symlink hides the venv (pyvenv.cfg is looked up beside the invoked path), so pandas/numpy would be missing
     (site / "sitecustomize.py").write_text(SITECUSTOMIZE)
     return d, remote, runner, shim, site
 
@@ -161,22 +184,24 @@ def base_env(runner, shim, site, netlog, scenario, extra=None):
 def replay(work, name, spec):
     d, remote, runner, shim, site = setup(work, name); netlog = d / "net.log"
     start_head = git("rev-parse", "main", git_dir=remote).strip()
-    if spec.get("break_model_runs"):                                                                       # D: the run-check step cannot write its output (no continue-on-error)
-        for f in (runner / "model_runs").iterdir(): f.chmod(0o444)
-        (runner / "model_runs").chmod(0o555)
+    for dn in spec.get("readonly_dirs", []):                                                                # D, I: a step cannot write its output
+        for f in (runner / dn).iterdir(): f.chmod(0o444)
+        (runner / dn).chmod(0o555)
+    for rel in spec.get("stray_files", []):                                                                # K: temporary files an earlier, killed run could have left (never tracked)
+        (runner / rel).write_bytes(b"incomplete")
     wf = yaml.safe_load((runner / ".github" / "workflows" / "daily.yml").read_text())
     steps_def = wf["jobs"]["update"]["steps"]; steps = {}; trace = []; job_failed = False
     env0 = base_env(runner, shim, site, netlog, spec["scenario"], {"GITHUB_ACTIONS": "true", "CI": "true", "GITHUB_EVENT_NAME": spec.get("event", "schedule"), "GITHUB_WORKSPACE": str(runner)})
     for i, st in enumerate(steps_def):
         label = st.get("name") or st.get("uses") or st.get("run", "")[:40]; sid = st.get("id")
         if "uses" in st: trace.append({"step": label, "result": "replaced by the replay (checkout = clone, Python = project .venv)"}); continue
-        cond = st.get("if"); run_it = (not job_failed) and (evaluate(cond, steps) if cond else True)
+        cond = st.get("if"); run_it = evaluate(cond, steps, job_failed) if cond else not job_failed
         if not run_it:
             trace.append({"step": label, "id": sid, "result": "skipped"})
             if sid: steps[sid] = {"outcome": "skipped", "conclusion": "skipped", "outputs": {}}
             continue
         out_file = d / f"out_{i}.txt"; out_file.write_text("")
-        env = dict(env0, GITHUB_OUTPUT=str(out_file)); env.update({k: substitute(v, spec["vars"], {}) for k, v in (st.get("env") or {}).items()})
+        env = dict(env0, GITHUB_OUTPUT=str(out_file)); env.update({k: substitute(v, spec["vars"], {}, steps) for k, v in (st.get("env") or {}).items()})
         script = d / f"step_{i}.sh"; script.write_text(st["run"])
         r = sh(["bash", "--noprofile", "--norc", "-eo", "pipefail", str(script)], cwd=runner, env=env, timeout=900)
         outcome = "success" if r.returncode == 0 else "failure"; coe = bool(st.get("continue-on-error"))
@@ -184,15 +209,17 @@ def replay(work, name, spec):
         if sid: steps[sid] = {"outcome": outcome, "conclusion": "success" if coe else outcome, "outputs": outputs}
         if outcome == "failure" and not coe: job_failed = True
         trace.append({"step": label, "id": sid, "result": outcome, "continue_on_error": coe, "exit": r.returncode, "stdout_tail": r.stdout[-600:], "stderr_tail": r.stderr[-600:]})
-    if spec.get("break_model_runs"):
-        (runner / "model_runs").chmod(0o755)
-        for f in (runner / "model_runs").iterdir(): f.chmod(0o644)
+    for dn in spec.get("readonly_dirs", []):
+        (runner / dn).chmod(0o755)
+        for f in (runner / dn).iterdir(): f.chmod(0o644)
     end_head = git("rev-parse", "main", git_dir=remote).strip()
     committed = git("diff", "--name-only", start_head, end_head, git_dir=remote).split() if end_head != start_head else []
     net = [json.loads(l) for l in netlog.read_text().splitlines()] if netlog.exists() else []
     res = {"job_conclusion": "failure" if job_failed or any(t.get("step", "").startswith("Fail the run") and t["result"] == "failure" for t in trace) else "success",
            "steps": {t.get("id") or t["step"]: t["result"] for t in trace}, "pushed_commit": end_head != start_head, "committed_files": committed,
            "network_calls": {k: sum(1 for x in net if x["kind"] == k) for k in sorted({x["kind"] for x in net})}, "trace": trace}
+    res["part_files_in_main"] = [f for f in git("ls-tree", "-r", "--name-only", end_head, git_dir=remote).split() if f.endswith(".part")]
+    res["docs_forecast_json_changed"] = git("show", f"{start_head}:docs/forecast.json", git_dir=remote) != git("show", f"{end_head}:docs/forecast.json", git_dir=remote)
     if end_head != start_head:
         fj = json.loads(git("show", f"{end_head}:docs/forecast.json", git_dir=remote)); res["docs_forecast_json"] = {"suspended": fj.get("suspended"), "days": fj.get("days")}
         arch = [f for f in committed if f.startswith("forecast_archive/") and f.endswith(".json.gz")]
@@ -225,43 +252,78 @@ def archive_values_match(a):
 
 
 def judge(name, r, spec):
-    """(problems = deviations from the workflow's documented behaviour, limitations = known limitations this scenario demonstrates)."""
+    """(problems = deviations from the workflow's documented behaviour, limitations = known limitations this scenario demonstrates).
+    Since TODO 36 the workflow isolates failures: every independent step runs, the commit step runs whatever failed, and every failure turns the run red AFTER the commit."""
     p, lim = [], []
-    s = r["steps"]
+    s = r["steps"]; forecasting = spec["vars"].get("OPERATING_MODE") == "forecasting"
+    COLLECT = "collect"; COMMIT = next((k for k in s if str(k).startswith("Commit new data")), None); FAIL = next((k for k in s if str(k).startswith("Fail the run")), None)
+    LGBM = next((k for k in s if str(k).startswith("Install LightGBM")), None); WAIT = "wait"
     if r["network_calls"].get("SOCKET_ATTEMPT_BLOCKED") or r["network_calls"].get("UNEXPECTED_URL"): p.append(f"network: {r['network_calls']}")
     if s.get("mode") != "success": p.append("mode step did not succeed")
-    for st in ("Install LightGBM for Creo shadow mode (if this fails the job carries on without it)", "Update bias corrections (forecasts vs BOM observations)", "fc"):
-        if s.get(st, "skipped") != "skipped": p.append(f"forecasting-mode step ran: {st}")
-    if name in ("A_normal", "F_unknown_mode_variable", "C_partial_gfs_down"):
+    if r["part_files_in_main"]: p.append(f"temporary .part files are in main: {r['part_files_in_main']}")
+    if s.get(COMMIT) != "success": p.append(f"the commit step did not succeed: {s.get(COMMIT)}")
+    if not forecasting:
+        for st in (LGBM, "corrections", "fc", "collect_fallback"):
+            if s.get(st, "skipped") != "skipped": p.append(f"forecasting-mode step ran: {st}")
+    red = r["job_conclusion"] == "failure"; failed_ids = [k for k in ("bom", "ffwx", "corrections", WAIT, "fc", COLLECT, "collect_fallback", "suspended") if s.get(k) == "failure"]
+    if red != bool(failed_ids): p.append(f"run status {r['job_conclusion']} but failed steps {failed_ids}")        # every failure is visible, and only failures
+    if failed_ids and s.get(FAIL) != "failure": p.append("the final step did not fail the run")
+    if name in ("A_normal", "F_unknown_mode_variable", "C_partial_gfs_down", "K_stray_part_files"):
         if r["job_conclusion"] != "success": p.append("job did not succeed")
         if not r["pushed_commit"] or not r.get("archive"): p.append("no archive committed")
         elif not str(r.get("archive_values_match_simulation", "")).startswith("all"): p.append(f"archive values: {r.get('archive_values_match_simulation')}")
         if r.get("docs_forecast_json") != {"suspended": True, "days": []}: p.append(f"dashboard not suspended: {r.get('docs_forecast_json')}")
+        if "observations/ffwx_1234.csv" not in r["committed_files"]: p.append("the Mystic observations were not committed")
+        if s.get(COLLECT) != "success": p.append(f"collect step {s.get(COLLECT)}")
         if name == "C_partial_gfs_down":
             if r.get("archive", {}).get("models_failed") != ["gfs_seamless"]: p.append(f"partial archive: {r.get('archive')}")
             lim.append("A model that failed is listed in models_failed but the step and the run are GREEN: the operational collector counts a partial collection as success (audit A1 finding 4; the Stage 3 collector would exit 3)")
-        if s.get("collect") != "success": p.append(f"collect step {s.get('collect')}")
+        if name == "K_stray_part_files": lim.append("Only names ending in .part are held back. A truncated file with a final name (for example a .json.gz cut off when the process was killed) would still be committed")
     if name == "B_provider_outage":
         if s.get("collect") != "failure": p.append("collect step should fail when nothing could be archived")
         if s.get("bom") != "failure": p.append("bom step should fail")
         if s.get("suspended") != "success": p.append("suspended page should still be written")
-        if r["job_conclusion"] != "failure": p.append("run should end red")
+        if not red: p.append("run should end red")
         if not r["pushed_commit"]: p.append("the commit step should still run (continue-on-error before it)")
         if any(f.startswith("forecast_archive/") for f in r["committed_files"]): p.append("an archive was committed although every model failed")
         if r.get("latest_json") == {}: lim.append("Every metadata check failed: model_runs/latest.json was committed as {} (reproduces the three '{}' files of audit A1 finding 1b; wait_for_models.py writes an empty record)")
     if name == "D_wait_step_crash":
-        if s.get("Wait for the newest ECMWF, GFS and ICON runs") != "failure": p.append("the wait step was expected to fail in this scenario")
-        if r["pushed_commit"]: p.append("unexpected commit")
-        if s.get("collect") == "skipped" and not r["pushed_commit"]:
-            lim.append("wait_for_models.py has no continue-on-error: when it crashes, the raw forecast collection, the suspended notice and the commit step are all skipped, and the BOM observations "
-                       "already collected in that run are not committed (audit A1 finding 7; failure isolation of the existing workflow is incomplete)")
+        if s.get(WAIT) != "failure": p.append("the wait step was expected to fail in this scenario")
+        if s.get(COLLECT) != "success" or s.get("suspended") != "success": p.append("the raw collection and the notice must still run when the wait step fails")
+        if not r["pushed_commit"] or not r.get("archive"): p.append("the BOM observations and the archive must still be committed")
+        elif r["archive"]["model_runs"] != {}: p.append(f"the archive must record no run information when the wait step failed: {r['archive']['model_runs']}")
+        if "model_runs/latest.json" in r["committed_files"] or "model_runs/log.csv" in r["committed_files"]: p.append("model_runs files changed although the wait step could not write")
+        if not red: p.append("run should end red")
     if name == "E_archive_rename_fails":
         if s.get("collect") != "failure": p.append("collect step should fail")
-        parts = [f for f in r["committed_files"] if f.endswith(".part")]
-        if parts: lim.append(f"A temporary file left by the failed archive write was COMMITTED to main by `git add forecast_archive`: {parts} (audit A1 finding 7; the Stage 3 .gitignore patterns are scoped to the development folders on purpose)")
-        if r["job_conclusion"] != "failure": p.append("run should end red")
+        if not red: p.append("run should end red")
+        if not r["pushed_commit"] or not any(f.startswith("observations/") for f in r["committed_files"]): p.append("the observations collected in the same run must still be committed")
+        if any(f.startswith("forecast_archive/") for f in r["committed_files"]): p.append(f"an incomplete archive was committed: {r['committed_files']}")
+    if name == "H_mystic_unreachable":
+        if s.get("ffwx") != "failure": p.append("the Mystic step should fail")
+        if not red: p.append("run should end red")
+        if "observations/ffwx_1234.csv" in r["committed_files"]: p.append("a Mystic file was committed although the download failed")
+        if not r["pushed_commit"] or not r.get("archive") or not any(f.startswith("observations/") for f in r["committed_files"]): p.append("the BOM observations and the archive must still be committed")
+        if s.get(COLLECT) != "success" or s.get("suspended") != "success": p.append("the other steps must still run")
+    if name == "I_corrections_fail_forecasting":
+        if s.get("corrections") != "failure": p.append("the corrections step should fail in this scenario")
+        if s.get("fc") != "skipped": p.append(f"no forecast may be made without the correction update: fc {s.get('fc')}")
+        if s.get("collect_fallback") != "success": p.append(f"the raw forecasts must still be collected: {s.get('collect_fallback')}")
+        if r["docs_forecast_json_changed"] or any(f.startswith(("docs/", "predictions/")) for f in r["committed_files"]): p.append(f"something was published: {r['committed_files']}")
+        if not r["pushed_commit"] or not r.get("archive") or not str(r.get("archive_values_match_simulation", "")).startswith("all"): p.append("the archive and the observations must still be committed")
+        if "corrections/corrections.json" in r["committed_files"]: p.append("the corrections file changed although its update failed")
+        if not red: p.append("run should end red")
+    if name == "J_forecasting_normal":
+        if s.get("corrections") != "success": p.append(f"corrections {s.get('corrections')}")
+        if s.get("fc") != "success": p.append(f"the forecast step {s.get('fc')}")
+        if s.get("collect_fallback") != "skipped" or s.get(COLLECT) != "skipped": p.append("the collection-only steps must be skipped in forecasting mode")
+        fj = r.get("docs_forecast_json") or {}
+        if fj.get("suspended") or not fj.get("days"): p.append(f"no forecast was published: {fj}")
+        if not any(f.startswith("predictions/") for f in r["committed_files"]): p.append("no prediction log committed")
+        lim.append("Replay of the forecasting path with SIMULATED providers (synthetic weather): it shows that the steps are chained correctly after TODO 36, not that forecasts are right. Forecasting stays suspended")
     mode_out = next((t.get("stdout_tail", "") for t in r["trace"] if t.get("id") == "mode"), "")
-    if "operating mode: collection_only" not in mode_out: p.append(f"mode did not resolve to collection_only: {mode_out[-200:]}")
+    want = "forecasting" if forecasting else "collection_only"
+    if f"operating mode: {want}" not in mode_out: p.append(f"mode did not resolve to {want}: {mode_out[-200:]}")
     return p, lim
 
 
@@ -319,7 +381,9 @@ def integrated_sequence(work):
 
 
 def main():
+    global REV
     a = sys.argv[1:]; work = Path(a[0]).resolve(); as_json = "--json" in a
+    if "--rev" in a: REV = git("rev-parse", "--verify", a[a.index("--rev") + 1] + "^{commit}", cwd=ROOT).strip()
     only = set(a[a.index("--only") + 1].split(",")) if "--only" in a else None
     if any(work.iterdir()): sys.exit("the work folder must be empty")
     if work.is_relative_to(ROOT): sys.exit("the work folder must be outside the repository")

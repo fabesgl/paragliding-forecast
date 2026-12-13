@@ -1,5 +1,5 @@
 """Update the rolling bias corrections from finished days: archived forecasts vs BOM observations.
-Writes corrections/corrections.json. Run by the GitHub job (local runs write to data/local_out). Safe to re-run: each day is used once.
+Writes corrections/corrections.json (all at once; a failed run leaves the old file as it was). Run by the GitHub job (local runs write to data/local_out). Safe to re-run: each day is used once.
 Usage: python scripts/update_corrections.py [site_id]"""
 import csv, datetime as dt, gzip, json, os, sys, yaml
 from pathlib import Path
@@ -36,6 +36,13 @@ def load_archive(arch_dir, tz):
         files.append((t, j))
     return files
 
+def write_atomic(path, text):
+    """Write the corrections file all at once: a failure leaves the previous file untouched and no temporary file behind (the daily job commits whatever is in corrections/)."""
+    path = Path(path); path.parent.mkdir(parents=True, exist_ok=True); tmp = path.with_name(path.name + ".part")
+    try: tmp.write_text(text); os.replace(tmp, path)
+    except BaseException:
+        tmp.unlink(missing_ok=True); raise
+
 def run(arch_dir, obs_dir, state_path, cfg, today=None, models=("gfs_seamless", "ecmwf_ifs025", "icon_seamless")):
     tz = ZoneInfo(cfg["timezone"]); today = today or dt.datetime.now(tz).date()
     state = json.loads(Path(state_path).read_text()) if Path(state_path).exists() else C.new_state()
@@ -65,7 +72,7 @@ def run(arch_dir, obs_dir, state_path, cfg, today=None, models=("gfs_seamless", 
                 if len(samples) >= 6: C.update_day(state, model, pk, samples)
         state["last_day"] = D.isoformat(); done += 1
     state["updated_utc"] = dt.datetime.now(dt.UTC).strftime("%Y-%m-%dT%H:%MZ")
-    Path(state_path).parent.mkdir(parents=True, exist_ok=True); Path(state_path).write_text(json.dumps(state, indent=1, sort_keys=True))
+    write_atomic(state_path, json.dumps(state, indent=1, sort_keys=True))
     return state, done
 
 if __name__ == "__main__":
