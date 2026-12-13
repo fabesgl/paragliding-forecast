@@ -25,10 +25,10 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Database connection correction (TODO 42; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12))
 - [x] Shared integrity, checksum, manifest and recovery functions (TODO 43; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12); review rounds 1-3 corrections A-I and H2 accepted)
 - [x] Common timestamp, availability and provenance definitions (TODO 44; CLOSED 2026-12-12 (Batch 1 accepted by ChatGPT's final independent review; local Git checkpoint, not pushed, not deployed; see DECISIONS 2026-12-12); review round 1 corrections F and G accepted)
-- [ ] GFS tools and verification corrections
-- [ ] Existing historical dataset integrity records
-- [ ] BOM and Mystic collector improvements
-- [ ] Integrated regression, retrieval and failure-recovery testing
+- [x] GFS tools and verification corrections (TODO 45; CLOSED 2026-12-13 after ChatGPT's independent round 4 review passed; local Git checkpoint, not pushed, not deployed; review findings A, B2-1, B2-2 and H corrected)
+- [x] Existing historical dataset integrity records (TODO 46; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; review findings B, C, G and J corrected)
+- [x] BOM and Mystic collector improvements (TODO 47; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; simulated responses only; operational collection unchanged; deployment needs separate approval)
+- [x] Integrated regression, retrieval and failure-recovery testing (TODO 48; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; 1,098 tests, 1,092 passed, 5 known failures outside Batch 2)
 
 ## M4. Validation and reactivation
 - [ ] Benchmark provenance

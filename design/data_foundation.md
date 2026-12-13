@@ -900,3 +900,401 @@ ChatGPT independently verified the H and I corrections (112 package file checksu
 **Preserved.** All historical findings, reproductions and review records are kept: G, G2-G7, the original `independent_review.zip`, `independent_review_round1.zip` and `independent_review_round2.zip`, and `independent_review_round3.zip`. Their checksum records are alongside.
 
 **Tomorrow's starting point.** Batch 2 (TODO 45-48: GFS tools and verification corrections, existing dataset integrity records, BOM and Mystic collector improvements, integrated regression) is authorised but not started and needs no further approval beyond the delegation. First step when it starts: read G8, `design/data_foundation.md` section E and the items 45-48 text in TODO.md. Working-tree items that stay uncommitted and out of this checkpoint: the unrelated ERA5 edit in `scripts/fetch_era5_recent.py` (SHA-256 of its diff `82866e65...`), which is not part of Batch 1 and whose ownership is unchanged.
+
+## H. Historical integrity development batch 2 (TODO 45-48, Stages 5-8 of the historical integrity sequence; IMPLEMENTED and LOCALLY TESTED 2026-12-12 under Fabian's delegated authority; independent review round 1 found six defects A-F, CORRECTED and LOCALLY TESTED 2026-12-12, see H7; review round 2 found three more, G-I, CORRECTED and LOCALLY TESTED 2026-12-12, see H8; review round 3 found one more, J, CORRECTED and LOCALLY TESTED 2026-12-13, see H9; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed)
+
+Everything in this section was implemented and tested by Claude Code on the laptop. Nothing here is independently verified yet. The operational collectors (`collect_bom.py`, `collect_ffwx.py`, `fetch_ffwx.py`), `daily.yml`, the operating mode (`collection_only`), `timegate.py`, `receta.py`, the rules, corrections and Creo are unchanged. No weather was downloaded, no provider was contacted, no GFS collection was started, and no original data file was changed. Evidence is in `evaluations/historical_integrity/batch2/` (Git-ignored).
+
+### H0. Preflight and pre-development baseline (2026-12-12)
+- Repository root `/home/fabian/projects/altura/forecast` (`git rev-parse --show-toplevel`). No pull.
+- Batch 1 checkpoint `3dd70a40754f8b9a4ecdf1658939b256172f8f25` ("Close historical integrity Batch 1 (TODO 42-44) after independent review"). It records 126 passed / 4 skipped / 0 failures in the independent review, 95 verified package checksums and the TODO 35 manifest unchanged (G8). TODO 35 checkpoint `639353098a01a2e3ccbab1ddd70dfa1c344af450` is in local history. TODO 34 and 35 are closed. No outstanding Batch 1 correction.
+- Working tree before Batch 2: only ` M scripts/fetch_era5_recent.py` (the unrelated ERA5 edit, diff SHA-256 `82866e65350f267f7a5770224def88c36767376be407c47852ec21054cf3f87d`), preserved untouched throughout. `era5.service` inactive and disabled, no ERA5 process.
+- Protected snapshot `baseline/protected_before.json`: SHA-256 of 70 protected files (the ERA5 scripts, `daily.yml`, operating configuration, rules, calendars, the TODO 35 manifest `7ed0c77b…` and frozen samples, operational collectors, Batch 1 modules), plus a size/mtime ledger of 16,286 original data files.
+- Baseline regression (`baseline/regression/`): 48 modules, each in its own process, with a loopback-only network guard and `TMPDIR` inside the repository. 945 tests, 939 passed, 5 failed, 0 errors, 1 skipped. Failures and skip:
+  - four `tests.test_fetch_era5_recent` failures (`ManifestAndResume.test_resume_skips_finished_months`; `Months.test_month_with_no_day_yet_left_out`, `test_range_newest_first`, `test_task_order_single_then_pressure`), all from the unrelated uncommitted ERA5 edit;
+  - `tests.test_receta.TestTimeGateSettings.test_publish_delays_cover_the_run_log` (ecmwf_ifs025 8.69 h in `model_runs/log.csv` > Receta's 8.5 h, TODO 26);
+  - skip `tests.test_stage5.S7WorkflowReplay.test_s7_replay_scenarios` (needs `STAGE5_REPLAY=1`).
+
+### H1. TODO 45: GFS tools, version control and verification corrections
+**Implemented.**
+- `scripts/gfs_reference/` holds tracked copies of the as-run tools; the originals in `data/raw/gfs_reference/tools/` are unchanged (SHA-256 in `scripts/gfs_reference/README.md` and `stage45/original_tools.sha256`).
+- Corrected copies:
+  - `fetch_gfs_ref.py`: the dead data-count check is replaced by `data_count_problem` (data values must equal the grid points when there is no bitmap, or the bitmap's set bits). It writes the provider index before the subset, fsyncs the file, the folder and every manifest line, and removes the temporary file after a failed publication.
+  - `convert_cycle.py`: never replaces an existing NetCDF; refuses repeated manifest keys; the conversion arithmetic is unchanged.
+  - `verify_cycle.py`: checks each input's size and SHA-256 against the manifest, the per-step counts and the NetCDF provenance attributes. Finding B2-2 is fixed (below).
+  - `convert_all.sh`.
+- Verbatim copies: `compare_gfs.py` and five records in `history/`.
+- `requirements-gfs.txt` records the collection venv (ecCodes 2.50.0 via eccodes-python, netCDF4, numpy; `stage45/gfs_venv_freeze.txt`). Nothing is installed in `.venv`.
+- New independent verifier, `src/pgforecast/gfsref.py` + `scripts/verify_gfs_reference.py`. It is pure Python, so it does not share ecCodes with the tools it checks. It:
+  - restates the request (fields, levels, steps, cycles, grid, statistical fields, product identity);
+  - checks every file against the collector manifest (path, URL, size, SHA-256);
+  - recomputes the index selection;
+  - checks every GRIB2 message: parameter, level, reference time, analysis or forecast identity, forecast time, statistical interval (template 4.8), grid, data and bitmap counts, packing template, duplicates and unexpected or missing messages;
+  - checks each NetCDF: attributes, coordinates, one variable per source message, the time meaning through `timeprov.gfs_name_interval`.
+- Evidence labels: PROVIDER (what NOAA's index and files state), VERIFIED (checked here), INFERRED (for example the bitmap rule), UNKNOWN (first publication time, upstream correctness).
+
+**Results (real collection, read only).**
+- `verify_gfs_reference.py` on all 144 cycles: 1,152 GRIB2 files, 47,952 messages, 7,776 statistical messages, 0 bitmaps, 144 NetCDF files. No findings, PASS. 81 s, 140 MB RSS (`stage45/verify_all_144.json`). [Correction 2026-12-12, review round 1 finding A: this run checked the cycles the manifest listed, not an independent expectation; an empty or shortened manifest would also have passed. Re-run against the approved 144-cycle coverage after the correction: PASS, same counts (H7).]
+- Corrected `verify_cycle.py` (exact values, ecCodes child) on all 144 cycles: 47,952 of 47,952 messages exactly equal, 0 failures, 7,776 statistical fields checked, CF decode maximum absolute difference 1.455e-11. Identical on every count to the recorded 2026-12-09 run for 144 of 144 cycles. 27 min 29 s wall, 313 MB peak RSS (`stage45/verify_cycle_all/`).
+- `RealCycle`: the corrected converter re-run on an isolated copy of 20261123/12 reproduces the existing NetCDF exactly (335 variables).
+
+**Tests.**
+- `tests/test_gfs_tools.py`: 23 tests on synthetic GRIB2 with the real grid header. Covers the specification against the fetcher, the verbatim checksums, the dead-check demonstration, fetch ordering and fsync, defect detection (parameter, level, reference time, identity, forecast time, grid, counts, bitmap, template, statistical interval, missing, duplicated, reordered and unexpected messages, file corruption, manifest and NetCDF defects), real samples and exit codes.
+- `tests/test_gfs_tools_numeric.py`: 5 tests through the ecCodes interpreter. Skipped with the reason where no such interpreter exists.
+
+**Findings.**
+- **B2-1** (not changed): `timeprov.gfs_name_interval` returns unknown for a converter name with a `__dup2` suffix. It fails safe, `timeprov` is unchanged, and `gfsref` strips the suffix before asking.
+- **B2-2** (fixed in the tracked copy): the as-run `verify_cycle.py` compared values even when the missing-value masks differed, and crashed on the shape mismatch. Now a mask difference is a failure and the values are not compared; the equal-mask comparison is unchanged. No real cycle has a bitmap, so no recorded result was affected.
+
+**Not done (out of scope).** No new collection, no scientific comparison against BARRA-C2 or observations, no upstream verification. The ecCodes decode itself is trusted.
+
+### H2. TODO 46: integrity records for the existing historical datasets
+**Implemented.** `src/pgforecast/histrecords.py` + `scripts/historical_integrity_records.py`, using `integrity.Dataset` (Batch 1) unchanged.
+- Eleven datasets are declared, each with file classification rules:
+  - baseline: ERA5 original and recent, BARRA-C2, GFS reference, Open-Meteo Single Runs, BOM DWO, Mystic raw;
+  - snapshot: `forecast.sqlite`;
+  - live: `data/ffwx/mystic.csv`, `observations/`;
+  - excluded: `source_tables.sqlite`;
+  - collector state: manifests, logs, `jobs.json`;
+  - any file that matches no rule is unclassified and fails.
+- A file is recorded only after a format check (NetCDF, GRIB2 and JSON open, CSV header) and, for GFS and ERA5, after a cross-check against the collector's own record. A failing file is refused and never recorded.
+- Records live in `data/integrity/<dataset>/`, outside every data folder. They are batched (one sealed generation per 2 GiB or 1,000 files), so an interrupted run resumes where it stopped.
+- A provenance document is published only when nothing is pending. Each document is deterministic and supersedes the previous one, which is kept.
+- Verification is full or routine (size only, never reported as checksum verification). Results:
+  - VERIFIED, SIZE_ONLY, SNAPSHOT_UNCHANGED or SNAPSHOT_CHANGED, NOT_BASELINED;
+  - INCOMPLETE (pending work or no document);
+  - FAILED (changed, missing, unrecorded or unclassified files, damaged records);
+  - BUSY.
+- A changed recorded file is never re-baselined.
+
+**Results on the real datasets (2026-12-12).** Inventory 0.4 s, no unclassified file.
+
+| Dataset | Records | Bytes hashed |
+|---|---|---|
+| ERA5 original | 22 | 420,718,796 |
+| ERA5 recent | 1 | 280,267,449 |
+| BARRA-C2 | 13,380 | 1,132,221,336 |
+| GFS reference (2,448 GRIB2/index/NetCDF files + 20 collector records) | 2,468 | 38,992,211,580 |
+| Open-Meteo Single Runs | 237 | — |
+| BOM DWO | 56 | — |
+| Mystic raw | 11 | 3,257,274,285 |
+
+  - `forecast.sqlite` is a snapshot with its size, mtime and SHA-256 recorded. The live and excluded datasets are accounted for, not baselined.
+  - Run times: first registration 25.9 s for everything except GFS; GFS 114 s (warm cache) at 115 MB peak RSS.
+  - Full verification of everything: 59 s, 79 MB RSS, all VERIFIED or SNAPSHOT_UNCHANGED. Routine: 0.5 s, all SIZE_ONLY.
+  - Re-run of `register`: 1.8 s, 0 bytes hashed, 0 new records, no duplicates.
+  - Every recorded checksum reproduced with coreutils `sha256sum -c` (`stage46/sha256sum/`).
+  - Storage overhead: 13.0 MB of metadata, including 6.4 MB of provenance documents, for about 44.3 GB recorded (about 0.03 %).
+  - Mystic raw was re-registered once after a coverage correction: the second document supersedes the first and 0 bytes were re-hashed.
+
+**Coverage and gaps recorded (not filled).**
+- BARRA-C2: 3 boxes × 20 variables × 2008-01..2026-07, no missing file.
+- ERA5 original: single levels 2008-01..2009-10, no pressure-level file.
+- ERA5 recent: 2026-11 only, preliminary and partial.
+- Single Runs: 2026-04-02..2026-11-24, no missing date; 2026-06-11 lacks ecmwf_ifs025.
+- DWO: four products, 2025-10..2026-11; the 202611 files are probably partial (inferred).
+- Mystic: `mystic.csv` is identical to `mystic_1.csv`; `mystic_9228538.csv` has no header (its coverage is null with a note).
+- Known gaps from earlier records are listed in each document (`KNOWN_GAPS`).
+
+**Availability.** `file_availability` reports:
+- GFS: the collector's retrieval time, confirmed (Altura's own receipt);
+- ERA5: the collector's `downloaded_at`, estimated;
+- every other dataset: unknown.
+
+A file existing today is never availability evidence. No issue time is inferred.
+
+**Tests.** `tests/test_histrecords.py` (17): classification, register and verify per dataset, coreutils reproduction, incremental re-run, new files and document chain, corrupt, missing and replaced files, no re-baselining, collector cross-check, snapshot change, damaged records, refusal, interruption between batches, a process killed while hashing, interrupted document publication, document content, exit codes.
+
+**Limitations.**
+- New checksums prove only that a file has not changed since 2026-12-12. They do not prove the original download (E).
+- The per-dataset limitations are in `histrecords.LIMITATIONS`: re-encoded ERA5, BARRA-C2 sliced and without a product version, Open-Meteo history not preserved, overwritten preliminary and current months.
+- The Batch 1 trust boundary applies: consistent rewriting of all records is not detected.
+- Timings are warm-cache figures on one laptop.
+
+### H3. TODO 47: BOM and Mystic collection with integrity
+**Implemented.** `src/pgforecast/obsstore.py` + `scripts/collect_observations_integrity.py`, beside the unchanged operational collectors.
+- Every attempt keeps its original body and an attempt record: request URL without the contact, request, response and receipt times, HTTP status, content type, SHA-256, classification, row counts and rejections. These are published through `integrity.Dataset`: never overwritten, checksummed, recoverable.
+- Classification ignores HTTP success [superseded 2026-12-12 by H7 findings D and E: invalid dates, parser exceptions, freshness and delivery coverage, new class `coverage_unknown`; the span rule below is removed]:
+  - complete;
+  - partial (rows rejected, or a Mystic span under 23 h of the 24 h requested);
+  - malformed (unreadable or wrong structure);
+  - failed (network error or non-200).
+- Row checks: readable time; `local_date_time_full` consistent with `aifstime_utc` in Australia/Melbourne; no time after receipt; station identity (BOM `wmo`); the same time twice with different values rejected (identical repeats accepted).
+- Observation semantics are unchanged:
+  - the same parsing functions (`ffwx.parse_csv`, `drop_impossible`, `to_bins_full`, `bin_to_bom_row`);
+  - the same columns, units and missing values (empty);
+  - BOM: the newest value replaces, and the replaced value is kept in the change record;
+  - Mystic: append only, and a differing value is kept as a conflict and not applied;
+  - first and last bin excluded.
+- The table `tables/<station>.csv` is byte-identical to what `collect_bom.py` and `collect_ffwx.py` write for the same responses. It always equals the adopted baseline plus the change records.
+- Recovery (under a lock; one collection at a time):
+  - completes an interrupted table replacement;
+  - replays a recorded attempt that was not applied;
+  - quarantines a table changed outside the store, rebuilds it, and never deletes;
+  - stops without changes on damaged records.
+- `adopt` takes an existing table only if it round-trips exactly.
+- `as_known_at(station, cutoff)` uses the receipt times (`timeprov`). A correction received later is invisible earlier, and a Mystic bin is never known before it ends.
+- The contact value is never stored, printed or exported. Errors record the exception type only.
+- The command line refuses everything without `--live` and refuses the committed `observations/` folder. A station failure does not stop the others. Exit codes: 0 complete, 3 partial, 1 failed or malformed, 4 storage, 2 usage.
+
+**Tests.** `tests/test_obsstore.py` (19), simulated responses only:
+- byte-identical tables compared with both operational collectors;
+- all seven committed `observations/*.csv` round-trip byte-exactly;
+- repeated responses; failed and malformed responses; time, identity and duplicate validation; missing values; Mystic span and malformed input; contact never stored or printed;
+- crashes at each step, killed processes, interrupted table writes, an outside change, damaged records, locking;
+- adopt then extend; the command line live gate, isolation and exit codes.
+
+**Limitations.**
+- No real BOM or Mystic response is saved locally, so the BOM `wmo` field and the response structure are taken from BOM's published JSON format and the operational parser. A live check needs Fabian's approval.
+- No live run was made.
+- Deployment and any change to the operational collectors or `daily.yml` need separate approval.
+- Provider access and frequency are unchanged because nothing is scheduled.
+
+### H4. TODO 48: integrated verification, retrieval and failure recovery
+`tests/test_batch2_integration.py` (13 tests):
+- **End to end, historical.** GFS original → records → verified retrieval (`histrecords.read_verified`) → GRIB2 parse and NetCDF values. The retrieval policy refuses:
+  - unrecorded, snapshot, live and excluded files;
+  - unresolved state;
+  - changed bytes.
+
+  ERA5 preliminary identity is preserved and a replacement is reported, not re-baselined.
+- **Failure injection:**
+  - missing and damaged metadata;
+  - head pending;
+  - publication interrupted at every `integrity` boundary (`after_part`, `after_intent`, `after_link`, `after_manifest`, `after_head`);
+  - failed recovery then retry: a process killed with `os._exit` at `after_intent`, its intent damaged (recovery refuses), then restored (recovery completes);
+  - concurrent access from a child process holding the exclusive or shared lock (Busy, no change);
+  - manifest and index inconsistency.
+
+  In every case no unverified file was served as verified, no record was duplicated and no data were lost. [Correction 2026-12-12: review round 1 showed this statement was too broad: retrieval served a file without a provenance document (finding C), with an altered collector retrieval time (finding B), and `as_known_at` served rows whose response body was corrupted (finding F). Corrected and tested in H7.]
+- **End to end, observations.** A response goes through the store, `sourcetables.build_obs_bom` and `check_observations.check`, and `as_known_at` is checked before and after a correction. Mystic bins are never known before they end.
+- **Real samples** (laptop only; skipped where absent; isolated copies, originals untouched): BARRA-C2, Single Runs, Mystic raw and the full GFS 20261123/12 cycle from the frozen TODO 35 samples. The new records equal the frozen manifest checksums; consumers read the original values; corruption is detected.
+
+### H5. Regression, protected files and status
+**Regression after Batch 2** (`regression_final/`, same procedure as the baseline): 53 modules, 1,022 tests, 1,016 passed, 5 failed, 0 errors, 1 skipped.
+- The 5 failures and the skip are exactly the baseline's (H0): four `test_fetch_era5_recent` failures (unrelated ERA5 edit, protected, not touched), `test_receta.test_publish_delays_cover_the_run_log` (TODO 26) and the `test_stage5` workflow replay skip (`STAGE5_REPLAY=1` not set, so the workflow replay is not re-verified here; the workflow is unchanged).
+- All 48 pre-existing modules give identical counts and results (`regression_final/COMPARISON_vs_baseline.txt`).
+- The 77 new tests all pass: `test_gfs_tools` 23, `test_gfs_tools_numeric` 5 (ran, ecCodes child), `test_histrecords` 17, `test_obsstore` 19, `test_batch2_integration` 13 (real samples ran).
+- Total 834 s.
+- One `ResourceWarning` in `test_batch2_integration` comes from the pre-existing unclosed file in `scripts/check_observations.py` line 18, which also appears in the baseline's own `test_check_observations` log. It is outside the Batch 2 scope and not changed.
+
+**Protected files** (`stage48/protected_compare_after_tests.txt`):
+- The 70 protected file checksums, the data-file ledger (16,286 files), the ERA5 diff (`82866e65…`), HEAD `3dd70a4`, the `era5.service` state (inactive, disabled) and the ERA5 processes (none) are all identical to the baseline.
+- The only difference is the Git status: the seven updated documents and the new untracked Batch 2 files.
+- TODO 35 manifest SHA-256 `7ed0c77b7e564c5f9f3671b4fad5273798d2379870e3895ad6cf61996a8cbd58`, unchanged.
+- `operating_mode.py bright` prints `collection_only`.
+- Tracked code identical to `3dd70a4` apart from the protected ERA5 edit.
+
+**Status.** TODO 45-48 are locally implemented and tested. CLOSED 2026-12-13 after ChatGPT's independent round 4 review passed (H10): local Git checkpoint, not pushed, not deployed. Combined review package: `evaluations/historical_integrity/batch2/independent_review_batch2.zip`. [Update 2026-12-12: review round 1 findings A-F corrected (H7); round 2 package `evaluations/historical_integrity/batch2/independent_review_round2.zip`. Review round 2 findings G-I corrected (H8); round 3 package `evaluations/historical_integrity/batch2/independent_review_round3.zip`. Review round 3 finding J corrected (H9); round 4 package `evaluations/historical_integrity/batch2/independent_review_round4.zip`.]
+
+### H6. Open findings and limitations carried to the review
+- **B2-1:** `timeprov.gfs_name_interval` does not know `__dupN` names. It fails safe; `timeprov` was not changed (closed Batch 1 code).
+- **B2-2:** a pre-existing crash in the as-run `verify_cycle.py`, fixed in the tracked copy only.
+- **BOM response format unconfirmed:** the structure and the `wmo` field of a real BOM response are unconfirmed, because no original response is stored locally. A live check needs Fabian's approval.
+- **Pre-existing unclosed file:** `scripts/check_observations.py` leaves a file unclosed (outside scope).
+- **No original-download proof:** the new checksums do not prove the original downloads.
+- **Unreconstructed provenance:** BARRA-C2 product version, Open-Meteo history originals, and the retrieval times of the Mystic exports and DWO files cannot be reconstructed; they stay unknown.
+- **Mask path synthetic only:** the GFS mask comparison path is exercised only synthetically, because there are no bitmaps in the real data.
+- **Warm-cache timings:** all timings are warm-cache figures on one laptop.
+- **Not built:** no ERA5-specific work (deferred to the self-hosted server), no scientific comparison and no deployment.
+
+### H7. Independent review round 1 (ChatGPT): six findings A-F, CORRECTED and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
+ChatGPT's review of `independent_review_batch2.zip` passed all 597 internal checksum checks and found the reported local regression consistent, but independent failure testing reproduced six defects. Claude Code reproduced all six before editing (synthetic data only; `evaluations/historical_integrity/batch2/round2/repro/reproduce_findings.py`, results `round2/results/repro_before.*`): every one DEFECT PRESENT. A further ERA5 variant of B was found during the reproduction: after `downloaded_at` was altered in ERA5's `manifest.csv` (collector state, not recorded), verification still said VERIFIED and retrieval returned the altered time. The original package is unchanged (SHA-256 `1504d555c3290857f5e4f86a505d7c7c15eb149e57c08772cfa868b4a41ff32d`). The corrections were started after the original package was built; no earlier partial correction existed (file times and a byte comparison with the package).
+
+**A. `gfsref.verify_dataset` passed an empty manifest and a manifest without whole cycles.** Cause: the expected cycles were taken from the manifest itself.
+- Correction: the approved coverage is restated in code, independent of the manifest: `HISTORICAL_DAYS` (19 days, as selected on 2026-12-09 in `historical_days.txt` and `history/run_historical.sh`), `RECENT_DAYS` 2026-11-22..2026-12-08 (17 days, run records `run_A.log` and `history/finish_recent.sh`; D5 "19 historical + 17 recent days, 144 cycles"), `APPROVED_CYCLES` = 36 days x 4 cycles = 144. No historical coverage beyond these records is assumed.
+- Full verification (`cycles=None`): an expected cycle with no manifest record is `CYCLE_MISSING`, missing steps `CYCLE_INCOMPLETE`, a cycle outside the expectation `CYCLE_UNEXPECTED` (its files are still checked); `historical_days.txt`, when present, must list exactly `HISTORICAL_DAYS` (`COVERAGE_RECORD_MISMATCH`).
+- Partial verification (`cycles=[...]`, non-empty): each selected cycle must be expected and complete; the report says `scope: partial` and `full_collection_verified: false`. `full_collection_verified` is true only for a full-scope, checksum-level run without findings. `expected=` exists for synthetic test collections only; the command line never passes it.
+- Command line: exit 0 only when the full approved collection is verified; exit 3 for a run without findings that is partial or `--no-hash`; 1 findings; 2 usage. The result line says `PASS (PARTIAL selection only; full collection NOT verified)` for a partial run.
+- Real collection (read only): full verification PASS against the approved coverage, 144 of 144 cycles, 1,152 files, 47,952 messages, 7,776 statistical, 0 bitmaps, 144 NetCDF, `historical_days.txt` 19 days matching; 69 s, 145 MB RSS (`round2/evidence/real_data/`). A partial run of 20261123/12 exits 3.
+- Tests (`test_gfs_tools.Coverage`, 8): approved specification against the run record, empty manifest (144 missing), missing entire cycle, missing steps, unexpected cycle, explicitly scoped partial verification (and refusal of an empty selection), the `historical_days.txt` cross-check, the real collection's coverage (laptop). Existing tests on one-cycle synthetic collections now state their expected coverage explicitly (`expected=SYN`); the command-line exit-code test was rewritten for the new codes.
+
+**B. `histrecords.read_verified` returned weather data with an altered retrieval time.** Cause: the collector records (GFS `manifest.jsonl`, ERA5 `manifest.csv`) were read live, without checking them against anything protected.
+- Correction: retrieval reads GFS collector records only from the bytes of `manifest.jsonl` that match its integrity record (it is a recorded baseline_record); a changed manifest is refused, not served. For every dataset, the collector record of the file must equal the copy written into the protected provenance document at registration; the returned `collector_record` and the availability come from that protected copy. ERA5 `manifest.csv` stays collector state (unchanged policy, ERA5 collectors untouched), so the comparison with the provenance copy is its protection. A disagreement is refused (NotVerified), never served with unknown availability. Files without a collector record (GFS NetCDF, collector records) do not depend on the manifest and stay available.
+- `verify` now also compares every recorded file's live collector record with the provenance copy: a disagreement is FAILED (the ERA5 variant was VERIFIED before).
+- No time-gate methodology or Batch 1 timestamp definition changed (`timeprov`, `timegate`, `integrity` byte-identical to `3dd70a4`).
+- Tests (`test_histrecords.CollectorMetadataLeakage`, 4): altered GFS retrieval time refused and restored; altered timestamps (2020 and an hour after the cycle) never pass a 2026-01-02 cut-off; a consistently altered manifest still disagrees with the provenance copy; ERA5 altered `downloaded_at` and a removed row.
+
+**C. `histrecords.read_verified` served a file without complete provenance.** Cause: retrieval used the provenance entry only to refuse "refused" files and accepted a missing document or entry.
+- Correction: retrieval requires the latest provenance document of the dataset to exist, verify against its own integrity record and the supersedes chain, and list the file as recorded with the same SHA-256 and size (absent, incomplete, superseded, mismatched and refused entries are refused). Unresolved provenance publication concerning the dataset (an intent for one of its documents, an unreadable intent that cannot be attributed, a pending head without an identifiable publication) is refused; temporary files of a write that never reached its intent do not block (they cannot have produced a document). Other datasets are not blocked by one dataset's interrupted publication.
+- `verify` now reports INCOMPLETE for a recorded file without a complete entry (`without_provenance_entry`), FAILED for an entry that disagrees with the integrity record, and INCOMPLETE for a dataset with an unresolved provenance publication or an unattributable intent (before: VERIFIED with a note).
+- Real records (read only): full verification of all eleven datasets gives the same results as before (VERIFIED x7, SNAPSHOT_UNCHANGED x1, NOT_BASELINED x3), 0 files without a provenance entry, 0 collector disagreements; 46 s, 79 MB RSS. Verified retrieval spot checks served GFS (confirmed 2026-12-09T01:03:32Z), GFS NetCDF (unknown), ERA5 original and recent (estimated), BARRA-C2 and DWO (unknown).
+- Tests (`test_histrecords.ProvenanceRequiredForRetrieval`, 6): absent provenance; an interruption between integrity registration and provenance publication (the new file refused, the supported files still served, then completed by `register`); an interrupted provenance publication (that dataset blocked, another dataset not; recovery completes it); an unreadable intent (every dataset blocked until removed); a damaged document; superseded, mismatched and refused entries.
+
+**D. A Mystic reading dated 2026-12-32 escaped as an unhandled `ValueError`; nothing was published.** Cause: the timestamp check was a regular expression only; the parser exception was not handled.
+- Correction: each `Date_Time` is checked for its exact format, a real calendar date and clock time (`strptime`) and existence in Australia/Melbourne (a time inside the daylight-saving start gap never comes from a correct clock); each rejected reading is recorded with its reason and the response is partial (malformed if no valid reading is left). `parse_response` turns any parser exception on provider data into a malformed classification with the exception type and message; the body and the attempt record are always published. Recovery replays through the same function. The command line also treats a storage `OSError` as a store problem for that station (exit 4) and goes on with the others. Conversion of valid readings is unchanged (`ffwx` functions untouched; the repeated hour at daylight-saving end is still resolved by `ffwx.local_to_utc`).
+- Tests (`test_obsstore.ProviderDataErrors`, 6): six invalid dates and clock times mixed with valid rows (table identical to the clean response's); a response with only invalid times (malformed, evidence kept); a parser exception (malformed, published); daylight-saving start and end with a correct clock (complete, byte-identical to `collect_ffwx`), and a reading inside the skipped hour (rejected); replay after a crash; one malformed station does not stop the other six.
+
+**E. Month-old BOM and Mystic data and a Mystic response with an 8 h internal gap were classified complete.** Cause: no freshness check for BOM; Mystic judged only by the earliest-to-latest span (at least 23 h).
+- Correction, approved expectations only (nothing invented):
+  - BOM: the operational gap check's limits (`check_observations.py`): a median step between readings of 20 h or more is a sparse station (Benalla) with no gap or freshness expectation, so coverage is unknown; otherwise a step over 3 h is a gap and a newest reading more than 12 h before receipt is stale, so not covered. One reading cannot establish a frequency (unknown). The start of BOM's ~72 h feed is not assessed (no exact retention is stated).
+  - Mystic: the request asks for the last 24 h, so the provider's window always contains [receipt - 24 h, request start]; every 10-minute bin wholly inside it must be a full-resolution bin (`ffwx.FULL_MAX_GAP_S`, approved 2026-11-30). Any missing or thinned bin is not covered, with leading, internal and trailing bins listed separately; trailing bins are labelled with the unknown upload latency (G3). No tolerance is added.
+  - New classification `coverage_unknown`: every row valid but no reliable expectation; never asserted complete. Not covered -> partial. Valid rows are applied in every case (stale or partial evidence is kept). The attempt record carries the coverage assessment. The command line ranks `coverage_unknown` with partial (exit 3). The span rule (`FFWX_MIN_SPAN_H`) is removed.
+- Tests (`test_obsstore.DeliveryCoverage`, 10): constants equal to `check_observations.py`; BOM freshness 0.5 h / 11 h complete and 13 h / 30 days partial (rows kept); internal gaps 4 h (partial) and 2.5 h (complete); ten-minute, daily (unknown) and single-reading stations; a legitimate repeat 20 min later (complete) and the same response 14 h later (partial); Mystic fresh (143 of 143 bins), stale, an 8 h internal gap, start and end boundaries, a single missing bin, thinned bins, a legitimate repeat.
+- Two original tests encoded the defect and were corrected: `test_mystic_table_identical_to_collect_ffwx` now receives each simulated response at its own time (a response ending 2 h before its receipt is partial; the byte-identical comparison is unchanged), and the note checked by `test_mystic_request_versus_delivery_and_malformed` is now the coverage reason.
+
+**F. `Store.as_known_at` returned all six rows after their original response body was corrupted.** Cause: retrieval verified the change records but not the evidence behind them.
+- Correction: a change record is used only if its attempt record is recorded, intact and belongs to it (attempt id, station, source, receipt time, an applied classification) and the body it names is recorded, intact and equals the attempt record's checksum and size, and nothing involved is part of an unresolved publication. A change whose evidence fails is not served: if it was received by the cut-off, every row it added or revised is withheld from then on (the older value it replaced is not served as current either) until a later intact change provides the row again; the reason is reported as an `unsupported_evidence: <change>: <why>` key with the number of withheld rows. Rows of intact changes are still served. A damaged change record, an unreadable intent or a pending head without an identifiable publication raise IntegrityError (nothing served for that store or station). `receipts()` gives None (unknown) for keys first touched by an unsupported change. `Store.verify` reports every change whose evidence is not intact. Other paths reviewed: `_replay_latest` already reads the body through the integrity check and stops on damage; `fold`, recovery and the compatible table use only change records (the table remains the operational-compatible copy, not verified retrieval).
+- Tests (`test_obsstore.VerifiedRetrievalIntegrity`, 6): corrupted and missing body; damaged attempt record; unaffected observations still served, superseded value withheld, other station unaffected; damaged change record refuses only that station; interrupted change publication (earlier rows served, then recovery completes and serves the new rows); unreadable intent.
+
+**Further defects found within scope (corrected):** `histrecords.verify` reported VERIFIED when a recorded file had no entry in the latest provenance document and when ERA5 collector metadata changed (C and B above); the GFS command line returned 0 for a partial run (A above).
+
+**Documentation discrepancies corrected (round 2).**
+- New files: the handover's "18 new files" and the Git status's 26 untracked entries describe the same set. `git status --untracked-files=all` lists 26 files: 18 new code and test files (`gfsref.py`, `histrecords.py`, `obsstore.py`; `verify_gfs_reference.py`, `historical_integrity_records.py`, `collect_observations_integrity.py`; the four corrected GFS tools `fetch_gfs_ref.py`, `convert_cycle.py`, `verify_cycle.py`, `convert_all.sh`; `test_gfs_tools.py`, `test_gfs_tools_numeric.py`, `test_histrecords.py`, `test_obsstore.py`, `test_batch2_integration.py`, `gfs_fixtures.py`, `gfs_numeric_child.py`, `gfs_numeric_child_compare.py`) plus 8 supporting files (`requirements-gfs.txt`, `scripts/gfs_reference/README.md`, the verbatim `compare_gfs.py` and the five `history/` scripts). Plain `git status` shows 16 entries because it collapses `scripts/gfs_reference/` into one. The original package lists all 26 (`diffs/batch2_new_files.sha256`). Round 2 adds no new repository file; the same 26 files plus the seven documents make up the change set.
+- H1 and H4 overstated what was verified (annotated above: findings A, B, C, F). H3's classification list is superseded (findings D, E).
+- CLAUDE.md said `historical_integrity_records.py verify --level full` takes about 2 min; measured 59 s (original run) and 46 s (round 2). Corrected.
+- Registration time: H2 gives 25.9 s and the original completion report 26.1 s; both are right (in-process total 25.9 s, process wall clock 26.09 s, `stage46/register_1.*`).
+- SPEC §1.9 described the GFS exit codes and Mystic span rule of the original code; updated to the corrected behaviour.
+
+**Results (2026-12-12, laptop).**
+- Reproduction after the corrections: all six DEFECT ABSENT (`round2/results/repro_after.*`).
+- The corrected test files run against the ORIGINAL Batch 2 code (scratch tree without laptop data, `round2/evidence/new_tests_vs_original/`, `summary_by_finding.txt`): 35 of the 40 new tests fail or error there (A 7 of 8, B 4 of 4, C 5 of 6, D 6 of 6, E 9 of 10, F 4 of 6). The five that do not are guards for behaviour that was already correct (a damaged provenance document, a damaged change record, an interrupted change publication, a legitimate Mystic repeat) and `test_real_collection_coverage`, which skips without the laptop collection. 14 adapted existing tests also fail there: 13 only because the original `verify_dataset` has no `expected=` parameter (`TypeError`), and the Mystic note test because the original wrote the span note.
+- Batch 2 tests after correction: `test_gfs_tools` 31 (23 + 8 new), `test_gfs_tools_numeric` 5, `test_histrecords` 27 (17 + 10 new), `test_obsstore` 41 (19 + 22 new), `test_batch2_integration` 13: 117 tests (77 + 40 new).
+- Regression (`tools/run_regression.sh`, every `tests/test_*.py` module in its own process, loopback-only network guard, `TMPDIR` inside the repository; `round2/regression/`): 53 modules, 1,062 tests, 1,056 passed, 5 failed, 0 errors, 1 skipped. Against the round 1 final regression (1,022 tests): the only per-module differences are `test_gfs_tools` 23 -> 31, `test_histrecords` 17 -> 27, `test_obsstore` 19 -> 41 (+40). The same five failures and one skip as before, with the same messages, none caused by Batch 2: `test_fetch_era5_recent` x4 (the unrelated uncommitted ERA5 edit, protected and untouched), `test_receta.test_publish_delays_cover_the_run_log` (ecmwf_ifs025 8.69 h in `model_runs/log.csv` against Receta's 8.5 h; TODO 26, settings unchanged), skip `test_stage5.S7WorkflowReplay` (needs `STAGE5_REPLAY=1`; workflow file unchanged by checksum). Batch 1 suites (`test_integrity`, `test_timeprov`, `test_sourcetables`, `test_stage4*`, `test_historical_samples`, `test_build_test_samples`) all pass.
+- Protected files (`tools/protect.py`, before and after the corrections, `round2/protected_*`): 70 hashed files and a ledger of 16,286 data files; one difference, `data/ffwx/mystic.csv` (6,503 -> 6,541 rows, written 2026-12-12T08:23:17Z by an `ffwx.service` run that another Claude Code session reported as Fabian-authorised; not run or requested by this work). Batch 1 and the other protected modules, `sites/`, `.github/`, the operational collectors and both ERA5 collectors identical to `3dd70a4`; the unrelated ERA5 diff unchanged (`82866e65…`); `era5.service` inactive and disabled, no ERA5 process; `collection_only`; TODO 35 manifest `7ed0c77b…`; original review package unchanged; HEAD `3dd70a4`, no commit.
+
+**Remaining limitations.**
+- The approved GFS coverage is restated from the collection's own records (selection file, run scripts, run logs, D5); if those records were wrong, the restatement inherits it. A future GFS collection would need its coverage added by a reviewed change.
+- The provenance document is the protected copy of the collector metadata as it was at registration: it does not prove that metadata was correct when the collector wrote it (E: new checksums do not prove original downloads), and a consistent rewrite of data, records and documents remains outside the Batch 1 trust boundary.
+- ERA5 `manifest.csv` is still collector state (ERA5-specific work deferred); a legitimate refresh of a row now makes ERA5 verification FAILED until a person reviews it, as a replaced file already did.
+- BOM coverage uses the operational check's limits, which were set for saved tables; the start of BOM's ~72 h feed and the real response structure remain unconfirmed without a live response (live check needs Fabian's approval). Mystic coverage is strict (no tolerance): a real response that misses its last bin because of upload latency will be partial; the frequency of that is unknown until live data exist.
+- `as_known_at` does not re-parse bodies to re-derive each change's rows; it relies on checksums and cross-references (consistent rewriting is outside the trust boundary).
+
+### H8. Independent review round 2 (ChatGPT): three findings G-I, CORRECTED and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
+ChatGPT's re-verification of `independent_review_round2.zip` kept the round 1 corrections A-F and reproduced three further defects. Claude Code reproduced all three before editing (synthetic data only; `evaluations/historical_integrity/batch2/round3/repro/reproduce_findings_round3.py`, results `round3/results/repro_before.*`: G, H, I DEFECT PRESENT). The round 2 files were copied to `round3/round2_state/` first; they were byte-identical to the round 2 package. The round 1 and round 2 packages are unchanged.
+
+**G. Routine re-registration replaced established ERA5 collector provenance (HIGH).** Sequence: register (ERA5 `downloaded_at` 2026-11-28T00:14:01Z), verify and retrieve; alter only `downloaded_at` in `manifest.csv` to 2020-01-01; verify FAILED and retrieval refused (round 2 behaviour); ordinary `register()` again returned RECORDED (0 files, 0 bytes) and published a new provenance document with the altered value; verify then said VERIFIED and retrieval returned the 2020 availability. Cause: each provenance document copied the LIVE collector record; the protected copy was only as old as the newest document.
+- Correction (`histrecords.py`; `integrity.py` unchanged): collector provenance is established once.
+  - A recorded file's collector record is taken from the FIRST protected document that lists it as recorded. Every later document carries that copy.
+  - For a file not yet in any document (an interruption between integrity registration and provenance publication): each registration batch's integrity records keep the SHA-256 of the collector records the batch was checked against (in the record's note, existing Batch 1 field). The first document adopts the live record only if it still matches that digest.
+  - A live record that differs, or cannot be confirmed, is NOT adopted. The document keeps the established copy (or none) and records the live value as `collector_record_conflict` evidence (`collector_conflicts` in the body). `register` returns FAILED with `collector_conflicts` and a detail saying a correction needs an explicitly authorised procedure. Verification stays FAILED and retrieval refuses the file until the collector record equals the established copy again. After that, `register` publishes a document without the conflict.
+  - An unconfirmed entry establishes nothing; the registration digest stays the reference.
+  - Legitimate new files are registered and served normally, also in the same run as a conflict. Unaffected files are still served.
+  - No automatic correction procedure exists (none was approved): correcting established metadata needs a person.
+- Equivalent paths:
+  - GFS: `manifest.jsonl` is itself a recorded file, so an alteration already failed verification. Re-registration now also keeps the established `retrieved_utc`, with the conflict recorded.
+  - Datasets without a collector record (BARRA-C2, Single Runs, DWO, Mystic raw) are unaffected.
+  - The snapshot (`forecast.sqlite`) is recorded at each registration by the approved snapshot design. It is never served by verified retrieval, so it is not this pattern; unchanged.
+- Real records: every dataset with records was checked read-only. A routine `register` under the new rule would publish nothing: each body is identical to its latest document, 0 conflicts (`round3/evidence/real_data/register_dry_comparison.txt`). No real provenance chain held differing copies.
+- Tests (`test_histrecords.EstablishedCollectorProvenance`, 9):
+  - unchanged metadata and idempotent registration (ERA5, GFS);
+  - altered metadata followed by repeated registration (FAILED twice, one conflict document, established copy kept, live value kept as evidence, restored then clean);
+  - altered timestamps are never returned and never PASS a 2026-01-02 cut-off;
+  - altered metadata followed by incremental registration of a new file (new file served, altered file refused, unaffected file served);
+  - legitimate new-file registration (digest kept in the integrity record);
+  - an interruption between integrity registration and publication, then altered metadata (refused as unconfirmed, accepted after restoration);
+  - an interrupted provenance publication, then alteration and recovery (the interrupted document is completed, then the conflict is recorded);
+  - GFS altered manifest followed by registration;
+  - records without a registration digest are not trusted automatically.
+
+**H. GRIB2-only GFS verification reported as full collection verification.** `verify_dataset(root, netcdf=False, expected=exp)` on a complete synthetic cycle without NetCDF returned `full_collection_verified=True` with `netcdf_files_checked=0`; the command line exited 0 for `--no-netcdf`.
+- Correction (`gfsref.py`, `verify_gfs_reference.py`; verification methodology unchanged):
+  - `full_collection_verified` needs full scope, no finding and no skipped required check.
+  - New report fields: `checks_skipped` (`checksums`, `NetCDF`) and `verification_level` (`full`, `full without NetCDF`, `partial selection without checksums and NetCDF`, ...).
+  - The command line prints the level. The result names every limit, e.g. `PASS (NetCDF NOT verified; full collection NOT verified)`, and exits 3 for `--no-netcdf`, `--no-hash` or `--cycle`.
+  - GRIB2-only verification remains available.
+- Real collection (read only): full run exit 0, PASS, 144 cycles, 144 NetCDF checked (71 s, 146 MB). `--no-netcdf` exits 3 with "NetCDF NOT verified; full collection NOT verified". `--cycle 20261123/12 --no-netcdf` exits 3.
+- Tests (`test_gfs_tools.VerificationScope`, 5): complete successful verification; GRIB2-only verification (with and without a NetCDF on disk, report, text and exit code); missing NetCDF files (`NETCDF_MISSING`, exit 1); partial cycle selections; disabled checksum verification (alone and with `--no-netcdf`). `Coverage.test_missing_entire_cycle_fails` asserted the defect (a GRIB2-only run counted as full verification) and was corrected.
+
+**I. Recovery rebuilt a table from evidence that fails verification.** Six BOM observations collected; the response body corrupted; `Store.verify` inconsistent; the derived table removed; `Store.recover` rebuilt the six-row table and reported only "rebuilt missing table", while `as_known_at` withheld all six rows. Cause: recovery (and the automatic recovery before every collection) checked the change records' own integrity, not the evidence behind them.
+- Correction (`obsstore.py`): before recovery may change a station's table, every change record of the station must be backed by intact evidence (the round 2 `_change_support`; new `Store.unsupported_changes`). If any is not:
+  - recovery and collection of that station are refused with an IntegrityError that names each affected change and its reason;
+  - no request is made; no table is rebuilt, replaced, quarantined or extended; all evidence and the existing table are kept;
+  - other stations are unaffected; the command line reports a store problem for that station (exit 4) and continues with the others.
+  - Restoring the evidence (e.g. from a backup, by a person) makes recovery work again.
+  - `_replay_latest` already read the attempt body through the integrity check; `as_known_at`, `receipts` and `verify` keep their round 2 behaviour.
+- Tests (`test_obsstore.RecoveryWithCompromisedEvidence`, 8):
+  - corrupted and missing response bodies with a missing table (nothing rebuilt, nothing changed);
+  - a damaged attempt record;
+  - an existing table kept, also when it was changed outside the store (not quarantined while the evidence is damaged);
+  - an interrupted table replacement whose evidence is damaged (not completed; intact rows still served by `as_known_at`);
+  - subsequent collection after detected corruption (refused before any request, store unchanged, another station collects);
+  - successful recovery when all evidence is intact;
+  - recovery after the evidence is restored;
+  - unaffected stations and the command line (`--recover-only` and `--live`: the damaged station exit 4, the other stations recovered or collected).
+
+**Decisions under the delegation:**
+1. Established collector provenance is the first protected copy. A later different value is kept as evidence, never adopted. A correction needs a separately approved procedure.
+2. The registration batch's collector digest lives in the existing integrity record note, so `integrity.py` is unchanged.
+3. Records without such a digest and without a document are not trusted automatically. None exist in the real records.
+4. A station with damaged evidence is blocked for recovery and collection until a person acts. This is the simplest safe handling; a long block loses new provider data beyond the feed's retention (BOM ~72 h, Mystic 24 h requested).
+
+**Reconciliation of `data/ffwx/mystic.csv`** (`round3/mystic_csv_reconciliation.txt`): the only protected-file difference since the Batch 2 baseline comes from the separate station collection, not from Batch 2.
+- The journal shows the 12:03 AEST timer run (6,503 rows, the state in the baseline and round 1 and round 2 "before" snapshots).
+- It also shows an 18:23:15-18:23:17 AEST run that the timer did not trigger: the manual run another session announced as authorised (6,541 rows, 38 new).
+- File time, size and row count match that run exactly. The writer `fetch_ffwx.py` is unchanged, and Batch 2 never writes the file (`mystic_live` is NOT_BASELINED). Not undone.
+
+**Results (2026-12-12, laptop).**
+- Reproduction after the corrections: G, H, I DEFECT ABSENT (`round3/results/repro_after.*`). The round 1 reproduction (A-F) on the current code: all six still absent (`round3/results/repro_round1_findings_A-F_after_round3.*`).
+- The round 3 test files against the ROUND 2 code (`round3/evidence/new_tests_vs_round2/`): 19 of the 22 new tests fail there (G 8 of 9, H 4 of 5, I 7 of 8). The 3 others guard behaviour that was already correct: idempotent registration, `NETCDF_MISSING` when NetCDF checking is on, recovery with intact evidence. The adapted coverage test also fails there.
+- Batch 2 tests after correction: `test_gfs_tools` 36 (31 + 5), `test_histrecords` 36 (27 + 9), `test_obsstore` 49 (41 + 8), `test_batch2_integration` 13, `test_gfs_tools_numeric` 5.
+- Real data (read only): `historical_integrity_records.py verify --level full`: exit 0, the same eleven results as round 2, 0 problems, 0 files without a provenance entry, metadata unchanged (13,001,572 bytes), 68 s, 79 MB.
+- Regression (`tools/run_regression.sh`, every module in its own process, loopback-only network guard; `round3/regression/`): 53 modules, 1,084 tests, 1,078 passed, 5 failed, 0 errors, 1 skipped. Against round 2 (1,062): the only per-module differences are `test_gfs_tools` 31 -> 36, `test_histrecords` 27 -> 36, `test_obsstore` 41 -> 49 (+22). The same five failures and one skip with the same messages, none from Batch 2: `test_fetch_era5_recent` x4 (the unrelated ERA5 edit), `test_receta` publish delay (8.69 h against 8.5 h, TODO 26), skip `test_stage5.S7WorkflowReplay` (`STAGE5_REPLAY=1`). Final check after the last docstring edits (`round3/final_check/`): Batch 2 suites (including `test_gfs_tools_numeric` 5 with the collection's ecCodes interpreter) and Batch 1 suites (`test_integrity` 87, `test_timeprov` 31, `test_sourcetables` 42, `test_stage4` 31, `test_historical_samples` 55, `test_build_test_samples` 40) all pass.
+- Protected files (`round3/protected_*`): 0 differences between the snapshots before and after round 3 (70 hashed files, 16,286-file data ledger, Git, `era5.service`); Batch 1 and protected modules, `sites/`, `.github/`, operational and ERA5 collectors identical to `3dd70a4`; ERA5 diff `82866e65…`; `era5.service` inactive and disabled, no ERA5 process; `collection_only`; TODO 35 manifest `7ed0c77b…`; both earlier packages unchanged; `data/integrity` 13,001,572 bytes (no write); HEAD `3dd70a4`, no commit. `data/ffwx/mystic.csv` is still the 18:23 AEST state (reconciled above).
+
+**Remaining limitations (in addition to H7).**
+- The established copy proves only what the collector recorded when the file was first registered. The real ERA5 and GFS copies were established on 2026-12-12 from the collector files as they were then.
+- Consistent rewriting of the integrity records, the provenance documents and the collector file together remains outside the Batch 1 trust boundary.
+- No correction procedure for established collector metadata exists. A legitimate refresh (e.g. a final ERA5 month replacing a preliminary one) keeps the dataset FAILED until a person acts. This was already true for replaced files.
+- A station blocked by damaged evidence collects nothing until a person restores or reviews the evidence.
+- The support check reads every change's response body at each recovery or collection. The cost grows with the store; it is not measured at scale.
+
+### H9. Independent review round 3 (ChatGPT): finding J, CORRECTED and LOCALLY TESTED 2026-12-13; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
+ChatGPT's review of `independent_review_round3.zip` confirmed that G, H and I are corrected and found one remaining recovery edge case. Claude Code reproduced it before editing (synthetic data only; `evaluations/historical_integrity/batch2/round4/repro/reproduce_finding_j.py`, results `round4/results/repro_J_before.*`: DEFECT PRESENT). The round 3 `histrecords.py` and `test_histrecords.py` were copied to `round4/round3_state/` first; every Batch 2 file in the working tree was byte-identical to the round 3 package (94 files compared) and the protected state was the round 3 "after" state. The earlier packages are unchanged.
+
+**J. Unconfirmed absence of collector metadata was treated as confirmed absence (HIGH).** Sequence: register a synthetic ERA5 file; interrupt after integrity registration and before provenance publication; remove the file's row from the collector manifest; resume registration; restore the exact original manifest; register again.
+- Round 3 behaviour (reproduced with each file in its own registration batch, the review's case): the resumed `register` returned RECORDED and published an entry with no collector record and no conflict marker. After the exact manifest was restored, the next `register` returned FAILED (`collector_conflicts`) because the published absence was now "established" and the live row differed from it. Retrieval stayed refused ("the collector record differs from its copy") and verification FAILED. With both files in one batch the first resume was already FAILED (the sibling's live record differed) and the restored state failed the same way.
+- Cause: `build_provenance` took `keep = None` for a file not confirmed by the registration digest, and recorded a conflict only `if live != keep`. A missing live record (`live is None`) therefore equalled `keep` and produced no marker, so nothing told a later reader (or `_established_collector`) that the absence had never been confirmed. The next document then treated that entry as an established absence.
+- Correction (`histrecords.py` only; `integrity.py`, `timeprov.py` unchanged):
+  - New `_confirmed_files(recs, crec)` is the one place that decides confirmation: the digest kept in the integrity records at registration covers `crec.get(rel)` of every file of the batch, absent records included (the digest already hashed `None` for them). A file is confirmed only while its batch still reads exactly as registered.
+  - `build_provenance`: a file that is neither established in an earlier document nor confirmed is `unconfirmed`, whether its live record is missing or different. Its entry carries no collector copy and always carries `collector_record_conflict` (`live_collector_record: null` for a missing record, with a detail that says the absence is not confirmed); `collector_conflicts` lists it. `_established_collector` already ignores such entries, so nothing is established.
+  - `register`: FAILED with `collector_conflicts` (detail extended: "differs ... or cannot be confirmed"; still "explicitly authorised" for any other correction). Re-running changes nothing (no new document).
+  - `verify`: an entry with a conflict marker and no copy is a problem (FAILED) while the batch is not confirmed. Once the exact registered metadata is back it is INCOMPLETE ("run register to publish it", counted in `without_provenance_entry`), never VERIFIED on the strength of the old document.
+  - `read_verified`: refuses such an entry whatever the live collector file says now (`unconfirmed_entry`).
+  - Recovery: when the exact metadata the registration digest covers is restored, the next `register` confirms the batch, adopts the live record, publishes a document without the conflict, verification is VERIFIED and retrieval serves the file (ERA5 availability `estimated` per timeprov, unchanged).
+  - Legitimate confirmed absence is kept: a file with no collector record by design (a GFS NetCDF) is confirmed by the digest that hashed `None` for it at registration; its entry has no marker and `register` stays idempotent.
+  - Altered metadata is still rejected (an altered row for an unconfirmed file is kept as evidence, never adopted; an established copy is never replaced, finding G). Established files are unaffected by a sibling batch.
+- Behaviour that follows from the existing design and is now explicit: confirmation is per registration batch. A missing or changed row (or a missing manifest) makes every file of its batch unconfirmed, including files with a legitimate absence in that batch, until the batch reads as registered again. Files registered with no digest (before finding G) and without a document stay unconfirmed; none exist in the real records.
+- Real records (read only): `round4/evidence/real_data/register_dry_comparison.txt`: for every dataset with records, the body the corrected code would publish is identical to the latest document, 0 conflicts (a routine `register` would publish nothing). `historical_integrity_records.py verify --level full`: exit 0, the same eleven results as round 3, metadata unchanged (13,001,572 bytes), 54 s. No real record was written.
+- Tests (`test_histrecords.UnconfirmedCollectorAbsence`, 14; `test_histrecords` 36 -> 50):
+  - missing collector row after an interrupted registration (FAILED, no copy adopted, marker with `live_collector_record: null`, verification FAILED, retrieval refused, repeats change nothing, another batch unaffected);
+  - exact restoration of the original metadata recovers (INCOMPLETE until `register`, then RECORDED, VERIFIED, served, idempotent);
+  - restoration in two steps, and removal again after establishment (conflict against the established copy);
+  - missing collector manifest (ERA5 and GFS), restored;
+  - manifest removed after the first document (conflict against the established copy, finding G);
+  - several files in one batch (both unconfirmed together; restored together); a new file's batch does not disturb established files;
+  - altered metadata still rejected, the exact original still recovers; restoring one removed row while its sibling is altered does not confirm the batch;
+  - records without a registration digest and without a collector row;
+  - legitimate confirmed absence (GFS NetCDF; stable also after an interrupted first document); datasets without a collector are unaffected.
+
+**Results (2026-12-13, laptop).**
+- Reproduction (`round4/results/`): J DEFECT PRESENT on the round 3 code (single-file batches: step 4 RECORDED, step 6 FAILED and refused; shared batch: step 6 FAILED and refused), DEFECT ABSENT on the corrected code in both configurations. G, H, I (`reproduce_findings_round3.py`) and A-F (`reproduce_findings.py`) are still absent on the corrected code.
+- The round 4 `test_histrecords.py` against the ROUND 3 `histrecords.py` (`round4/evidence/new_tests_vs_round3/`): 9 of the 14 new tests fail there (8 failures, 1 error). The other 5 guard behaviour that was already correct (legitimate absence, datasets without a collector, manifest removed after establishment, sibling-altered restoration, interrupted GFS document). All 36 older tests pass on both.
+- Regression (`tools/run_regression.sh`, every module in its own process, loopback-only network guard; `round4/regression/`): 53 modules, 1,098 tests, 1,092 passed, 5 failed, 0 errors, 1 skipped. Against round 3 (1,084): the only per-module difference is `test_histrecords` 36 -> 50 (+14). The same five failures and one skip with the same messages, none from Batch 2: `test_fetch_era5_recent` x4 (the unrelated ERA5 edit), `test_receta` publish delay (TODO 26), skip `test_stage5.S7WorkflowReplay`. The expensive real-data numerical comparisons (the 144-cycle GFS run, the ecCodes numeric suite) were not repeated: `histrecords.py` is not used by them.
+- Protected files (`round4/protected_*`): the ledger (70 hashed files, 16,286 data files, Git HEAD `3dd70a4`, `era5.service` inactive and disabled, no ERA5 process) shows one difference: `design/pilot_logbook.md` and `design/pilot_logbook_architecture.md` appear as modified in `git status`. They were edited at 09:44 on 2026-12-13 by another session working on the logbook design (not by this task; not touched, not reverted); `CLAUDE.md` was edited by the same session at 09:45 in unrelated lines. Everything else is identical: Batch 1 and protected modules, `sites/`, `.github/`, the operational and ERA5 collectors identical to `3dd70a4`; ERA5 diff `82866e65...`; `collection_only`; TODO 35 manifest `7ed0c77b...`; the three earlier packages unchanged; `data/integrity` 13,001,572 bytes (no write); `data/ffwx/mystic.csv` still the 18:23 AEST 2026-12-12 state; no commit, push, stash or staged change.
+
+**Remaining limitations (in addition to H7 and H8).**
+- Confirmation is per registration batch, so one changed or missing collector row holds back every file of its batch until the collector file reads as registered again. Recovery by restoring the exact original metadata needs a person; no automatic correction exists.
+- What the registration digest confirms is the collector metadata as it read when the file was registered; it does not prove the original download. A consistent rewrite of the integrity records, the provenance documents and the collector file together remains outside the Batch 1 trust boundary.
+
+### H10. Independent review round 4 (ChatGPT): PASSED; batch 2 (TODO 45-48) CLOSED 2026-12-13; local Git checkpoint, NOT pushed, NOT deployed
+ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent_review_round4.zip` passed. Fabian's delegated development authority covers the formal closure (the closure request of 2026-12-13). No further corrective development was required. Batch 2 acceptance establishes **engineering integrity within the tested scope**. It does not establish scientific validity, correctness of the original provider downloads, or operational readiness.
+
+**Accepted evidence (as reported by the independent review).**
+- Package SHA-256 `6dd24459135ec80f0523242897654dd407aebef1724421f89eac95ea9b4066da`; 497 of 497 internal checksums verified.
+- Source, test, configuration and observation files compared with round 3: only `histrecords.py` and `test_histrecords.py` differ. Claude Code's own check (2026-12-13, before the closure commit): the 114 package files present in the working tree are byte-identical to the accepted package; no implementation file changed after the package was built.
+- The 14 defect J regression tests passed under the review's adapted byte fixtures, exercising the actual provenance and integrity code. Against round 3 they reproduced 8 failures and 1 error, the same result as Claude Code's run.
+- Individual-file and shared-batch recovery reproductions passed. Findings A-I remain resolved in the applicable independent checks.
+- Regression logs (Claude Code, laptop, `round4/regression/`): 53 modules, 1,098 tests, 1,092 passed, 5 known failures, 0 errors, 1 known skip. The failures and skip are outside Batch 2 (`test_fetch_era5_recent` x4, the unrelated ERA5 edit; `test_receta` publish delay, TODO 26; `test_stage5` workflow replay, skipped unless `STAGE5_REPLAY=1`).
+- Tests added since the pre-Batch 2 baseline: 153 passing (`test_gfs_tools` 36, `test_gfs_tools_numeric` 5, `test_histrecords` 50, `test_obsstore` 49, `test_batch2_integration` 13), no new reported regression failures.
+- The original TODO 35 sample manifest checksum is unchanged (`7ed0c77b7e564c5f9f3671b4fad5273798d2379870e3895ad6cf61996a8cbd58`).
+- Protected-state snapshots: 70 protected-file hashes and the 16,286-entry original-data ledger agree in the review's snapshots. In Claude Code's working tree the only difference is `design/pilot_logbook.md` and `design/pilot_logbook_architecture.md` (plus logbook hunks in shared documents), edited on 2026-12-13 by another session. They are not part of Batch 2, were not touched, and are excluded from the closure commit.
+
+**Limitations (retained as documented).**
+- The review environment lacks NetCDF4 and ecCodes. The independent provenance tests used adapted byte fixtures rather than real NetCDF files.
+- The full observation regression rerun did not finish within the review environment's execution window.
+- The complete scientific-format tests, the full laptop regression and the real-data verification are supported by Claude Code's local evidence and were NOT independently reproduced in their entirety. The 144-cycle GFS run and the ecCodes numeric suite were not repeated for round 4 (the correction does not touch them).
+- Confirmation is per registration batch (H9). Restoring a changed or missing collector record needs a person; no automatic correction exists.
+- The integrity checks protect against later change only. They do not prove the original provider downloads.
+
+**Closure.** TODO 45-48 are ticked; MILESTONES M3 steps 28-31 are ticked; the Batch 2 sections of CLAUDE.md, SPEC.md (§1.9), PLANS.md, DECISIONS.md and this document are updated. The closure commit is the local Git checkpoint that carries this record (its SHA is in `git log`, subject "Close historical integrity batch 2 (TODO 45-48) after independent review round 4"). It is NOT pushed and NOT deployed. `operating_mode` stays `collection_only`; the ERA5 collectors and `era5.service` are untouched (inactive and disabled); the operational collectors, the workflow and the time gate are unchanged. Logbook changes in shared documents are not part of this checkpoint and were left in the working tree.

@@ -1,0 +1,18 @@
+# GFS reference tools (scripts/gfs_reference/convert_cycle.py and verify_cycle.py; historical integrity Stage 5, TODO 45).
+# Recorded 2026-12-12 from the isolated interpreter that produced and verified the collection (data/raw/gfs_reference/venv, `pip freeze`):
+# Python 3.14.4 (venv of /usr/bin/python3.14), ecCodes library 2.50.0 (codes_get_api_version; eccodeslib wheel 2.50.0.34).
+# NOT installed into the project's .venv and not needed by it: scripts/verify_gfs_reference.py (project .venv) checks the GRIB2 files without ecCodes.
+# fetch_gfs_ref.py uses the standard library only (run with the system python3 -I). compare_gfs.py (not run; scientific comparison outstanding) needs xarray (project .venv).
+# Recording only: nothing was installed or upgraded for TODO 45. Exact values were preserved with these versions; another ecCodes version is not verified.
+attrs==26.1.0
+certifi==2026.11.20
+cffi==2.1.1
+cftime==1.6.6.1
+eccodes==2.50.1
+eccodeslib==2.50.0.34
+eckitlib==2.5.0.34
+findlibs==0.1.5
+netCDF4==1.7.5.1.post1
+numpy==2.5.5
+packaging==26.4
+pycparser==3.12
