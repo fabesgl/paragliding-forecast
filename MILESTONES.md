@@ -31,6 +31,7 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Integrated regression, retrieval and failure-recovery testing (TODO 48; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; 1,098 tests, 1,092 passed, 5 known failures outside Batch 2)
 
 ## M4. Validation and reactivation
+Agreed order (DECISIONS 2026-12-13): daylight-saving fix first, then weather source validation and forecast availability (TODO 25, 26, 39: time-gate assumptions and forecast availability and publication delay); the other steps keep their order and need their own approval. The list below is not reordered.
 - [x] Benchmark provenance (TODO 27; closed 2026-12-13 after independent review; reports and reproductions recorded in `design/benchmark_provenance.md`; two differences and four producer-unknown reports remain documented as unresolved; local commits, not deployed)
 - [ ] Time-gate assumptions
 - [ ] Daylight-saving fix
