@@ -1322,3 +1322,96 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 **Limitations.** (1) The correction relies on Open-Meteo's documented labelling (one request-time offset) and on the 686 archived entries; no live request was made (live collection is not authorised for this work), so the first real crossing is 2027-03-29 to 2027-04-04: check the first archive file labelled +11 whose hours run past the change. (2) A 168-hour response labelled +11 and crossing the end of daylight time covers one real hour less at its end (the last local day lacks 23:00; a response crossing the start of daylight time covers one hour more); the flying window is complete. (3) Separate TODO 25/26/38/39 matters (receipt-based gating, reported versus confirmed issue time, merge by array position beyond the offset check) are not touched. (4) Not deployed: nothing runs this on GitHub until Batch E.
 
 **Closure (2026-12-13).** Two independent review packages passed: the first (commit `4ee1651`, `evaluations/todo37/independent_review_todo37.zip`, SHA-256 `3559bb6b3d999a35cb6a2023879a01a86528b3afbd2ca92ba458d4d9b373dba8`) found one defect, equal UTC offsets were not enough to merge models; the correction and its review package (commit `c4302b2`, `evaluations/todo37b/independent_review_todo37_fix.zip`, SHA-256 `9ff0a0930e8e55569ae7d5343a6487bdc2f5c519adcfabfdceeeaf2c1d039f5e`) passed. Both packages and their evidence are kept (Git-ignored). TODO 37 is ticked and MILESTONES Batch B is ticked. **Retained limitations:** (1) the premise (one request-time offset per response) rests on Open-Meteo's documentation and the 686 archived entries; no live request was made, so the first real crossing (2027-03-29 to 2027-04-04) is a post-deployment check of the first archive file labelled +11 that runs past the change; (2) an unreadable archive file is left out and printed, the workflow step does not fail (none exists today); (3) the `fronts` field of new archive files is timed on the real local clock while `hourly.time` keeps Open-Meteo's labels; (4) after the end of daylight time the working local strings repeat 02:00-02:59 (night; hours are matched by UTC); (5) the first model is the reference when models are compared, so a mismatch excludes the others; (6) the three Stage 3-5 guard tests compare protected files with HEAD and pass only on a committed tree; (7) nothing is deployed (item 40) and no live run was made. Next: Batch C (items 25, 26, 38, 39).
+
+## J. M4 Batch C: provider decision, receipt-based gating, run labels, release schedule, benchmark sensitivity (TODO 25, 26, 38, 39; IMPLEMENTED and LOCALLY TESTED 2026-12-14; awaiting independent review; NOT deployed; no TODO closed)
+
+**Basis.**
+- Five decisions approved 2026-12-14 (DECISIONS 2026-12-14).
+- Evidence: `evaluations/m4_batch_c/REPORT_v2.md` and the two independently reviewed research packages.
+- Implementation commit `7fbe844` (local, not pushed).
+- Evidence package: `evaluations/m4_batch_c/implementation/` (Git-ignored): pre-registered protocol and its amendment, tools, logs, results, provenance.
+
+### J1. Weather sources (decision 1; TODO 25)
+- No code change.
+- The existing providers are retained.
+- BARRA-C2 is retained, and NOAA GFS is a complementary historical candidate (REPORT_v2 §3).
+- No download and no source change. Provider validation stays open.
+
+### J2. Arrival times and receipt-based gating (decision 3; TODO 38)
+**Three kinds of time evidence, kept apart:**
+- **Exact receipt:** `response_complete_utc`, recorded by Stage 1-3 collections.
+- **Bounded receipt (historical merged files):** the request start (`fetched_utc`) is a certain lower bound. A Git commit time can give an ESTIMATED upper bound (commit + 1 s), but only after validation (`release.git_receipt_bounds` + `validate_bound`):
+  - the first adding commit is a `daily-bot` "Daily update" commit;
+  - its committer time is not earlier than its parent's;
+  - it is not before the file's request start;
+  - it is within `receta.JOB_TIMEOUT_MIN` (150, = `daily.yml`) of the request start.
+  Otherwise the receipt is unknown.
+- **Unknown:** everything else stays unknown; nothing is inferred from publication or from Git alone.
+
+**Where this is implemented:**
+- Time gate: kind `receipt`; `timeprov.derive_availability(request_start=, receipt_not_after=)`.
+- Selection (`release.eligibility` / `select`) checks, in order:
+  1. flying-window coverage: every window hour present, and wind at the launch in `min_hours_scored` hours;
+  2. the request started before the window;
+  3. receipt by the cut-off: strict (operational) mode accepts recorded receipts only; benchmark mode also accepts a validated bound and marks the result as resting on an estimate;
+  4. a day-ahead cut-off strictly before day D (otherwise ValueError), and no same-day receipt.
+
+**Archive evidence** (origin/main `5be7fd9` snapshot, 105 files; `results/archive_receipt_check.json`):
+- Git bounds: 93 validated as estimated; 12 refused. The refusals: 9 commits before the request start, 4 not by `daily-bot`, 4 without a "Daily update" subject; a file can have several reasons. Estimated spans are 0 to 5.03 min, median 0.02 min.
+- Coverage rejections reproduce REPORT_v2 §6.2 exactly: 4,314 without window coverage, 129 requested after the window began.
+- At the 21:00 headline cut-off: strict mode selects nothing (no historical receipt is recorded). Benchmark mode selects all 60 model-days, every one resting on an estimate. Same picture at 08:45 UTC.
+- **No leak:** no selected collection was requested or (bound) received after its cut-off or on the target day.
+- The 2026-12-06 live Stage 1 collection (exact receipts at 10:50 UTC = 21:50 local) is correctly rejected for 2026-12-07 at 21:00 (`received_after_cutoff`).
+
+**Consumers checked (archive readers):**
+- `update_corrections.py` and `calibrate_valley_wind.py` read only the last file fetched on local day D−1.
+- `weighting_review.py` runs only with lead ≥ 1.
+- No same-day input; their code is unchanged.
+
+### J3. Run labels and metadata (decision 4; TODO 39)
+- Labels (`model_runs`) are kept; identity is always "unconfirmed".
+- Per-hour SHA-256 fingerprints of the comparable values (point|variable=value, canonical floats) detect data changes. "Unchanged" needs at least 24 shared hours, all identical.
+- `label_relation` classifies each label/data pair. A data change is never taken as proof of a run.
+- `unchanged_since` / `excludes_run` give only the certain exclusion: data unchanged since before run X began cannot be run X. With assumed minimum delays the ECMWF 2026-12-05 and ICON 2026-12-13 00 UTC examples of REPORT_v2 are excluded; without them they are not. This is reported, not used.
+- On the archive the label-versus-data counts reproduce REPORT_v2 C2 exactly:
+
+| model | same label, same data | new label, new data | data changed, label not | new label, same data |
+|---|---|---|---|---|
+| ECMWF | 39 | 48 | 0 | 0 |
+| GFS | 35 | 49 | 4 | 0 |
+| ICON | 36 | 47 | 5 | 0 |
+
+- Stage 1 edge cases:
+  - `metadata_stale`: the last matching log row is older than 6 h at the collection's first clock reading.
+  - `metadata_age_unknown`: a record exists but no log row matches.
+  - Both are labels only and are also passed in by Stage 3.
+  - Re-evaluated, the 2026-12-06 live collection would carry `metadata_stale` for all three models (metadata of 2026-11-25).
+  - Exception attempts keep 100 characters of text.
+  - The observed inclusive `end_hour` and GMT label are documented here and in A5. `rawarchive.END_NOTE` (stored in every record's coverage block) keeps its original wording: a first version that reworded it broke the compatibility test `test_stage3` C18 (replaying the 2026-12-06 live archive must give an identical coverage block) and was reverted before the final regression.
+  - The empty-string case was already closed in Stage 4.
+
+### J4. Release schedule (decision 5; TODO 26)
+- Releases at 06:00 (morning forecast, day D), 09:00 (refresh, D), 18:00 (next-day forecast, D+1) and 21:00 (refresh, D+1), Victorian local time. The headline benchmark cut-off is 21:00 on D−1.
+- The UTC instants come from the zone rules. Both 2026-10-04 and 2027-04-04 are tested; a local time that is skipped or repeated raises.
+- `release_inputs` gives each model one status:
+  - `new`;
+  - `unchanged` (identical fingerprints to the previous release's data);
+  - `stale` (unchanged for over 24 h; a label only; still used);
+  - `incomplete` (eligible data lack coverage);
+  - `unavailable` (nothing eligible).
+- A refresh publishes only when some model is `new`. A new label on identical data is `unchanged` (`new_label_same_data`) and does not publish.
+- Replay on the archive (benchmark mode): 18:00 published on all 19 days. 09:00 refreshes published 12 of 19, 21:00 refreshes 14 of 19.
+- The daily job does not use any of this.
+
+### J5. Benchmark sensitivity (decision 2; TODO 26/38)
+Results, conclusions and labels are in BASELINE.md, *Availability sensitivity of the gated benchmarks*. Method: `PROTOCOL_BENCHMARKS.md` (pre-registered; amendment A1, B1 on the code of `74f3c0e`).
+
+### J6. Retained limitations
+1. **No benchmark is receipt-gated.** Single Runs data have no receipts and never will. Re-basing needs receipts from the deployed collection system (TODO 40).
+2. **The provisional delays are assumptions.** They are not availability evidence. `PUBLISH_DELAY_H` and its known `test_receta` failure (ECMWF 8.69 h) are unchanged.
+3. **Git bounds are estimates.** A validated bound is still only an upper bound.
+4. **Identity is never confirmed.** That needs a run-specific source (TODO 25 Stage 6).
+5. **Fixed settings, not fitted.** The 24 h stale and 24-hour fingerprint thresholds are chosen settings.
+6. **B1 ran on old code.** The Creo walk-forward cannot run on the current code (Creo paused since v3.1 removed the XC gust rule), so its reruns use the code of `74f3c0e`.
+7. **Not rerun.** The TODO 17 direction check (script missing).
+8. **No live request was made.** The first real daylight-saving crossing for the schedule is after deployment.

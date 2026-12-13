@@ -20,6 +20,34 @@ Same commands as below, rerun 2026-12-01 on `MODELS_DAILY` = GFS, ECMWF 0.25, IC
 
 Part A moves because Creo's training days (hist archive) lost ACCESS-G. Reports: `data/scoreboard/latest*/`, `data/creo/report.md`, `data/creo/baseline_2026-12-01.md`; the old-code scoreboard is in `data/scoreboard/pre_acc/`.
 
+## Availability sensitivity of the gated benchmarks (M4 Batch C, 2026-12-14; SEPARATE from the results above, which stay as they are)
+
+**Every time-gated number in this file rests on ESTIMATED availability:** issue time plus an assumed publication delay (GFS 7 h, ECMWF 8.5 h, ICON 5 h) checked at 08:45 UTC on D−N. No receipt was recorded for the Single Runs data (downloaded after the fact). This section reruns the gated benchmarks under the provisional conservative delays of REPORT_v2 (GFS 8.5 h, ECMWF 9 h, ICON 10.5 h). These are **sensitivity-test assumptions, not verified availability and not operational delays** (`receta.PUBLISH_DELAY_H` is unchanged). The protocol and its single amendment were fixed before the comparison: `evaluations/m4_batch_c/implementation/PROTOCOL_BENCHMARKS.md`, SHA-256 in `provenance/`. Runs: `data/gate_sensitivity/2026-12-14/` (local). Comparison: `results/benchmark_comparison.md`. Matching days, the scripts' own statistics.
+
+- **References reproduce the originals.**
+  - B1, the Creo walk-forward: the current code cannot run it since v3.1 removed the XC gust rule that Creo's inputs need (Creo paused). It was rerun on the code of `74f3c0e`, Batch A's method; protocol amendment A1. Its original-profile report is identical to `data/creo/baseline_2026-12-01.md` except the date line.
+  - B2-B5: current code. Every gated (Single Runs) number equals the original.
+  - Two differences outside the test: B4 lacks the two comparison rows of Batch A finding 5a; B2 section 1 (the ungated short-lead archive) differs. Its decision row is now +0.044 (+0.003 to +0.085), still PASS, against +0.045 (+0.007 to +0.085). The all-days row is now +0.031 (−0.001 to +0.064) against +0.035 (+0.004 to +0.066). Cause not traced; not part of this test.
+- **Model coverage.**
+  - `sensitivity` (08:45 UTC cut-off kept): only GFS passes. ECMWF 0/236 and ICON 0/237 model-days, because the single 00 UTC run is known at 09:00 and 10:30 UTC.
+  - `evening21` (21:00 Victorian local on D−N): GFS and ECMWF always pass. ICON passes on 182/237 days, the AEST days, when 21:00 is 11:00 UTC.
+  - No day is lost under either profile: 207 test days for the walk-forward, 138 for the rules tests.
+
+| Benchmark, quantity (lead 1 unless stated) | Original (08:45 UTC, original delays) | Sensitivity (08:45 UTC, provisional delays) | 21:00 local headline (provisional delays), separate benchmark |
+|---|---|---|---|
+| Creo walk-forward A, Creo minus rules, leads 1+2 (C4) | +0.049 (+0.011 to +0.090) | +0.072 (+0.027 to +0.124) | +0.048 (+0.013 to +0.088) |
+| Creo walk-forward A, lead 1 / lead 2 | +0.042 (+0.005 to +0.084) / +0.053 (+0.013 to +0.099) | +0.079 (+0.025 to +0.138) / +0.065 (+0.017 to +0.117) | +0.044 (+0.006 to +0.085) / +0.050 (+0.014 to +0.095) |
+| v4 minus v3 (C1; rank correlations v4 / v3) | −0.052 (−0.101 to −0.004); 0.676 / 0.728 | +0.020 (−0.053 to +0.093); 0.693 / 0.673 | −0.038 (−0.087 to +0.010); 0.687 / 0.725 |
+| v5 minus v4, decision (C2) | +0.001 (−0.029 to +0.027), FAIL | +0.003 (−0.034 to +0.039), FAIL | +0.002 (−0.027 to +0.025), FAIL |
+| Seasonal minus fixed window, decision (C3) | +0.009 (−0.027 to +0.049), FAIL | −0.014 (−0.069 to +0.034), FAIL | +0.012 (−0.022 to +0.049), FAIL |
+| v3.1 minus v3 (information, C6) | −0.008 (−0.055 to +0.040) | +0.004 (−0.031 to +0.048) | −0.009 (−0.057 to +0.038) |
+
+**Do the earlier conclusions change?**
+- **C2 and C3 do not change:** v5 and the seasonal window FAIL in every profile.
+- **C4 does not change:** Creo's gain over the rules stays positive, with a range above zero, in every profile and lead.
+- **C1 changes.** "The data-built v4 set is worse than v3 at lead 1" no longer holds under either conservative profile; both ranges include zero. On GFS alone the sign even reverses. Lead 2 under the 21:00 profile still shows v4 below v3: −0.058 (−0.104 to −0.012). The 2026-12-01 restore of v3 is not affected. It applied the standing rule: a new set must beat the live set with the whole range above zero (DECISIONS 2026-12-01). v4 does not do that in any profile.
+- The 21:00 benchmark is a separate, new benchmark. It is not a replacement for the 08:45 UTC numbers above.
+
 ## Before 2026-12-01 (included ACCESS-G, Jan 2024 to Jun 2025)
 
 ### Earlier baseline: key results on 2026-11-28 (v2), with the time-gated walk-forward headline of 2026-11-29 (`baseline-gated-v1`), and how to reproduce them

@@ -294,3 +294,26 @@ Newest at the bottom. Add a line whenever we decide something. Format: date — 
   4. **Model-run identification (TODO 39):** keep provider-reported run labels but distinguish them from confirmed identities; data with sufficient coverage and a verified receipt time may be used without a confirmed run identity; address the outstanding metadata edge cases and stale metadata; detect changes under an unchanged label with lightweight fingerprints of comparable weather values; a data change is not proof of a particular run; no expensive independent verification of every download.
   5. **Forecast release schedule (TODO 26):** implement and test locally, in Victorian local time with correct daylight-saving handling: 06:00 morning forecast; 09:00 refresh only if newer eligible data are available; 18:00 next-day forecast; 21:00 refresh only if newer eligible data are available; 21:00 on the previous day = the headline day-ahead accuracy benchmark. Use actually received data, never an assumption that a model has published; a changed label alone is not fresh data; distinguish unchanged, stale, incomplete and unavailable information.
   - **Execution rules (approved with the decisions):** reuse existing work and components; implement in dependency order with isolated tests per component; checkpoint long benchmark runs; test timing boundaries, daylight-saving changes, missing information, stale metadata, historical compatibility and leakage; relevant regressions plus one consolidated final regression; scientific scoring rules, safety limits, raw datasets and protected files preserved; tests not weakened; routine implementation issues resolved autonomously, material scientific decisions, security risks and genuine blockers escalated; scoped local commits; one consolidated independent review ZIP under `evaluations/m4_batch_c/`. **Not authorised:** new dependencies, downloads, ERA5 changes, deployment, forecasting reactivation, push to `main`, premature TODO closure.
+- 2026-12-14 — **M4 Batch C implemented and locally tested; awaiting independent review. Nothing closed, pushed, deployed or reactivated (TODO 25, 26, 38, 39 stay open; provider validation stays open).** Local commits `7fbe844` (code, tests, SPEC, PLANS, the approval record above), `5e01aba` (compatibility fix) and this documentation commit. Detail: `design/data_foundation.md` J; benchmark results: BASELINE.md, *Availability sensitivity of the gated benchmarks*; review package `evaluations/m4_batch_c/independent_review_m4_batch_c_implementation.zip` (+ `.sha256`).
+  - **Changes:**
+    - Receta: sensitivity delays, gate profiles, estimated-availability labels, strict local-clock conversion, 21:00 cut-off, release schedule, thresholds.
+    - `timegate`: profiles, `at=` cut-off, kind `receipt`. `timeprov`: bounded receipt.
+    - New `release.py`: fingerprints, label vs data, coverage-checked eligibility and selection, same-day guard, releases, validated Git receipt bounds.
+    - `rawarchive` / `archivestore`: stale-metadata flags, exception text.
+    - `creo_walkforward.py` / `rules_build.py`: `--gate`, `--out-dir`, labels. Defaults unchanged; the daily job and `PUBLISH_DELAY_H` unchanged.
+  - **Benchmark outcome** (pre-registered protocol with one amendment, A1: B1 on the code of `74f3c0e` because the current code cannot rebuild Creo's inputs):
+    - The references reproduce the original gated numbers.
+    - Unchanged under the provisional delays and at the separate 21:00 benchmark: the Creo gain over the rules (C4), and the v5 and seasonal-window FAILs (C2, C3).
+    - **Changed: "v4 worse than v3 at lead 1" (C1) does not hold under either profile.** The 2026-12-01 restore of v3 is not affected (v4 never beats v3).
+  - **Evidence:**
+    - Archive demonstration: 93/105 Git bounds validated, no leak. REPORT_v2's coverage counts (4,314 / 129) and label-versus-data counts are reproduced exactly.
+    - Live Stage 1 collection correctly rejected at 21:00.
+    - Baseline regression: 52 modules, 1,126 tests, only the known failures.
+    - Final regression: 53 modules, 1,168 tests, only the same known failures (`test_fetch_era5_recent` 4, `test_receta` publication delay 1). A first final run had one more failure, `test_stage3` C18 (the reworded stored END_NOTE broke record compatibility); the wording was restored in `5e01aba` and the full regression rerun.
+    - Protected files, ERA5 edit, input databases, test-sample manifest and original reports: unchanged (`provenance/before.txt` vs `after.txt`).
+  - **Bugs or risks found (reported, not fixed):**
+    1. The current `creo_walkforward.py` / `creo_test.py` fail (`rule_gust` missing since v3.1), consistent with Creo being paused.
+    2. `rules_build.py forecast` section 1 (ungated) on the current code differs from the 2026-11-30 report; the cause is not traced.
+    3. `build_source_tables.py --verify` crashes on the local database built 2026-12-01 (`src_forecast_archive` lacks the Stage 4 `source_id` column). No rebuild was made; the benchmarks did not need that table.
+  - **Limitations:** `design/data_foundation.md` J6.
+  - **Next action:** independent review of the package. Deployment (item 40) and reactivation (item 41) keep their own approvals.

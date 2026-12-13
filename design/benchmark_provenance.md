@@ -92,3 +92,11 @@ SHA-256 prefixes of the headline reports as they are on 2026-12-13 (full values 
 - A reproduction proves that the saved numbers follow from that code and those inputs, not that the original run used them.
 - The scoreboard and Creo scripts still write fixed default names (finding 4); `rules_build.py forecast` no longer does (since `6b6c57c`).
 - Benchmarks were not rerun on newer data and none of their definitions or values was changed (BASELINE.md is untouched by this task).
+
+## Estimated availability label (M4 Batch C, 2026-12-14)
+
+- **Every time-gated report listed above rests on ESTIMATED availability.** This covers the Creo walk-forward Part A reports (`baseline_gated_v1`, `baseline_2026-12-01`), `rules_build/forecast_test/report.md` section 2, the v5 and v3.1 candidate tests, the seasonal-window test and the TODO 17 direction check. The gate assumes issue time plus a publication delay at 08:45 UTC on D−N. Single Runs data have no recorded receipt, so these are not verified day-ahead numbers. The saved reports are not edited. Reports written since 2026-12-14 start with `receta.ESTIMATED_AVAILABILITY_LABEL` (`creo_walkforward.py`; `rules_build.py` forecast modes).
+- **Sensitivity reruns** (provisional delays GFS 8.5 h, ECMWF 9 h, ICON 10.5 h; and the separate 21:00 Victorian local benchmark) were written into new folders `data/gate_sensitivity/2026-12-14/` and never over a saved report. Results and conclusions: BASELINE.md, *Availability sensitivity of the gated benchmarks*.
+- **The Creo walk-forward cannot be rerun with the current code.** Creo's inputs need the XC gust rule, removed by v3.1 on 2026-12-01. The reruns used the code of `74f3c0e` in a sandbox (the method of this document). Its original-profile output equals `creo/baseline_2026-12-01.md` except the date line (a new labelled reconstruction).
+- **Two differences with the current code.** `rules_build.py forecast` section 1 (ungated) on the current code differs from the 2026-11-30 report. Section 2 is identical. The cause is not traced. The v3.1 test still lacks the two rows of finding 5a. Evidence: `evaluations/m4_batch_c/implementation/results/r0_vs_original_*.diff`.
+- The TODO 17 direction check was not rerun (finding 7: script not in the repository). It stays labelled estimated availability.
