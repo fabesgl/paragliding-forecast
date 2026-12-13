@@ -31,10 +31,10 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Integrated regression, retrieval and failure-recovery testing (TODO 48; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; 1,098 tests, 1,092 passed, 5 known failures outside Batch 2)
 
 ## M4. Validation and reactivation
-- [ ] Benchmark provenance
+- [x] Benchmark provenance (TODO 27; closed 2026-12-13 after independent review; reports and reproductions recorded in `design/benchmark_provenance.md`; two differences and four producer-unknown reports remain documented as unresolved; local commits, not deployed)
 - [ ] Time-gate assumptions
 - [ ] Daylight-saving fix
-- [ ] Operational workflow failure isolation
+- [x] Operational workflow failure isolation (TODO 36; closed 2026-12-13 after independent review; `daily.yml` steps isolated, replay scenarios A-K pass; local commits, NOT deployed; first real run after deployment approval)
 - [ ] Forecast availability and publication delay
 - [ ] Time-gate integration
 - [ ] XC window validation

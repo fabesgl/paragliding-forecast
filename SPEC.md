@@ -268,7 +268,7 @@ Actual implementation (design record, evidence and limitations: `design/data_fou
 
 Raw archiving does not depend on scoring, corrections, Creo or the dashboard in this mode (tested by breaking rules, corrections, weights, the Creo model and the prediction log). In `forecasting` mode the archive is still written inside `daily_forecast.py`, as before. Reactivation = set `operating_mode: forecasting` or `OPERATING_MODE=forecasting`; the corrections catch up on the days missed from the archive and observations (`update_corrections.py` uses each day once, from `last_day`). Tests: `tests/test_opmode.py` (mode rules, script outputs, workflow gating), `tests/test_rawfetch.py`, `tests/test_suspended.py`.
 
-### 2.1b Failure isolation (TODO 36; implemented and committed locally, NOT deployed; independent review pending)
+### 2.1b Failure isolation (TODO 36; closed 2026-12-13 after independent review; committed locally, NOT deployed)
 
 Rule: **a failed step never stops an independent step or the commit, and never hides itself.** Implemented in `.github/workflows/daily.yml`:
 

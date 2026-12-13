@@ -1,4 +1,4 @@
-# Benchmark provenance (TODO 27; checked 2026-12-13)
+# Benchmark provenance (TODO 27; checked 2026-12-13; closed 2026-12-13 after independent review)
 
 What this is: where each saved benchmark and analysis report came from, which can be reproduced, and which evidence is missing or was overwritten. **Nothing was changed**: no benchmark value, definition, report or input was edited; reproductions were made in separate sandboxes and are labelled as such. Method and file-level evidence: the review package `evaluations/m4_batch_a/` (Git-ignored): `provenance/benchmark_inventory.csv` (453 files: path, size, time, SHA-256, producer, status, code version, reproduction), `repro_results/` (one record per reproduction), `tools/` (the inventory and reproduction scripts).
 

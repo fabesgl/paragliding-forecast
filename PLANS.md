@@ -192,7 +192,7 @@ The provisional update targets are 06:00/18:00 Victorian local releases and 09:0
 - **Unit tests:** 145 tests, all passing.
 
 **Not built / weak**
-- Nothing watches the daily job for silent failure beyond GitHub's own red cross. Since TODO 36 (committed locally, not deployed, independent review pending) the red cross is complete and a failed step no longer costs the day's other data: every step is isolated, the commit always runs, `.part` files are never committed, and a failed correction update stops the forecast but not the raw collection (SPEC §2.1b).
+- Nothing watches the daily job for silent failure beyond GitHub's own red cross. Since TODO 36 (closed 2026-12-13 after independent review; committed locally, not deployed) the red cross is complete and a failed step no longer costs the day's other data: every step is isolated, the commit always runs, `.part` files are never committed, and a failed correction update stops the forecast but not the raw collection (SPEC §2.1b).
 - No single check that the same flying-window and cut-off definitions are used everywhere (Receta is planned for this).
 - Several known ways a test can look better than it is (list of suspected leaks in `SPEC.md` section 5). None has been fixed or measured yet.
 - The scoreboard and Creo's tests now use the same days (complete months only), so their "rules" numbers agree (+0.64).
