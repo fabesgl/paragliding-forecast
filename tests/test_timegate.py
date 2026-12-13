@@ -164,5 +164,14 @@ class TestBatchC(unittest.TestCase):
         self.assertEqual(TG.classify(df[["response_complete_utc"]], c, "receipt").tolist(), TG.classify(df, c, "received").tolist())   # without bounds: same as 'received'
         with self.assertRaises(ValueError): TG.known_at(df, "receipt")
 
+    def test_receipt_kind_contradictions_are_cant_tell(self):
+        """Correction 3 (receta.receipt_contradictions): receipt before the request, bound before the request, receipt after the bound -> can't tell in both modes."""
+        c = U("2026-12-14 10:00")
+        df = pd.DataFrame({"response_complete_utc": [U("2026-12-14 09:00"), pd.NaT, U("2026-12-14 09:40"), U("2026-12-14 09:20")],
+                           "request_start_utc": [U("2026-12-14 09:10"), U("2026-12-14 09:10"), U("2026-12-14 09:00"), U("2026-12-14 09:00")],
+                           "receipt_not_after_utc": [pd.NaT, U("2026-12-14 09:05"), U("2026-12-14 09:30"), U("2026-12-14 09:30")]})
+        for strict in (True, False): self.assertEqual(TG.classify(df, c, "receipt", strict=strict).tolist(), [TG.UNKNOWN, TG.UNKNOWN, TG.UNKNOWN, TG.PASS])
+        self.assertEqual(TG.receipt_estimated(df, c).tolist(), [False, False, False, False])
+
 
 if __name__ == "__main__": unittest.main()

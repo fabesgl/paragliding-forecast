@@ -19,6 +19,8 @@ When a row counts as known (kind):
             is a certain lower bound (after the cut-off: would block) and receipt_not_after_utc an ESTIMATED upper bound (a validated Git commit time, release.git_receipt_bounds;
             never an exact receipt): at or before the cut-off it passes in benchmark mode and is marked as resting on an estimate (receipt_estimated), in strict mode (strict=True,
             the operational rule) it is can't tell. No bound: can't tell. Same rule as timeprov.TIMEGATE_KINDS['receipt'].
+            Receipt evidence that contradicts itself (receta.receipt_contradictions: a receipt or bound before the request start, a receipt after the bound) is can't tell,
+            never a pass or a block (correction 3, 2026-12-14).
   'none'    rows with no issue time (src_forecast_hist; archive rows with a NULL issue time): can't tell.
   'event'   observations and flights: valid_time_utc.
   'barra'   BARRA-C2: the end of the hourly mean (stamps at HH:30 are mid-hour, so + 30 min; a stamp on the hour is taken as it is).
@@ -73,11 +75,15 @@ def _receipt(df, c, strict):
     """(groups, rests_on_estimate) for kind 'receipt'."""
     r, s, b = _opt(df, "response_complete_utc"), _opt(df, "request_start_utc"), _opt(df, "receipt_not_after_utc")
     out = pd.Series(UNKNOWN, index=df.index, dtype=object); est = pd.Series(False, index=df.index)
-    have = r.notna(); out[have & (r <= c)] = PASS; out[have & (r > c)] = BLOCK
-    late = ~have & s.notna() & (s > c); out[late] = BLOCK                                       # certain: the request began after the cut-off
-    bnd = ~have & ~late & b.notna() & (b <= c)
+    two = (r.notna() & s.notna()) | (b.notna() & s.notna()) | (r.notna() & b.notna())                # only rows with two recorded times can contradict themselves
+    nat = lambda x: None if pd.isna(x) else x.to_pydatetime()
+    bad = pd.Series(False, index=df.index)
+    if two.any(): bad[two] = [bool(receta.receipt_contradictions(nat(x), nat(y), nat(z))) for x, y, z in zip(s[two], r[two], b[two])]      # the one shared rule (correction 3)
+    have = r.notna() & ~bad; out[have & (r <= c)] = PASS; out[have & (r > c)] = BLOCK
+    late = ~have & ~bad & s.notna() & (s > c); out[late] = BLOCK                                # certain: the request began after the cut-off
+    bnd = ~have & ~bad & ~late & b.notna() & (b <= c)
     if not strict: out[bnd] = PASS; est[bnd] = True
-    return out, est
+    return out, est                                                                             # contradictory rows stay can't tell (never pass, never block)
 
 
 def receipt_estimated(df, cutoff):

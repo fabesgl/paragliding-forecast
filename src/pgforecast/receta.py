@@ -113,6 +113,20 @@ def cutoff_local(target_date, lead=1, hhmm=HEADLINE_CUTOFF_LOCAL, tz=None):
     return local_clock_to_utc(d, hhmm, tz or site().timezone)
 
 
+def receipt_contradictions(request_start=None, receipt=None, receipt_not_after=None):
+    """THE one consistency rule for receipt evidence (M4 Batch C correction 3, 2026-12-14), shared by release.Collection, timegate kind 'receipt' and
+    timeprov.derive_availability: a list of contradictions (empty = consistent). Each argument is an aware datetime or None (None = not recorded: never a contradiction).
+    Contradictory: a confirmed receipt before the request started; an estimated receipt upper bound before the request started; a confirmed receipt AFTER the estimated
+    upper bound (the bound would be wrong). Evidence that contradicts itself is never used: the callers treat it as unknown (or refuse it), never as a pass or a block."""
+    for t, what in ((request_start, "request start"), (receipt, "receipt"), (receipt_not_after, "receipt bound")):
+        if t is not None and (not isinstance(t, dt.datetime) or t.tzinfo is None): raise ValueError(f"{what} must be a timezone-aware datetime or None (got {t!r})")
+    out = []
+    if request_start is not None and receipt is not None and receipt < request_start: out.append("confirmed receipt before the request started")
+    if request_start is not None and receipt_not_after is not None and receipt_not_after < request_start: out.append("estimated receipt bound before the request started")
+    if receipt is not None and receipt_not_after is not None and receipt > receipt_not_after: out.append("confirmed receipt after the estimated receipt bound")
+    return out
+
+
 # Cut-off per use: what each script reads, which side of the data it is (input = what a prediction would see; label = the answer used to train;
 # truth = the answer used only to score) and the rule for its cut-off. scripts/time_gate_report.py applies these; nothing blocks yet (report mode).
 GATE_USES = {

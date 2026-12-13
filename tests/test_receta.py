@@ -178,6 +178,15 @@ class TestBatchC(unittest.TestCase):
     TZ = "Australia/Melbourne"
     U = staticmethod(lambda *a: dt.datetime(*a, tzinfo=dt.timezone.utc))
 
+    def test_receipt_contradictions(self):
+        """Correction 3: the one consistency rule for request start, confirmed receipt and estimated receipt bound (None = not recorded, never a contradiction)."""
+        s, r, b = self.U(2026, 12, 14, 9), self.U(2026, 12, 14, 9, 10), self.U(2026, 12, 14, 9, 20)
+        self.assertEqual(receta.receipt_contradictions(s, r, b), []); self.assertEqual(receta.receipt_contradictions(None, None, None), [])
+        self.assertEqual(receta.receipt_contradictions(r, s), ["confirmed receipt before the request started"])
+        self.assertEqual(receta.receipt_contradictions(r, None, s), ["estimated receipt bound before the request started"])
+        self.assertEqual(receta.receipt_contradictions(s, b, r), ["confirmed receipt after the estimated receipt bound"])
+        with self.assertRaises(ValueError): receta.receipt_contradictions(dt.datetime(2026, 12, 14, 9), r)      # naive time
+
     def test_sensitivity_delays_are_separate_and_operational_ones_unchanged(self):
         self.assertEqual(receta.SENSITIVITY_DELAY_H, {"gfs_seamless": 8.5, "ecmwf_ifs025": 9, "icon_seamless": 10.5})
         self.assertEqual(receta.PUBLISH_DELAY_H, {"ecmwf_ifs025": 8.5, "gfs_seamless": 7, "icon_seamless": 5})            # not changed by the sensitivity test

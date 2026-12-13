@@ -398,6 +398,9 @@ class BoundedReceipt(unittest.TestCase):
             av = T.derive_availability(request_start=self.S, **kw)
             self.assertEqual(av.status, "unknown"); self.assertTrue(av.contradiction); self.assertNotEqual(T.classify(av, u("2026-12-06T00:00Z"), accept_estimated=True)[0], T.PASS)
         with self.assertRaises(ValueError): T.derive_availability(receipt_not_after=T.TimeValue(u("2026-12-05T09:00Z"), "confirmed", "a commit is never a receipt"))
+        # correction 3: a confirmed receipt after the estimated upper bound contradicts the bound (the shared rule, receta.receipt_contradictions)
+        av = T.derive_availability(retrieval=T.TimeValue(u("2026-12-05T09:40Z"), "confirmed", "r"), request_start=self.S, receipt_not_after=T.TimeValue(u("2026-12-05T09:30Z"), "estimated", "b"))
+        self.assertEqual(av.status, "unknown"); self.assertIn("after the estimated receipt bound", av.contradiction); self.assertEqual(T.classify(av, u("2026-12-06T00:00Z"))[0], T.UNKNOWN)
 
     def test_publication_evidence_is_not_bounded_by_the_request(self):
         """The request start bounds Altura's receipt only; an issue-time estimate keeps its own not_before."""

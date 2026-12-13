@@ -65,6 +65,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
       - Release schedule: 06:00 / 09:00 refresh / 18:00 / 21:00 refresh in Victorian local time, with a 21:00 headline benchmark on D−1. Implemented and tested in `release.py` and Receta (`RELEASES`, `cutoff_local`); the daily job does not use it.
       - Sensitivity reruns: done; the results are in BASELINE.md. The Creo gain and the v5 and window FAILs hold. "v4 worse than v3 at lead 1" does not hold under either profile.
       - The provisional delays are not operational, and `PUBLISH_DELAY_H` is unchanged (`test_receta` still fails on the 8.69 h ECMWF delay).
+      - Review correction (2026-12-14): a refresh publishes only on new target-day values; identical data, a label-only change, no previous release state and non-comparable data never refresh (`unknown` status).
       - Remaining: verified availability per model and run; an operational cut-off or delay decision; the uniform 9 h proposal was not adopted; activating the schedule needs deployment and reactivation approvals (items 40 and 41).
 27. [x] Benchmark/report provenance verified and preserved (`design/benchmark_provenance.md`). **CLOSED 2026-12-13** after independent review (DECISIONS 2026-12-13); local commits, nothing deployed.
 
@@ -85,6 +86,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
     - **2026-12-14 (Batch C decision 3 approved and implemented locally; NOT deployed; stays OPEN).**
       - Gating: time-gate kind `receipt` (a recorded receipt is exact; the request start is a certain lower bound; a validated Git commit time is an estimated upper bound used only in benchmark mode); `timeprov` bounded receipt.
       - Selection (`release.py`): coverage is checked before selection; the cut-off must fall before day D; same-day data never qualify.
+      - Review corrections (2026-12-14, local, DECISIONS 2026-12-14): full coverage (every point, required variable and window hour); nothing received after a decision time is seen; one contradiction rule for receipt evidence; day-ahead cut-off at or before 21:00 local on D−1 (`headline_select`); archives read through the Stage 4 readers and gate. Awaiting re-review.
       - Historical archive (105 files): 93 Git bounds validated, 12 refused; no leak.
       - Remaining: no benchmark is receipt-gated yet (Single Runs have no receipts). Re-basing needs receipts from the deployed collection system (item 40). Strict (operational) mode accepts recorded receipts only.
 39. [ ] **Batch C (needs item 25 Stage 6) — Outstanding provider metadata limitations.** Stage 1 metadata edge cases (`design/data_foundation.md` A5) and the reported-versus-confirmed issue time limitation; confirmed issue times need a run-specific source (Stage 6 of item 25).
@@ -92,6 +94,7 @@ Tick items off (`[x]`) as we finish them. Order = priority.
       - Labels are kept apart from identity: identity is always unconfirmed, and data with coverage and a verified receipt may be used without it.
       - Fingerprints detect data changes under an unchanged label. On the archive they reproduce REPORT_v2 C2 exactly: GFS 4 and ICON 5 changes under an unchanged label, ECMWF 0.
       - Metadata flags: `metadata_stale` (over 6 h) and `metadata_age_unknown`. Exception text is kept. The observed inclusive end_hour and GMT label are documented (`design/data_foundation.md` A5, J3); the note stored in each record keeps its original wording for compatibility.
+      - Review correction (2026-12-14): the unsupported run-exclusion function (`excludes_run`) was removed; labels and observed value changes are kept as observations only.
       - Remaining: confirmed run identity needs a run-specific source (item 25 Stage 6).
 40. [ ] **Batch E — Deploy the verified collection system — subject to Fabian's separate approval.** Stage 5 is already committed (`2eecabd`); the monitoring state starts clean at deployment.
 41. [ ] **Batch F — Forecast validation and reactivation — separate approval.** Forecasting stays suspended (`operating_mode: collection_only`) until validation and a separate reactivation approval.

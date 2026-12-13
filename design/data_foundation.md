@@ -1323,7 +1323,7 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 
 **Closure (2026-12-13).** Two independent review packages passed: the first (commit `4ee1651`, `evaluations/todo37/independent_review_todo37.zip`, SHA-256 `3559bb6b3d999a35cb6a2023879a01a86528b3afbd2ca92ba458d4d9b373dba8`) found one defect, equal UTC offsets were not enough to merge models; the correction and its review package (commit `c4302b2`, `evaluations/todo37b/independent_review_todo37_fix.zip`, SHA-256 `9ff0a0930e8e55569ae7d5343a6487bdc2f5c519adcfabfdceeeaf2c1d039f5e`) passed. Both packages and their evidence are kept (Git-ignored). TODO 37 is ticked and MILESTONES Batch B is ticked. **Retained limitations:** (1) the premise (one request-time offset per response) rests on Open-Meteo's documentation and the 686 archived entries; no live request was made, so the first real crossing (2027-03-29 to 2027-04-04) is a post-deployment check of the first archive file labelled +11 that runs past the change; (2) an unreadable archive file is left out and printed, the workflow step does not fail (none exists today); (3) the `fronts` field of new archive files is timed on the real local clock while `hourly.time` keeps Open-Meteo's labels; (4) after the end of daylight time the working local strings repeat 02:00-02:59 (night; hours are matched by UTC); (5) the first model is the reference when models are compared, so a mismatch excludes the others; (6) the three Stage 3-5 guard tests compare protected files with HEAD and pass only on a committed tree; (7) nothing is deployed (item 40) and no live run was made. Next: Batch C (items 25, 26, 38, 39).
 
-## J. M4 Batch C: provider decision, receipt-based gating, run labels, release schedule, benchmark sensitivity (TODO 25, 26, 38, 39; IMPLEMENTED and LOCALLY TESTED 2026-12-14; awaiting independent review; NOT deployed; no TODO closed)
+## J. M4 Batch C: provider decision, receipt-based gating, run labels, release schedule, benchmark sensitivity (TODO 25, 26, 38, 39; IMPLEMENTED and LOCALLY TESTED 2026-12-14; review corrections 1-6 applied locally 2026-12-14 (J7), awaiting re-review; NOT deployed; no TODO closed)
 
 **Basis.**
 - Five decisions approved 2026-12-14 (DECISIONS 2026-12-14).
@@ -1351,12 +1351,12 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 **Where this is implemented:**
 - Time gate: kind `receipt`; `timeprov.derive_availability(request_start=, receipt_not_after=)`.
 - Selection (`release.eligibility` / `select`) checks, in order:
-  1. flying-window coverage: every window hour present, and wind at the launch in `min_hours_scored` hours;
+  1. full coverage (corrected 2026-12-14, J7): every registered point, every required variable of the model and every flying-window hour holds a finite number (before: every window hour present and wind at the launch in `min_hours_scored` hours);
   2. the request started before the window;
   3. receipt by the cut-off: strict (operational) mode accepts recorded receipts only; benchmark mode also accepts a validated bound and marks the result as resting on an estimate;
-  4. a day-ahead cut-off strictly before day D (otherwise ValueError), and no same-day receipt.
+  4. a day-ahead cut-off at or before 21:00 local on D−1 (corrected, J7; before: strictly before day D; otherwise ValueError), and no same-day receipt.
 
-**Archive evidence** (origin/main `5be7fd9` snapshot, 105 files; `results/archive_receipt_check.json`):
+**Archive evidence of the first implementation** (origin/main `5be7fd9` snapshot, 105 files; `results/archive_receipt_check.json`; the corrected figures are in J7):
 - Git bounds: 93 validated as estimated; 12 refused. The refusals: 9 commits before the request start, 4 not by `daily-bot`, 4 without a "Daily update" subject; a file can have several reasons. Estimated spans are 0 to 5.03 min, median 0.02 min.
 - Coverage rejections reproduce REPORT_v2 §6.2 exactly: 4,314 without window coverage, 129 requested after the window began.
 - At the 21:00 headline cut-off: strict mode selects nothing (no historical receipt is recorded). Benchmark mode selects all 60 model-days, every one resting on an estimate. Same picture at 08:45 UTC.
@@ -1372,7 +1372,7 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 - Labels (`model_runs`) are kept; identity is always "unconfirmed".
 - Per-hour SHA-256 fingerprints of the comparable values (point|variable=value, canonical floats) detect data changes. "Unchanged" needs at least 24 shared hours, all identical.
 - `label_relation` classifies each label/data pair. A data change is never taken as proof of a run.
-- `unchanged_since` / `excludes_run` give only the certain exclusion: data unchanged since before run X began cannot be run X. With assumed minimum delays the ECMWF 2026-12-05 and ICON 2026-12-13 00 UTC examples of REPORT_v2 are excluded; without them they are not. This is reported, not used.
+- The first implementation also had `excludes_run` ("data unchanged since before run X began cannot be run X"). The review found the claim unsupported; it was removed (J7, correction 5). `unchanged_since` remains only as a lower bound on how long the values have been unchanged (staleness), with no run statement.
 - On the archive the label-versus-data counts reproduce REPORT_v2 C2 exactly:
 
 | model | same label, same data | new label, new data | data changed, label not | new label, same data |
@@ -1395,6 +1395,7 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 - The UTC instants come from the zone rules. Both 2026-10-04 and 2027-04-04 are tested; a local time that is skipped or repeated raises.
 - `release_inputs` gives each model one status:
   - `new`;
+  - `unknown` (added by correction 4, J7: no previous release state, or the target day's hours cannot be compared; never treated as new);
   - `unchanged` (identical fingerprints to the previous release's data);
   - `stale` (unchanged for over 24 h; a label only; still used);
   - `incomplete` (eligible data lack coverage);
@@ -1415,3 +1416,25 @@ Results, conclusions and labels are in BASELINE.md, *Availability sensitivity of
 6. **B1 ran on old code.** The Creo walk-forward cannot run on the current code (Creo paused since v3.1 removed the XC gust rule), so its reruns use the code of `74f3c0e`.
 7. **Not rerun.** The TODO 17 direction check (script missing).
 8. **No live request was made.** The first real daylight-saving crossing for the schedule is after deployment.
+
+### J7. Review corrections (2026-12-14; local commits, NOT deployed; no TODO closed)
+The independent implementation review raised six defects. Each was reproduced on the pre-correction code and is fixed (evidence: `evaluations/m4_batch_c/independent_review_m4_batch_c_corrections.zip`, `results/defect_repro_before.json` / `_after.json`):
+1. **Coverage.** Before: a collection was accepted with any window hour present and launch wind in 4 of 6 hours (two points and two variables were enough). Now `release.Collection.coverage` requires every registered point (`pointids.POINT_IDS`), every required variable (`rawfetch.HOURLY` minus what `coverage_register` expects the model not to return, the expectation `rawalign` uses) and every window hour, each a finite number (`rawalign`'s test). Values come from the Stage 4 readers. This is stricter than before.
+2. **Leakage.** Before: `release_inputs` passed every collection, including those received after the release, to the staleness chain and the rejection counts (a collection requested earlier but received later made data look 51 h old). Now a release sees only `received(cols, release)`; `unchanged_since` takes the cut-off and ignores anything not received by it.
+3. **Timestamps.** Before: `Collection` refused only a receipt or bound before the request start, `timegate` kind `receipt` checked nothing (a receipt before the request passed), and nobody checked a receipt after its own bound. Now one rule, `receta.receipt_contradictions`, decides in all three components; contradictory evidence is refused (`Collection`) or can't tell / unknown (`timegate`, `timeprov`), never a pass or block.
+4. **Refresh.** Before: no previous release state, or data that could not be compared, gave `new` and published a refresh. Now freshness is compared on the target day's window hours only (every hour present on both sides); identical data → `unchanged`, a new label alone → `unchanged`, no previous state or not comparable → `unknown`; only `new` publishes. A model the previous release lacked is `new` (certain).
+5. **Run identity.** `excludes_run` removed; the identity statement no longer refers to exclusions. Reported labels, `label_relation` and fingerprint changes are kept as observations.
+6. **Integration and cut-off.** `release.archive_collections` reads archives through `archivesrc` (identify, `read_historical` / `read_stage`, `gate`); the earlier private reader `hist_collections` is gone. `headline_select` always uses 21:00 local on D−1, and any day-ahead cut-off after that raises.
+
+**Evidence on existing archives** (`tools/archive_check.py`, `results/archive_check.json`; read only):
+- 105 historical files (the same origin/main snapshot) read through the Stage 4 reader and gate: all 105 active, 93 Git bounds estimated, 12 unknown (as before).
+- The Stage 4 reader gives the same fingerprints, request starts and bounds as the old reader for all 315 file-model pairs.
+- At 21:00 local on D−1: strict mode selects nothing; benchmark mode selects 60 of 60 model-days, all resting on estimates; no leak; every cut-off is 21:00 local (all AEDT in this period).
+- New rejections: 660 `missing_variable` (the 11 files of 2026-11-25 01:10-02:23 UTC, before the pressure-level variables were requested).
+- Label against data unchanged: ECMWF 39/48/0/0, GFS 35/49/4/0, ICON 36/47/5/0 (REPORT_v2 C2).
+- Release replay (benchmark mode): first releases are `unknown`, never `new`; no refresh without a `new` model; no data received after a release used. 09:00 refreshes 12/19, 21:00 refreshes 14/19 published.
+- The live Stage 1 collection passes the Stage 4 gate against its Stage 2 evidence, has full coverage, and is rejected at 21:00 (`received_after_cutoff`, receipts 21:50 local).
+
+**Not changed:** the benchmarks and BASELINE.md (no benchmark uses `release.py` or kind `receipt`), the daily job, `PUBLISH_DELAY_H`, scoring, safety limits, raw data.
+
+**Remaining:** daylight-saving handling of the headline path is tested on made-up data across both 2026/2027 changes; the archive period has no clock change. The source-table schema issue (DECISIONS 2026-12-14, implementation entry, bug 3: `build_source_tables.py --verify` crashes because the local `src_forecast_archive` built 2026-12-01 lacks the Stage 4 `source_id` column) is unchanged and was not rebuilt; the corrections do not read that table. Provider validation stays open.

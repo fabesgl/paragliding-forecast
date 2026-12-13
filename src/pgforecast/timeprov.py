@@ -34,12 +34,14 @@ VALUE KIND decides which certain LOWER bound (not_before) applies; a lower bound
                  a confirmed issue (reference) time is (no forecast exists before its run)
   unknown        semantics not established -> no bound from the interval, and no impossibility can be detected
 CONTRADICTIONS: a confirmed receipt or confirmed provider publication earlier than a certain lower bound, or a confirmed receipt earlier than a confirmed provider
-  publication, is impossible; derive_availability returns unknown availability with the conflict stated, and classify never passes or blocks on it.
+  publication, is impossible; so is receipt evidence that contradicts itself (receta.receipt_contradictions, the one rule shared with release.py and timegate kind 'receipt':
+  a receipt or receipt bound before the request start, a confirmed receipt after the estimated bound); derive_availability returns unknown availability with the conflict stated, and classify never passes or blocks on it.
 """
 import datetime as dt, re
 from dataclasses import dataclass
 from zoneinfo import ZoneInfo
 
+from . import receta
 from .rawarchive import parse_utc, utc_str
 
 TIME_KINDS = {
@@ -159,10 +161,12 @@ def derive_availability(retrieval=None, publication=None, issue=None, assumed_de
         bounds.append((issue.time, "a forecast cannot exist before its confirmed issue time"))
     nb = max(t for t, _ in bounds) if bounds else None
     rs = request_start.time if request_start is not None and request_start.status == "confirmed" else None
-    if rs is not None:
-        bad = [f"{name} {utc_str(tv.time)} is before the request started {utc_str(rs)}" for name, tv in (("confirmed receipt", retrieval if retrieval is not None and retrieval.status == "confirmed" else None),
-               ("receipt bound", receipt_not_after)) if tv is not None and tv.time is not None and tv.time < rs]
-        if bad: c = "; ".join(bad); return Availability(None, "unknown", None, f"CONTRADICTORY EVIDENCE, not used: {c}", max(x for x in (nb, rs) if x is not None), contradiction=c)
+    rc = retrieval.time if retrieval is not None and retrieval.status == "confirmed" else None
+    bad = receta.receipt_contradictions(rs, rc, receipt_not_after.time if receipt_not_after is not None else None)     # the one shared rule (correction 3)
+    if bad:
+        c = "; ".join(bad) + f" (request start {utc_str(rs) if rs else None}, receipt {utc_str(rc) if rc else None}, bound {utc_str(receipt_not_after.time) if receipt_not_after and receipt_not_after.time else None})"
+        lb = [x for x in (nb, rs) if x is not None]
+        return Availability(None, "unknown", None, f"CONTRADICTORY EVIDENCE, not used: {c}", max(lb) if lb else None, contradiction=c)
     rnb = max(x for x in (nb, rs) if x is not None) if (nb or rs) else None        # receipt-based availability cannot be before the request start
     rec = retrieval if retrieval is not None and retrieval.status == "confirmed" else None
     pub_c = publication if publication is not None and publication.status == "confirmed" else None
