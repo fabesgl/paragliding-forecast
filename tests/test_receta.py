@@ -134,4 +134,43 @@ class TestTimeGateSettings(unittest.TestCase):
         self.assertEqual(receta.cutoff_year_start(2024, "Australia/Melbourne"), dt.datetime(2023, 12, 31, 13, 0, tzinfo=dt.timezone.utc))   # AEDT midnight
 
 
+class TestLabelledHours(unittest.TestCase):
+    """TODO 37: Open-Meteo labels a whole response with ONE UTC offset; the real local clock comes from the UTC instant. Both Victorian clock changes."""
+    TZ = "Australia/Melbourne"
+    @staticmethod
+    def labels(first, n):
+        t0 = dt.datetime.fromisoformat(first); return [(t0 + dt.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(n)]
+
+    def test_daylight_saving_ends_2027_04_04_request_made_in_daylight_time(self):
+        lab = self.labels("2027-04-04T00:00", 168); u = receta.labelled_hours_to_utc(lab, 39600, self.TZ)           # request just after midnight AEDT: +11 on every label
+        self.assertEqual(u[0], dt.datetime(2027, 4, 3, 13, 0, tzinfo=dt.timezone.utc)); self.assertEqual(len(set(u)), 168)
+        loc = receta.local_strings(u, self.TZ)
+        self.assertEqual(loc[:5], ["2027-04-04T00:00", "2027-04-04T01:00", "2027-04-04T02:00", "2027-04-04T02:00", "2027-04-04T03:00"])      # the repeated hour is kept, in order
+        i = lab.index("2027-04-07T11:00")                                                                            # a day after the change: the label says 11:00 (+11), the real clock says 10:00 (+10)
+        self.assertEqual((loc[i], u[i]), ("2027-04-07T10:00", dt.datetime(2027, 4, 7, 0, 0, tzinfo=dt.timezone.utc)))
+
+    def test_daylight_saving_starts_2027_10_03_request_made_in_standard_time(self):
+        lab = self.labels("2027-10-03T00:00", 168); u = receta.labelled_hours_to_utc(lab, 36000, self.TZ)           # request just after midnight AEST: +10 on every label
+        loc = receta.local_strings(u, self.TZ)
+        self.assertEqual(loc[:4], ["2027-10-03T00:00", "2027-10-03T01:00", "2027-10-03T03:00", "2027-10-03T04:00"])     # 02:00 does not exist and is not invented
+        self.assertEqual(len(set(u)), 168)
+        i = lab.index("2027-10-05T11:00")                                                                            # the label says 11:00 (+10), the real clock says 12:00 (+11)
+        self.assertEqual((loc[i], u[i]), ("2027-10-05T12:00", dt.datetime(2027, 10, 5, 1, 0, tzinfo=dt.timezone.utc)))
+
+    def test_normal_days_are_unchanged(self):
+        for first, off in (("2026-12-10T00:00", 39600), ("2027-07-10T00:00", 36000)):
+            lab = self.labels(first, 168); self.assertEqual(receta.local_strings(receta.labelled_hours_to_utc(lab, off, self.TZ), self.TZ), lab)
+        _, loc = receta.response_hours({"time": self.labels("2026-12-10T00:00", 24)}, 39600, self.TZ); self.assertEqual(loc, self.labels("2026-12-10T00:00", 24))
+
+    def test_nothing_is_guessed(self):
+        lab = self.labels("2027-04-04T00:00", 6)
+        for bad in (None, "39600", 39600.0, True, 0, 7200, -36000):
+            with self.assertRaises(receta.TimeLabelError, msg=repr(bad)): receta.labelled_hours_to_utc(lab, bad, self.TZ)     # missing, wrong type, not an offset of the zone
+        for bad in (["2027-04-04T00:00", "2027-04-04T02:00"], ["2027-04-04T00:00", "2027-04-04T00:00"], ["2027-04-04T02:00", "2027-04-04T01:00"]):
+            with self.assertRaises(receta.TimeLabelError): receta.labelled_hours_to_utc(bad, 39600, self.TZ)               # a skipped, repeated or backward hour in the labels
+        for bad in (["not a time"], [None], ["2027-04-04T00:00+11:00"]):
+            with self.assertRaises(receta.TimeLabelError): receta.labelled_hours_to_utc(bad, 39600, self.TZ)
+        self.assertEqual(receta.labelled_hours_to_utc([], 39600, self.TZ), [])
+        self.assertTrue(issubclass(receta.TimeLabelError, ValueError))
+
 if __name__ == "__main__": unittest.main()

@@ -459,7 +459,7 @@ class Valley(unittest.TestCase):
                                shortwave_radiation=sw, cape=100, cloud_cover_low=10, precipitation=0).items(): hourly[f"{v}_gfs_seamless"] = [val] * 24
             th = C.forecast_thermal(hourly, D.isoformat(), self.r, 797)
             made = dt.datetime(D.year, D.month, D.day, 19, 45, tzinfo=tz) - dt.timedelta(days=1)
-            with gzip.open(d / "arch" / f"{k:02d}.json.gz", "wt") as fh: json.dump({"fetched_utc": made.astimezone(dt.UTC).isoformat(), "points": ["mystic_launch"], "response": [{"hourly": hourly}]}, fh)
+            with gzip.open(d / "arch" / f"{k:02d}.json.gz", "wt") as fh: json.dump({"fetched_utc": made.astimezone(dt.UTC).isoformat(), "points": ["mystic_launch"], "response": [{"utc_offset_seconds": 36000, "hourly": hourly}]}, fh)
             for h in range(12, 16):
                 for m in (0, 30): rows.append([dt.datetime(D.year, D.month, D.day, h, m, tzinfo=tz).astimezone(dt.UTC).strftime("%Y-%m-%dT%H:%M:00Z"), "N", round(8.0 * th + rng.gauss(0, 0.3), 1), "0.0"])
         with open(d / "obs.csv", "w", newline="") as fh: w = csv.writer(fh); w.writerow(["obs_time_utc", "wind_dir", "wind_spd_kmh", "rain_trace"]); w.writerows(sorted(rows))

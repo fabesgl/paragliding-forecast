@@ -70,12 +70,23 @@ got = {m: fetch_model(m) for m in MODELS}
 ok_models = [m for m in MODELS if got[m]]; failed_models = [m for m in MODELS if not got[m]]
 if not ok_models: sys.exit("Open-Meteo unavailable after retries: every model failed")
 if failed_models: print("MODELS UNAVAILABLE this update:", failed_models, "- carrying on with", ok_models)
+# Models are merged by hour position, which is only right when they carry the same UTC offset label (a request is one offset; two requests either side of a clock change would differ): a model that
+# disagrees with the first is dropped for this update (printed), never merged on a guess.
+for m in list(ok_models[1:]):
+    if [p.get("utc_offset_seconds") for p in got[m]] != [p.get("utc_offset_seconds") for p in got[ok_models[0]]]:
+        print(f"Open-Meteo {m}: UTC offset label differs from {ok_models[0]}'s - treated as failed"); ok_models.remove(m); failed_models.append(m)
 raw = [dict(got[ok_models[0]][i], hourly={"time": got[ok_models[0]][i]["hourly"]["time"]}) for i in range(len(keys))]      # one entry per point, all models merged
 for m in ok_models:
     for i in range(len(keys)): raw[i]["hourly"].update({k: v for k, v in got[m][i]["hourly"].items() if k != "time"})
-# 0. fronts: spotted from the model-average pressure, 850 hPa temperature and wind direction at Mystic (information only; never changes a score)
+# 0. the real local clock. Open-Meteo labels the whole response with the ONE UTC offset in force at request time (`utc_offset_seconds`), also for hours after a daylight-saving change
+# (TODO 37). The labels are kept as received for the archive; the scoring below uses LOCAL_TIMES = those hours as UTC (label - offset) shown on the site's real clock (receta.response_hours).
+LABELLED_TIMES = raw[0]["hourly"]["time"]
+try: _, LOCAL_TIMES = receta.response_hours({"time": LABELLED_TIMES}, raw[0].get("utc_offset_seconds"), R.timezone)
+except receta.TimeLabelError as e: sys.exit(f"Open-Meteo time labels cannot be read without guessing: {e}")
+if any(p["hourly"]["time"] != LABELLED_TIMES or p.get("utc_offset_seconds") != raw[0].get("utc_offset_seconds") for p in raw): sys.exit("Open-Meteo points carry different time labels or UTC offsets; not merged on a guess")
+# 0b. fronts: spotted from the model-average pressure, 850 hPa temperature and wind direction at Mystic (information only; never changes a score)
 _mh = raw[keys.index("mystic_launch")]["hourly"]
-front_list = fronts.detect(_mh["time"], fronts.series(_mh, ok_models), cfg["rules"]["fronts"])
+front_list = fronts.detect(LOCAL_TIMES, fronts.series(_mh, ok_models), cfg["rules"]["fronts"])
 print("fronts:", [(f["kind"], f["time"], f["strength"]) for f in front_list] or "none")
 # 1. archive the raw forecast (this is the real, honest forecast-by-lead record we train on later)
 mr = OUT/"model_runs"/"latest.json"
@@ -84,6 +95,7 @@ else: runs = json.loads(mr.read_text()) if mr.exists() else {}  # which model ru
 arch = OUT/"forecast_archive"; arch.mkdir(parents=True, exist_ok=True)
 with gzip.open(arch/f"{now:%Y-%m-%dT%H%MZ}.json.gz", "wt") as f:
     json.dump({"fetched_utc": now.isoformat(), "model_runs": runs, "models_ok": ok_models, "models_failed": failed_models, "fronts": front_list, "points": keys, "response": raw}, f, separators=(",", ":"))
+for p in raw: p["hourly"]["time"] = LOCAL_TIMES        # from here on every step reads the real local clock; the archive above keeps the labels exactly as received
 # 1b. apply the bias corrections (the archive above keeps the raw, uncorrected forecast)
 cf = OUT/"corrections"/"corrections.json"
 cstate = json.loads(cf.read_text()) if cf.exists() else corr.new_state()

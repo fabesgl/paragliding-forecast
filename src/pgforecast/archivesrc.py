@@ -24,9 +24,8 @@ the monitoring state cannot be read or its `reconciliation` marker says reconcil
 `hist` files are not covered by Stage 2 and stay active). Nothing is reinstated automatically. A recovered `incomplete` v3 archive that verifies is NOT blocked: its completed model responses are valid data."""
 import datetime as dt, gzip, hashlib, json, os, re
 from pathlib import Path
-from zoneinfo import ZoneInfo
 
-from . import archivestore, covmonitor, rawalign, rawarchive, sourcetables as ST
+from . import archivestore, covmonitor, rawalign, rawarchive, receta, sourcetables as ST
 
 CONFIRMED_COLS = ("issue_time_utc",)
 STAGE_KINDS = ("v1", "v2", "v3")
@@ -76,26 +75,11 @@ def _obj(x):
 
 
 # ------------------------------------------------------------------ daylight saving
-def allowed_offsets(first_local, tz=ST.ARCHIVE_TZ):
-    """The UTC offsets (seconds) the site zone uses in the year of `first_local`: standard time and daylight time."""
-    z = ZoneInfo(tz); y = dt.datetime.fromisoformat(first_local).year
-    return {int(dt.datetime(y, m, 15, 12, tzinfo=z).utcoffset().total_seconds()) for m in (1, 7)}
-
-
 def fixed_offset_hours_to_utc(stamps, offset_seconds, tz=ST.ARCHIVE_TZ):
-    """Hourly local strings that carry ONE fixed offset (how Open-Meteo labels a response) -> UTC stamps. Rejects (SourceProblem): a non-integer or implausible offset, strings that are not
-    consecutive whole hours (a repeated or skipped hour means the labelling is not what is assumed), unparsable strings."""
-    if type(offset_seconds) is not int: raise SourceProblem(f"utc_offset_seconds missing or not an integer: {offset_seconds!r}")
-    if not stamps: return []
-    try: naive = [dt.datetime.fromisoformat(s) for s in stamps]
-    except (ValueError, TypeError) as e: raise SourceProblem(f"unparsable local time string ({type(e).__name__})") from None
-    if any(n.tzinfo is not None for n in naive): raise SourceProblem("a time string carries its own offset in a response with a fixed utc_offset_seconds")
-    if offset_seconds not in allowed_offsets(stamps[0], tz): raise SourceProblem(f"utc_offset_seconds {offset_seconds} is not an offset of {tz} in {naive[0].year}")
-    for i in range(1, len(naive)):
-        if naive[i] - naive[i - 1] != dt.timedelta(hours=1): raise SourceProblem(f"hour {i}: {stamps[i]!r} does not follow {stamps[i - 1]!r} by one hour; not a consecutive hourly series")
-    off = dt.timedelta(seconds=offset_seconds)
-    try: return [ST.iso_z((n - off).replace(tzinfo=dt.UTC)) for n in naive]
-    except OverflowError: raise SourceProblem("a time string is outside the range of dates") from None
+    """Hourly local strings that carry ONE fixed offset (how Open-Meteo labels a response) -> UTC stamps. The conversion is receta.labelled_hours_to_utc (the one implementation, also used by the daily job
+    and the operational archive readers); here its failures become SourceProblem: a non-integer or implausible offset, strings that are not consecutive whole hours, unparsable strings."""
+    try: return [ST.iso_z(t) for t in receta.labelled_hours_to_utc(stamps, offset_seconds, tz)]
+    except receta.TimeLabelError as e: raise SourceProblem(str(e)) from None
 
 
 # ------------------------------------------------------------------ readers -> rows

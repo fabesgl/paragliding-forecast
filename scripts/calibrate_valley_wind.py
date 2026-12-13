@@ -8,7 +8,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import valley
+from pgforecast import receta, valley
 from pgforecast.rules import score_day
 from pgforecast.rules_config import load_rules
 
@@ -56,7 +56,10 @@ def run(arch_dir, obs_file, tz, rules, launch_elev, today=None):
     tzi = ZoneInfo(tz); today = today or dt.datetime.now(tzi).date()
     files = []
     for p in sorted(Path(arch_dir).glob("*.json.gz")):
-        j = json.load(gzip.open(p, "rt")); files.append((dt.datetime.fromisoformat(j["fetched_utc"]), j))
+        j = json.load(gzip.open(p, "rt"))
+        try: j["local_times"] = [receta.response_hours(r["hourly"], r.get("utc_offset_seconds"), tz)[1] for r in j["response"]]      # the real local clock; Open-Meteo labels a whole response with one fixed offset
+        except receta.TimeLabelError as e: print(f"archive file left out ({p.name}): {e}"); continue               # unreadable labels: nothing is guessed
+        files.append((dt.datetime.fromisoformat(j["fetched_utc"]), j))
     rows = list(csv.DictReader(open(obs_file))) if Path(obs_file).exists() else []
     by_day = {}
     for r in rows:
@@ -74,7 +77,7 @@ def run(arch_dir, obs_file, tz, rules, launch_elev, today=None):
         if not prior: continue
         _, j = max(prior, key=lambda x: x[0])
         if "mystic_launch" not in j["points"]: continue
-        hourly = j["response"][j["points"].index("mystic_launch")]["hourly"]
+        k = j["points"].index("mystic_launch"); hourly = dict(j["response"][k]["hourly"], time=j["local_times"][k])      # copy: the archived labels stay as they are
         if not has_rain:                                                                  # no rain reading: use the evening-before forecast instead
             fr = forecast_rain_mm(hourly, D.isoformat())
             if fr is None or fr >= FORECAST_RAIN_SKIP_MM: skipped_forecast_rain += 1; continue     # missing forecast rain = skip, never assume dry

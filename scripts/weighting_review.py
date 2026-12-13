@@ -55,21 +55,21 @@ def collect(arch_dir, obs_dir, cfg, table):
     R = receta.site(cfg["id"]); tz = ZoneInfo(R.timezone); stations = bom_points(cfg)
     obs = {k: U.load_obs(Path(obs_dir) / f"{sid}.csv") for k, sid in stations.items() if (Path(obs_dir) / f"{sid}.csv").exists()}
     data = {}                                   # (var, bucket) -> {station: {date: [(equal, weighted, obs)]}}
-    for p in sorted(Path(arch_dir).glob("*.json.gz")):
-        j = json.load(gzip.open(p, "rt")); t = dt.datetime.fromisoformat(j["fetched_utc"]); run_day = t.astimezone(tz).date()
+    for t, j in U.load_archive(arch_dir, R.timezone):                      # every file's hours in UTC (fixed utc_offset_seconds); a file with unreadable labels is left out and reported
+        run_day = t.astimezone(tz).date()
         models = j.get("models_ok") or []
         for pk, pobs in obs.items():
             if pk not in j["points"]: continue
-            h = j["response"][j["points"].index(pk)]["hourly"]; n = len(h["time"])
+            h = j["response"][j["points"].index(pk)]["hourly"]; hours = j["hours_utc"][j["points"].index(pk)]
             for var, kind in VARS.items():
                 series = {m: h[f"{var}_{m}"] for m in models if h.get(f"{var}_{m}")}
                 if not series: continue
                 eq = blend.blend_series(series, var, table, "equal"); wt = blend.blend_series(series, var, table, "weighted")
-                for i, ts in enumerate(h["time"]):
-                    lt = dt.datetime.fromisoformat(ts).replace(tzinfo=tz)
+                for i, u in enumerate(hours):
+                    lt = u.astimezone(tz)                                                      # the real local clock of that UTC hour
                     if not (R.window_hours_for(lt.date())[0] <= lt.hour <= R.window_hours_for(lt.date())[1]): continue          # the flying window (Receta)
                     lead = (lt.date() - run_day).days
-                    o = pobs.get(lt.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0), {}).get(C.VARS[var][0])
+                    o = pobs.get(u, {}).get(C.VARS[var][0])
                     if o is None or eq[i] is None or wt[i] is None: continue
                     for b, (lo, hi) in BUCKETS.items():
                         if lo <= lead <= hi: data.setdefault((var, b), {}).setdefault(pk, {}).setdefault(lt.date().isoformat(), []).append((eq[i], wt[i], o))

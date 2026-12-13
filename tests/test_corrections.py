@@ -92,7 +92,7 @@ class T(unittest.TestCase):
                 for m in (0, 30): rows.append([(u + dt.timedelta(minutes=m)).strftime("%Y-%m-%dT%H:%M:00Z"), truth])
             made = dt.datetime(D.year, D.month, D.day, 19, 45, tzinfo=tzm) - dt.timedelta(days=1)       # evening run the day before
             hourly = {"time": times, "temperature_2m_gfs": fc_t, "wind_direction_10m_gfs": [0] * 24}
-            j = {"fetched_utc": made.astimezone(dt.UTC).isoformat(), "points": ["falls_creek", "mystic_launch"], "response": [{"hourly": hourly}, {"hourly": hourly}]}
+            j = {"fetched_utc": made.astimezone(dt.UTC).isoformat(), "points": ["falls_creek", "mystic_launch"], "response": [{"utc_offset_seconds": 36000, "hourly": hourly}, {"utc_offset_seconds": 36000, "hourly": hourly}]}
             with gzip.open(d / "arch" / f"{made.astimezone(dt.UTC):%Y-%m-%dT%H%MZ}.json.gz", "wt") as fh: json.dump(j, fh)
         with open(d / "obs" / "1.csv", "w", newline="") as fh:
             w = csv.writer(fh); w.writerow(["obs_time_utc", "air_temp"]); w.writerows(sorted(rows))
@@ -124,5 +124,50 @@ class AtomicWrite(unittest.TestCase):
         d = Path(tempfile.mkdtemp()); (d / "arch").mkdir(); (d / "obs").mkdir(); f = d / "c.json"; f.write_text("{not json")        # unreadable saved state: the run stops before any write
         with self.assertRaises(ValueError): U.run(d / "arch", d / "obs", f, {"timezone": "Australia/Melbourne", "points": {}}, today=dt.date(2026, 12, 1))
         self.assertEqual(f.read_text(), "{not json"); self.assertEqual([p.name for p in d.iterdir() if p.suffix == ".part"], [])
+
+
+class DaylightSavingArchive(unittest.TestCase):
+    """TODO 37: archive files are labelled with ONE UTC offset (the one at request time). A forecast value must meet the observation of the SAME UTC hour on both Victorian clock changes.
+    Forecast temperature = 10 + the UTC hour of the value, observation likewise, so a one-hour mistake shows as a bias of about 1 (or -1, or a jump at midnight UTC)."""
+    CFG = {"timezone": "Australia/Melbourne", "points": {"falls_creek": {"bom_station": 1}}}
+    KEY = "gfs|falls_creek|temperature_2m|all"
+
+    def build(self, files, today, drop_offset=False):
+        """files: [(fetched UTC datetime, first label, offset seconds)]; each is a 168-hour response labelled with that offset."""
+        d = Path(tempfile.mkdtemp()); (d / "arch").mkdir(); (d / "obs").mkdir(); lo = hi = None
+        for fetched, first, off in files:
+            t0 = dt.datetime.fromisoformat(first); times = [(t0 + dt.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(168)]
+            utc = [t0 + dt.timedelta(hours=i) - dt.timedelta(seconds=off) for i in range(168)]; lo, hi = utc[0] if lo is None else min(lo, utc[0]), utc[-1] if hi is None else max(hi, utc[-1])
+            hourly = {"time": times, "temperature_2m_gfs": [10.0 + u.hour for u in utc], "wind_direction_10m_gfs": [0] * 168}
+            resp = {"hourly": hourly} if drop_offset else {"utc_offset_seconds": off, "hourly": hourly}
+            with gzip.open(d / "arch" / f"{fetched:%Y-%m-%dT%H%MZ}.json.gz", "wt") as fh: json.dump({"fetched_utc": fetched.isoformat(), "points": ["falls_creek"], "response": [resp]}, fh)
+        rows = []; u = lo.replace(tzinfo=dt.UTC)
+        while u <= hi.replace(tzinfo=dt.UTC): rows += [[(u - dt.timedelta(minutes=30)).strftime("%Y-%m-%dT%H:%M:00Z"), 10.0 + u.hour], [u.strftime("%Y-%m-%dT%H:%M:00Z"), 10.0 + u.hour]]; u += dt.timedelta(hours=1)
+        with open(d / "obs" / "1.csv", "w", newline="") as fh: w = csv.writer(fh); w.writerow(["obs_time_utc", "air_temp"]); w.writerows(rows)
+        return U.run(d / "arch", d / "obs", d / "c.json", self.CFG, today=today, models=("gfs",))
+
+    def test_daylight_saving_ends_2027_04_04(self):
+        # made 02:30 AEDT on the 4th (+11), the last run of that local day = the forecast for the 5th, whose real local hours are +10
+        st, n = self.build([(dt.datetime(2027, 4, 3, 15, 30, tzinfo=dt.UTC), "2027-04-04T00:00", 39600)], dt.date(2027, 4, 8))
+        self.assertEqual(n, 1); b = st["bins"][self.KEY]; self.assertEqual(b["n_days"], 1); self.assertAlmostEqual(b["corr"], 0.0, places=9)
+
+    def test_daylight_saving_starts_2027_10_03(self):
+        st, n = self.build([(dt.datetime(2027, 10, 2, 15, 30, tzinfo=dt.UTC), "2027-10-03T00:00", 36000)], dt.date(2027, 10, 7))     # 01:30 AEST on the 3rd (+10); the 4th is +11
+        self.assertEqual(n, 1); b = st["bins"][self.KEY]; self.assertEqual(b["n_days"], 1); self.assertAlmostEqual(b["corr"], 0.0, places=9)
+
+    def test_after_the_change_a_new_response_carries_the_new_offset(self):
+        st, n = self.build([(dt.datetime(2027, 4, 4, 8, 45, tzinfo=dt.UTC), "2027-04-04T00:00", 36000)], dt.date(2027, 4, 9))        # fetched 18:45 AEST on the 4th (+10)
+        self.assertEqual(n, 1); self.assertAlmostEqual(st["bins"][self.KEY]["corr"], 0.0, places=9)
+
+    def test_normal_summer_and_winter_days(self):
+        for fetched, first, off, today in ((dt.datetime(2026, 12, 9, 8, 45, tzinfo=dt.UTC), "2026-12-09T00:00", 39600, dt.date(2026, 12, 14)),
+                                           (dt.datetime(2027, 7, 9, 8, 45, tzinfo=dt.UTC), "2027-07-09T00:00", 36000, dt.date(2027, 7, 14))):
+            st, n = self.build([(fetched, first, off)], today); self.assertEqual(n, 1); self.assertAlmostEqual(st["bins"][self.KEY]["corr"], 0.0, places=9)
+
+    def test_unreadable_labels_leave_the_file_out_and_report_it(self):
+        import io, contextlib
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf): st, n = self.build([(dt.datetime(2027, 4, 3, 15, 30, tzinfo=dt.UTC), "2027-04-04T00:00", 39600)], dt.date(2027, 4, 8), drop_offset=True)
+        self.assertEqual(n, 0); self.assertEqual(st["bins"], {}); self.assertIn("archive file left out", buf.getvalue()); self.assertIn("utc_offset_seconds", buf.getvalue())
 
 if __name__ == "__main__": unittest.main()

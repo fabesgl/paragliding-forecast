@@ -90,6 +90,47 @@ def is_free_day(date, holidays):
     return dt.date.fromisoformat(str(date)).weekday() >= 5 or str(date) in set(holidays)
 
 
+# ---------- Open-Meteo local-time labels and daylight saving (TODO 37) ----------
+# Open-Meteo labels a whole response (`hourly.time`, local strings) with the ONE UTC offset in force when the request was made (`utc_offset_seconds`), also for hours after a
+# clock change; the strings are therefore not civil time across a change (a request across the 2026-10-04 change contained the non-existent 02:00; design/data_foundation.md A). The only reading that never guesses is
+# utc = label - utc_offset_seconds; the site's real local clock is then taken from that UTC instant. Both operational archive readers and the daily job use these functions.
+class TimeLabelError(ValueError):
+    """A response's time labels cannot be turned into UTC without guessing (missing or implausible offset, unparsable or non-consecutive strings)."""
+
+
+def allowed_offsets(first_local, tz):
+    """The UTC offsets (seconds) the zone `tz` uses in the year of `first_local`: standard time and daylight time."""
+    z = ZoneInfo(tz); y = dt.datetime.fromisoformat(first_local).year
+    return {int(dt.datetime(y, m, 15, 12, tzinfo=z).utcoffset().total_seconds()) for m in (1, 7)}
+
+
+def labelled_hours_to_utc(stamps, offset_seconds, tz):
+    """Hourly strings that carry ONE fixed offset (how Open-Meteo labels a response) -> timezone-aware UTC datetimes. Raises TimeLabelError for a non-integer or implausible offset
+    (not an offset `tz` uses in that year), strings that are not consecutive whole hours (a repeated or skipped hour means the labelling is not what is assumed), unparsable strings."""
+    if type(offset_seconds) is not int: raise TimeLabelError(f"utc_offset_seconds missing or not an integer: {offset_seconds!r}")
+    if not stamps: return []
+    try: naive = [dt.datetime.fromisoformat(s) for s in stamps]
+    except (ValueError, TypeError) as e: raise TimeLabelError(f"unparsable local time string ({type(e).__name__})") from None
+    if any(n.tzinfo is not None for n in naive): raise TimeLabelError("a time string carries its own offset in a response with a fixed utc_offset_seconds")
+    if offset_seconds not in allowed_offsets(stamps[0], tz): raise TimeLabelError(f"utc_offset_seconds {offset_seconds} is not an offset of {tz} in {naive[0].year}")
+    for i in range(1, len(naive)):
+        if naive[i] - naive[i - 1] != dt.timedelta(hours=1): raise TimeLabelError(f"hour {i}: {stamps[i]!r} does not follow {stamps[i - 1]!r} by one hour; not a consecutive hourly series")
+    off = dt.timedelta(seconds=offset_seconds)
+    try: return [(n - off).replace(tzinfo=dt.timezone.utc) for n in naive]
+    except OverflowError: raise TimeLabelError("a time string is outside the range of dates") from None
+
+
+def local_strings(hours_utc, tz):
+    """UTC datetimes -> the zone's real local clock as 'YYYY-MM-DDTHH:MM' (the shape Open-Meteo uses). After a clock change that ends daylight saving the repeated hour appears twice:
+    use the UTC list, not these strings, as the key of an hour."""
+    z = ZoneInfo(tz); return [h.astimezone(z).strftime("%Y-%m-%dT%H:%M") for h in hours_utc]
+
+
+def response_hours(hourly, offset_seconds, tz):
+    """(UTC datetimes, real local strings) of one archived or fetched response's `hourly.time`."""
+    u = labelled_hours_to_utc(hourly["time"], offset_seconds, tz); return u, local_strings(u, tz)
+
+
 # ---------- per-site definitions ----------
 class Site:
     """The in-scope definitions of one site. Get it with receta.site(id)."""

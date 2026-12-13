@@ -6,7 +6,7 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
-from pgforecast import corrections as C
+from pgforecast import corrections as C, receta
 
 def f(x):
     try: return float(x)
@@ -29,10 +29,15 @@ def load_obs(path):
         out[h] = o
     return out
 
-def load_archive(arch_dir, tz):
+def load_archive(arch_dir, tzname):
+    """(fetched time, file) of every archive file, each with `hours_utc` = per point the UTC hour of every forecast value. Open-Meteo labels a whole response with ONE UTC offset
+    (`utc_offset_seconds`), also across a daylight-saving change, so the hours are label minus that offset (receta.labelled_hours_to_utc), never a local-zone guess. A file whose
+    labels cannot be read that way is left out and reported (nothing is guessed, nothing is changed in the file)."""
     files = []
     for p in sorted(Path(arch_dir).glob("*.json.gz")):
         j = json.load(gzip.open(p, "rt")); t = dt.datetime.fromisoformat(j["fetched_utc"])
+        try: j["hours_utc"] = [receta.labelled_hours_to_utc(r["hourly"]["time"], r.get("utc_offset_seconds"), tzname) for r in j["response"]]
+        except receta.TimeLabelError as e: print(f"archive file left out ({p.name}): {e}"); continue
         files.append((t, j))
     return files
 
@@ -48,7 +53,7 @@ def run(arch_dir, obs_dir, state_path, cfg, today=None, models=("gfs_seamless", 
     state = json.loads(Path(state_path).read_text()) if Path(state_path).exists() else C.new_state()
     stations = {k: p["bom_station"] for k, p in cfg["points"].items() if p.get("bom_station")}
     obs = {k: load_obs(Path(obs_dir) / f"{sid}.csv") for k, sid in stations.items() if (Path(obs_dir) / f"{sid}.csv").exists()}
-    files = load_archive(arch_dir, tz)
+    files = load_archive(arch_dir, cfg["timezone"])
     days = sorted({(t.astimezone(tz).date() + dt.timedelta(days=1)) for t, _ in files})       # a forecast file made on day X covers day X+1
     done = 0
     for D in days:
@@ -58,13 +63,13 @@ def run(arch_dir, obs_dir, state_path, cfg, today=None, models=("gfs_seamless", 
         _, j = max(prior, key=lambda x: x[0])                                                  # the last run made the evening before
         for pk, pobs in obs.items():
             if pk not in j["points"]: continue
-            hourly = j["response"][j["points"].index(pk)]["hourly"]
+            hourly = j["response"][j["points"].index(pk)]["hourly"]; hours = j["hours_utc"][j["points"].index(pk)]
             for model in models:
                 samples = []
-                for i, ts in enumerate(hourly["time"]):
-                    lt = dt.datetime.fromisoformat(ts).replace(tzinfo=tz)
+                for i, u in enumerate(hours):
+                    lt = u.astimezone(tz)                                                      # the real local clock of that UTC hour
                     if lt.date() != D or lt.hour not in C.HOURS: continue
-                    o = pobs.get(lt.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0))
+                    o = pobs.get(u)
                     if not o: continue
                     fc = {v: (hourly.get(f"{v}_{model}") or [None] * len(hourly["time"]))[i] for v in C.VARS}
                     samples.append(dict(dir=(hourly.get(f"wind_direction_10m_{model}") or [None] * len(hourly["time"]))[i], fc=fc,

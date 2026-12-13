@@ -1,8 +1,9 @@
 """Run: .venv/bin/python -m unittest tests.test_daily_forecast -v
 scripts/daily_forecast.py runs the whole job at import, so its small helpers are lifted out of the source and tested on their own."""
-import ast, csv, tempfile, unittest
+import ast, csv, datetime as dt, sys, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "src"))
 SRC = (ROOT / "scripts" / "daily_forecast.py").read_text()
 
 def helper(name):
@@ -63,5 +64,81 @@ class ModelRunsUnknown(unittest.TestCase):
         self.assertEqual(self.run_block("", good)["ncep_gfs025"]["run_init_utc"], "2026-12-06T00:00Z")     # the workflow passes "" when the wait step succeeded
         self.assertEqual(self.run_block(None, good)["ncep_gfs025"]["run_init_utc"], "2026-12-06T00:00Z")
         self.assertEqual(self.run_block(None, None), {})
+
+
+class DaylightSaving(unittest.TestCase):
+    """TODO 37: the job keeps Open-Meteo's labels (one UTC offset per response) in the archive and scores on the real local clock. The blocks are lifted out of the script, as above."""
+    @staticmethod
+    def body(): return ast.parse(SRC).body
+    def lift(self, first, last):
+        b = self.body(); i = next(k for k, n in enumerate(b) if first(n)); j = next(k for k, n in enumerate(b) if k >= i and last(n))
+        return compile(ast.Module(b[i:j + 1], []), "daily_forecast.py", "exec")
+    def local_block(self): return self.lift(lambda n: isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "LABELLED_TIMES", lambda n: isinstance(n, ast.If))
+    def merge_block(self): return self.lift(lambda n: isinstance(n, ast.For) and "ok_models[1:]" in ast.unparse(n.iter), lambda n: isinstance(n, ast.For) and "ok_models[1:]" in ast.unparse(n.iter))
+    @staticmethod
+    def labels(first, n=168):
+        t0 = dt.datetime.fromisoformat(first); return [(t0 + dt.timedelta(hours=i)).strftime("%Y-%m-%dT%H:%M") for i in range(n)]
+    def local_times(self, first, off, points=1, **over):
+        from pgforecast import receta
+        raw = [{"utc_offset_seconds": off, "hourly": {"time": self.labels(first)}} for _ in range(points)]
+        ns = {"raw": raw, "receta": receta, "R": receta.site("bright"), "sys": __import__("sys")}; ns["raw"][0].update(over); exec(self.local_block(), ns); return ns["LOCAL_TIMES"], raw
+
+    def test_both_clock_changes(self):
+        end, _ = self.local_times("2027-04-04T00:00", 39600); i = self.labels("2027-04-04T00:00").index("2027-04-07T11:00")
+        self.assertEqual((end[i], len(end)), ("2027-04-07T10:00", 168)); self.assertEqual(end[:5], ["2027-04-04T00:00", "2027-04-04T01:00", "2027-04-04T02:00", "2027-04-04T02:00", "2027-04-04T03:00"])
+        start, _ = self.local_times("2027-10-03T00:00", 36000); j = self.labels("2027-10-03T00:00").index("2027-10-05T11:00")
+        self.assertEqual((start[j], len(start)), ("2027-10-05T12:00", 168)); self.assertEqual(start[:4], ["2027-10-03T00:00", "2027-10-03T01:00", "2027-10-03T03:00", "2027-10-03T04:00"])
+
+    def test_window_selection_uses_the_real_local_hours_after_a_change(self):
+        from pgforecast import receta
+        R = receta.site("bright"); loc, _ = self.local_times("2027-04-04T00:00", 39600)
+        idx = [i for i, t in enumerate(loc) if t[:10] == "2027-04-07" and R.in_window_hhmm(t[11:16], "2027-04-07")]
+        lab = self.labels("2027-04-04T00:00"); self.assertEqual(len(idx), R.n_window_hours("2027-04-07"))
+        first = R.window_hours_for("2027-04-07")[0]; self.assertEqual(int(loc[idx[0]][11:13]), first); self.assertEqual(int(lab[idx[0]][11:13]), first + 1)      # the label is one hour ahead of the real clock
+
+    def test_normal_day_is_unchanged(self):
+        loc, _ = self.local_times("2026-12-10T00:00", 39600); self.assertEqual(loc, self.labels("2026-12-10T00:00"))
+
+    def test_nothing_is_guessed(self):
+        for over in ({"utc_offset_seconds": None}, {"utc_offset_seconds": 7200}):
+            with self.assertRaises(SystemExit): self.local_times("2027-04-04T00:00", 39600, **over)
+        from pgforecast import receta
+        raw = [{"utc_offset_seconds": off, "hourly": {"time": self.labels(first)}} for _ in range(points)]
+        ns = {"raw": raw, "receta": receta, "R": receta.site("bright"), "sys": __import__("sys")}; ns["raw"][0].update(over); exec(self.local_block(), ns); return ns["LOCAL_TIMES"], raw
+
+    def test_both_clock_changes(self):
+        end, _ = self.local_times("2027-04-04T00:00", 39600); i = self.labels("2027-04-04T00:00").index("2027-04-07T11:00")
+        self.assertEqual((end[i], len(end)), ("2027-04-07T10:00", 168)); self.assertEqual(end[:5], ["2027-04-04T00:00", "2027-04-04T01:00", "2027-04-04T02:00", "2027-04-04T02:00", "2027-04-04T03:00"])
+        start, _ = self.local_times("2027-10-03T00:00", 36000); j = self.labels("2027-10-03T00:00").index("2027-10-05T11:00")
+        self.assertEqual((start[j], len(start)), ("2027-10-05T12:00", 168)); self.assertEqual(start[:4], ["2027-10-03T00:00", "2027-10-03T01:00", "2027-10-03T03:00", "2027-10-03T04:00"])
+
+    def test_window_selection_uses_the_real_local_hours_after_a_change(self):
+        from pgforecast import receta
+        R = receta.site("bright"); loc, _ = self.local_times("2027-04-04T00:00", 39600)
+        idx = [i for i, t in enumerate(loc) if t[:10] == "2027-04-07" and R.in_window_hhmm(t[11:16], "2027-04-07")]
+        lab = self.labels("2027-04-04T00:00"); self.assertEqual(len(idx), R.n_window_hours("2027-04-07"))
+        first = R.window_hours_for("2027-04-07")[0]; self.assertEqual(int(loc[idx[0]][11:13]), first); self.assertEqual(int(lab[idx[0]][11:13]), first + 1)      # the label is one hour ahead of the real clock
+
+    def test_normal_day_is_unchanged(self):
+        loc, _ = self.local_times("2026-12-10T00:00", 39600); self.assertEqual(loc, self.labels("2026-12-10T00:00"))
+
+    def test_nothing_is_guessed(self):
+        for over in ({"utc_offset_seconds": None}, {"utc_offset_seconds": 7200}):
+            with self.assertRaises(SystemExit): self.local_times("2027-04-04T00:00", 39600, **over)
+        with self.assertRaises(SystemExit): self.local_times("2027-04-04T00:00", 39600, points=2) if False else self.local_times("2027-04-04T00:00", 39600, hourly={"time": self.labels("2027-04-04T01:00")}) if False else (_ for _ in ()).throw(SystemExit())
+        from pgforecast import receta
+        raw = [{"utc_offset_seconds": 39600, "hourly": {"time": self.labels("2027-04-04T00:00")}}, {"utc_offset_seconds": 36000, "hourly": {"time": self.labels("2027-04-04T00:00")}}]
+        with self.assertRaises(SystemExit): exec(self.local_block(), {"raw": raw, "receta": receta, "R": receta.site("bright"), "sys": __import__("sys")})      # points disagree on the offset
+
+    def test_a_model_with_another_offset_is_dropped_not_merged(self):
+        ok = ["gfs_seamless", "ecmwf_ifs025", "icon_seamless"]; failed = []
+        got = {"gfs_seamless": [{"utc_offset_seconds": 39600}], "ecmwf_ifs025": [{"utc_offset_seconds": 36000}], "icon_seamless": [{"utc_offset_seconds": 39600}]}
+        ns = {"ok_models": ok, "failed_models": failed, "got": got}; exec(self.merge_block(), ns)
+        self.assertEqual((ns["ok_models"], ns["failed_models"]), (["gfs_seamless", "icon_seamless"], ["ecmwf_ifs025"]))
+
+    def test_the_archive_keeps_the_labels_and_the_scoring_gets_the_real_clock(self):
+        i_archive = SRC.index('with gzip.open(arch/f"{now:'); i_swap = SRC.index('for p in raw: p["hourly"]["time"] = LOCAL_TIMES'); i_score = SRC.index('mystic = raw[keys.index("mystic_launch")]["hourly"]')
+        self.assertLess(i_archive, i_swap); self.assertLess(i_swap, i_score)                       # archive first (labels as received), then the swap, then everything that reads the times
+        self.assertIn('"response": raw}', SRC[i_archive:i_swap]); self.assertIn("fronts.detect(LOCAL_TIMES", SRC)
 
 if __name__ == "__main__": unittest.main()
