@@ -32,7 +32,8 @@ M4 Batch C (TODO 39, 2026-12-14; local, not deployed): metadata_source.flags gai
 receta.METADATA_STALE_H at the collection's first clock reading) and `metadata_age_unknown` (a record exists but no log row matches, so its age cannot be established); both are
 labels only (a run label is never evidence of identity or freshness: release.py). An attempt that ends in an exception keeps the first 100 characters of the exception text in
 error_text (before: the type only). Observed, not documented by the provider (live run 2026-12-06): end_hour is INCLUSIVE (169 hours for 168 requested) and a timezone=UTC
-request is answered with timezone 'GMT' (offset 0); END_NOTE records both. confirmed_issue_time_utc stays null (no run-specific source: TODO 25 Stage 6).
+request is answered with timezone 'GMT' (offset 0); recorded in design/data_foundation.md A5 and J3. END_NOTE (stored in every record's coverage block) keeps its original
+wording, so records stay comparable with the 2026-12-06 live archive (tests/test_stage3.py C18). confirmed_issue_time_utc stays null (no run-specific source: TODO 25 Stage 6).
 Not here: alignment of returned points with requested points and completeness classes (Stage 2, closed 2026-12-07: rawalign.py, covmonitor.py; read-only on these files); unique ids,
 checksums, verification and recovery (Stage 3: archivestore.py)."""
 import csv, datetime as dt, gzip, hashlib, json, os, time
@@ -51,8 +52,7 @@ PROVIDER = "open-meteo"
 COVERAGE_DAYS = 7
 END_NOTE = ("Open-Meteo's documentation (open-meteo.com/en/docs, read 2026-12-06) gives the format yyyy-mm-ddThh:mm but does NOT state whether end_hour is inclusive, "
             "nor in which timezone start_hour/end_hour are read. end_hour_sent is therefore the first hour AFTER the wanted interval and timezone=UTC is sent, so an exclusive end "
-            "gives exactly hours_required hours and an inclusive end gives one extra hour (never fewer). Observed in one live response (2026-12-06, not documented by the provider): "
-            "end_hour is INCLUSIVE (169 hours returned for 168 requested) and the response labels timezone=UTC as 'GMT' with offset 0.")
+            "gives exactly hours_required hours and an inclusive end gives one extra hour (never fewer). Unverified until a live response is examined.")
 CHECK_FIELDS = ("run_init_utc", "available_utc", "status")
 CHECK_BASIS = ("latest.json has no check time. matching_log_row_utc is set only when the last log.csv row for the product equals the latest.json record in every field it has "
                "(run_init_utc, available_utc, status). It shows that a logged check saw the same values at that time; it does not confirm when this latest.json was retrieved "

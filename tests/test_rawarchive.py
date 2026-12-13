@@ -465,8 +465,9 @@ class MetadataEdgeCases(unittest.TestCase):
         self.assertEqual(a["error_type"], "ConnectionError"); self.assertEqual(a["error_text"], ("down " + "x" * 300)[:RA.MAX_ERROR_TEXT]); self.assertEqual(len(a["error_text"]), 100)
         self.assertIsNone(rec["models"]["gfs_seamless"]["attempts"][0]["error_text"])                                   # empty message: null, not ""
 
-    def test_end_note_records_the_observed_behaviour(self):
-        self.assertIn("INCLUSIVE", RA.END_NOTE); self.assertIn("GMT", RA.END_NOTE); self.assertNotIn("Unverified until", RA.END_NOTE)
+    def test_end_note_wording_is_kept_for_record_compatibility(self):
+        # the observation (inclusive end_hour, GMT label) is documented outside the record; the stored note must equal the 2026-12-06 live archive's (test_stage3 C18)
+        self.assertTrue(RA.END_NOTE.endswith("Unverified until a live response is examined."))
 
 
 if __name__ == "__main__": unittest.main()
