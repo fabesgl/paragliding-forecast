@@ -4,7 +4,9 @@ What it holds
   - Read from sites/<id>.yaml (Receta is the only code that reads these keys): time zone, launch height, flying window.
   - Read from sites/<id>/calendar.yaml (only Receta reads this file): public holidays, comp weeks (bright_open), comp distance weight, unknown months.
   - Values that used to live only in code: minimum window hours, the model lists, tandem class, "went XC" distance, month tolerance, label start date.
-  - The time gate's settings: each model's publish delay and the cut-off for each use (see timegate.py and scripts/time_gate_report.py).
+  - The time gate's settings: each model's publish delay and the cut-off for each use (see timegate.py and scripts/time_gate_report.py); the named gate profiles and the
+    provisional sensitivity-test delays (M4 Batch C, 2026-12-14); the release schedule (06:00 / 09:00 / 18:00 / 21:00 Victorian local) and the 21:00 headline cut-off, the
+    staleness and fingerprint settings and the job timeout that release.py uses.
   - The shared helpers that apply them: Site.window() (flying-window hours of an hourly table) and Site.day_labels() (one labelled row per day).
 THE TIME-GATE RULE (switched on for the walk-forward test): rows the gate marks "can't tell" or "would block" may be used for training and for benchmarks
 labelled as such. They may never be test inputs for a number that claims day-ahead skill.
@@ -65,6 +67,50 @@ def cutoff_day_ahead(target_date, lead=1):
     """The moment a lead-N forecast for local day `target_date` is made: 08:45 UTC on day D-N (timezone-aware UTC)."""
     d = dt.date.fromisoformat(str(target_date)[:10]) - dt.timedelta(days=int(lead))
     return dt.datetime.combine(d, JOB_EVENING_UTC, tzinfo=dt.timezone.utc)
+
+
+# ---------- M4 Batch C (approved 2026-12-14; DECISIONS 2026-12-14; evidence evaluations/m4_batch_c/REPORT_v2.md) ----------
+# Conservative per-model delays for SENSITIVITY TESTS ONLY: provisional assumptions from REPORT_v2 §7, NOT verified availability and NOT operational delays. PUBLISH_DELAY_H above
+# is unchanged (and test_receta's known failure on it stays: TODO 26).
+SENSITIVITY_DELAY_H = {"ecmwf_ifs025": 9, "gfs_seamless": 8.5, "icon_seamless": 10.5}
+ESTIMATED_AVAILABILITY_LABEL = ("Estimated availability: the time gate uses issue time + an ASSUMED publication delay (no recorded receipt); "
+                                "not verified day-ahead availability.")       # first line of every report whose gated inputs rest on assumed delays
+SENSITIVITY_LABEL = "Sensitivity test with PROVISIONAL conservative delays (GFS 8.5 h, ECMWF 9 h, ICON 10.5 h; not verified, not operational)."
+HEADLINE_CUTOFF_LOCAL = "21:00"     # the headline day-ahead accuracy benchmark: 21:00 Victorian local time on D-1 (a separate benchmark; earlier ones keep their cut-offs)
+# Named gate profiles: delays + cut-off (cutoff_local None = 08:45 UTC on D-N, the original; "HH:MM" = that local time on D-N). Scripts take one with --gate.
+GATE_PROFILES = {
+    "original":    dict(delays=PUBLISH_DELAY_H, cutoff_local=None, text="original delays (GFS 7 h, ECMWF 8.5 h, ICON 5 h after run start), known by 08:45 UTC on day D-N"),
+    "sensitivity": dict(delays=SENSITIVITY_DELAY_H, cutoff_local=None, text="PROVISIONAL sensitivity delays (GFS 8.5 h, ECMWF 9 h, ICON 10.5 h), known by 08:45 UTC on day D-N (original cut-off)"),
+    "evening21":   dict(delays=SENSITIVITY_DELAY_H, cutoff_local=HEADLINE_CUTOFF_LOCAL, text="PROVISIONAL sensitivity delays (GFS 8.5 h, ECMWF 9 h, ICON 10.5 h), known by 21:00 Victorian local time on day D-N (the 21:00 headline benchmark)"),
+}
+
+
+def gate_profile_text(name):
+    return GATE_PROFILES[name]["text"]
+
+
+# Release schedule (TODO 26; implemented locally in release.py, NOT used by the daily job): (local time, name, target day offset, refresh only).
+RELEASES = (("06:00", "morning forecast", 0, False), ("09:00", "morning refresh", 0, True), ("18:00", "next-day forecast", 1, False), ("21:00", "next-day refresh", 1, True))
+STALE_DATA_H = 24                   # release.py: a model's data unchanged (identical fingerprints) for longer than this is labelled `stale` (label only; it is still used)
+FINGERPRINT_MIN_COMMON_HOURS = 24   # release.py: two collections are called unchanged only when at least this many shared valid hours are all identical
+JOB_TIMEOUT_MIN = 150               # .github/workflows/daily.yml timeout-minutes: a commit later than this after a file's request start is not the job that fetched it
+METADATA_STALE_H = 6                # rawarchive: model_runs metadata whose last matching log row is older than this at request time is flagged metadata_stale (label only)
+
+
+def local_clock_to_utc(date, hhmm, tz):
+    """A local wall-clock time 'HH:MM' on a local date in zone `tz` -> aware UTC. A time skipped or repeated by a daylight-saving change raises ValueError (never guessed)."""
+    if not (isinstance(hhmm, str) and len(hhmm) == 5 and hhmm[2] == ":" and hhmm[:2].isdigit() and hhmm[3:].isdigit()): raise ValueError(f"local time must be 'HH:MM', not {hhmm!r}")
+    d = dt.date.fromisoformat(str(date)[:10]); z = ZoneInfo(tz); naive = dt.datetime.combine(d, dt.time(int(hhmm[:2]), int(hhmm[3:])))
+    real = {a.utcoffset() for a in (naive.replace(tzinfo=z, fold=0), naive.replace(tzinfo=z, fold=1)) if a.astimezone(dt.timezone.utc).astimezone(z).replace(tzinfo=None) == naive}
+    if not real: raise ValueError(f"{d} {hhmm} does not exist in {tz} (clocks went forward)")
+    if len(real) > 1: raise ValueError(f"{d} {hhmm} occurs twice in {tz} (clocks went back)")
+    return (naive - real.pop()).replace(tzinfo=dt.timezone.utc)
+
+
+def cutoff_local(target_date, lead=1, hhmm=HEADLINE_CUTOFF_LOCAL, tz=None):
+    """The cut-off 'HH:MM' Victorian local time (site zone) on day D-N for local target day D (aware UTC); the default is the 21:00 headline cut-off on D-1."""
+    d = dt.date.fromisoformat(str(target_date)[:10]) - dt.timedelta(days=int(lead))
+    return local_clock_to_utc(d, hhmm, tz or site().timezone)
 
 
 # Cut-off per use: what each script reads, which side of the data it is (input = what a prediction would see; label = the answer used to train;

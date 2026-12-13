@@ -425,4 +425,48 @@ class SchemaAndIsolation(unittest.TestCase):
         src = (ROOT / "src" / "pgforecast" / "rawarchive.py").read_text()
         for needle in ("forecast_archive\"", "sourcetables", "git "): self.assertNotIn(f"import {needle}", src)
 
+class MetadataEdgeCases(unittest.TestCase):
+    """M4 Batch C (TODO 39): stale metadata flagged (label only), exception text kept, END_NOTE records the observed behaviour."""
+    LATEST = {"ncep_gfs025": {"run_init_utc": "2026-12-06T00:00Z", "available_utc": "2026-12-06T06:33Z", "status": "newest"},
+              "dwd_icon": {"run_init_utc": "2026-12-06T00:00Z", "available_utc": "2026-12-06T03:20Z", "status": "newest"}}
+    def rows(self, checked):
+        return [{"checked_utc": checked, "model": m, "run_init_utc": r["run_init_utc"], "available_utc": r["available_utc"], "status": "newest"} for m, r in self.LATEST.items()]
+    def flags(self, rec, m): return rec["models"][m]["metadata_source"]["flags"]
+
+    def test_fresh_metadata_not_flagged(self):
+        rec = collect(lambda m, p: Resp(body(m)), latest=self.LATEST, rows=self.rows("2026-12-06T08:30Z"))      # 16 min before the collection
+        for m in ("gfs_seamless", "icon_seamless"): self.assertFalse({"metadata_stale", "metadata_age_unknown"} & set(self.flags(rec, m)), m)
+        self.assertNotIn("metadata_stale", self.flags(rec, "ecmwf_ifs025")); self.assertNotIn("metadata_age_unknown", self.flags(rec, "ecmwf_ifs025"))   # no record: nothing to age
+
+    def test_stale_metadata_flagged_at_the_boundary(self):
+        ok = (T0 + dt.timedelta(minutes=1) - dt.timedelta(hours=receta.METADATA_STALE_H)).strftime("%Y-%m-%dT%H:%MZ")      # 5 h 59 min before the first clock reading: not stale
+        old = (T0 - dt.timedelta(hours=receta.METADATA_STALE_H, minutes=1)).strftime("%Y-%m-%dT%H:%MZ")
+        f = self.flags(collect(lambda m, p: Resp(body(m)), latest=self.LATEST, rows=self.rows(ok)), "gfs_seamless"); self.assertFalse({"metadata_stale", "metadata_age_unknown"} & set(f), f)
+        rec = collect(lambda m, p: Resp(body(m)), latest=self.LATEST, rows=self.rows(old))
+        for m in ("gfs_seamless", "icon_seamless"): self.assertIn("metadata_stale", self.flags(rec, m))
+        g = rec["models"]["gfs_seamless"]; self.assertEqual(g["timestamps"]["reported_init_time"]["utc"], "2026-12-06T00:00:00.000000Z")   # label kept; stale is a label, nothing dropped
+        self.assertEqual(g["outcome"], "received")
+
+    def test_record_without_a_matching_log_row_has_unknown_age(self):
+        rec = collect(lambda m, p: Resp(body(m)), latest=self.LATEST, rows=())
+        for m in ("gfs_seamless", "icon_seamless"): self.assertIn("metadata_age_unknown", self.flags(rec, m)); self.assertNotIn("metadata_stale", self.flags(rec, m))
+
+    def test_reported_run_times_without_now_is_unchanged(self):
+        _, src = RA.reported_run_times("gfs_seamless", self.LATEST, [])
+        self.assertNotIn("metadata_age_unknown", src["flags"]); self.assertNotIn("metadata_stale", src["flags"])          # old callers: no age check
+
+    def test_exception_text_is_kept_and_bounded(self):
+        import requests
+        def fn(m, p):
+            if m == "icon_seamless": raise requests.ConnectionError("down " + "x" * 300)
+            if m == "gfs_seamless": raise requests.Timeout()
+            return Resp(body(m))
+        rec = collect(fn); a = rec["models"]["icon_seamless"]["attempts"][0]
+        self.assertEqual(a["error_type"], "ConnectionError"); self.assertEqual(a["error_text"], ("down " + "x" * 300)[:RA.MAX_ERROR_TEXT]); self.assertEqual(len(a["error_text"]), 100)
+        self.assertIsNone(rec["models"]["gfs_seamless"]["attempts"][0]["error_text"])                                   # empty message: null, not ""
+
+    def test_end_note_records_the_observed_behaviour(self):
+        self.assertIn("INCLUSIVE", RA.END_NOTE); self.assertIn("GMT", RA.END_NOTE); self.assertNotIn("Unverified until", RA.END_NOTE)
+
+
 if __name__ == "__main__": unittest.main()

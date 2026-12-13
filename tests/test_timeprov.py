@@ -100,8 +100,13 @@ class TimegateEquivalence(unittest.TestCase):
         row = dict(model="gfs_seamless", valid_time_utc="2026-12-02T00:00:00Z", issue_time_utc="2026-11-30T00:00:00Z", response_complete_utc="2026-11-30T09:00:00Z", lead_days=1)
         c = u("2026-12-01T08:45Z")
         got = {k: T.classify(T.availability_for_timegate_kind(k, row, delays), c)[0] for k in T.TIMEGATE_KINDS}
-        self.assertEqual(got["received"], T.PASS)
-        self.assertTrue(all(g != T.PASS for k, g in got.items() if k != "received"), got)
+        self.assertEqual(got["received"], T.PASS); self.assertEqual(got["receipt"], T.PASS)                        # both read the recorded receipt (Batch C kind 'receipt')
+        self.assertTrue(all(g != T.PASS for k, g in got.items() if k not in ("received", "receipt")), got)
+        # Batch C: without a recorded receipt, an estimated upper bound (validated Git commit) never passes in strict mode; in benchmark mode it does, as an estimate
+        b = dict(row, response_complete_utc=None, request_start_utc="2026-11-30T08:00:00Z", receipt_not_after_utc="2026-11-30T08:20:00Z")
+        av = T.availability_for_timegate_kind("receipt", b, delays)
+        self.assertEqual((av.status, av.bound, av.not_before), ("estimated", "not_after", u("2026-11-30T08:00Z")))
+        self.assertNotEqual(T.classify(av, c)[0], T.PASS); self.assertEqual(T.classify(av, c, accept_estimated=True)[0], T.PASS)
 
 
 class Intervals(unittest.TestCase):
@@ -365,6 +370,39 @@ class ReviewG(unittest.TestCase):
         self.assertEqual(T.classify(T.derive_availability(**everything), self.C)[0], T.UNKNOWN)
         self.assertEqual(T.classify(T.derive_availability(retrieval=tv("2026-12-01T02:00Z"), **everything), self.C)[0], T.PASS)
 
+
+
+class BoundedReceipt(unittest.TestCase):
+    """M4 Batch C (TODO 38): the request start is a certain lower bound on receipt; a validated Git commit time an ESTIMATED upper bound, never an exact receipt."""
+    S = T.TimeValue(u("2026-12-05T08:46:00Z"), "confirmed", "fetched_utc (request start)")
+
+    def test_bound_is_estimated_not_after_with_request_start_as_not_before(self):
+        b = T.TimeValue(u("2026-12-05T09:02:01Z"), "estimated", "Git commit + 1 s (validated)")
+        av = T.derive_availability(request_start=self.S, receipt_not_after=b)
+        self.assertEqual((av.time, av.status, av.bound, av.not_before), (b.time, "estimated", "not_after", self.S.time)); self.assertIn("not a receipt time", av.basis)
+        self.assertEqual(T.classify(av, u("2026-12-05T09:02:01Z"), accept_estimated=True)[0], T.PASS)
+        self.assertEqual(T.classify(av, u("2026-12-05T09:02:01Z"))[0], T.UNKNOWN)                                   # strict: an estimate never passes
+        self.assertEqual(T.classify(av, u("2026-12-05T08:45:59Z"), accept_estimated=True)[0], T.BLOCK)            # cut-off before the request start: certain block
+        self.assertEqual(T.classify(av, u("2026-12-05T08:45:59Z"))[0], T.BLOCK)
+
+    def test_confirmed_receipt_wins_and_request_start_alone_is_unknown(self):
+        r = T.TimeValue(u("2026-12-05T08:47:00Z"), "confirmed", "response_complete_utc")
+        av = T.derive_availability(retrieval=r, request_start=self.S, receipt_not_after=T.TimeValue(u("2026-12-05T09:30Z"), "estimated", "x"))
+        self.assertEqual((av.time, av.status, av.bound, av.not_before), (r.time, "confirmed", "exact", self.S.time))
+        av = T.derive_availability(request_start=self.S)
+        self.assertEqual((av.time, av.status, av.not_before), (None, "unknown", self.S.time))                      # unknown stays unknown; only the lower bound is known
+        self.assertEqual(T.classify(av, u("2026-12-05T08:45Z"))[0], T.BLOCK); self.assertEqual(T.classify(av, u("2026-12-05T09:00Z"), accept_estimated=True)[0], T.UNKNOWN)
+
+    def test_contradictions_and_wrong_status(self):
+        for kw in (dict(retrieval=T.TimeValue(u("2026-12-05T08:40Z"), "confirmed", "x")), dict(receipt_not_after=T.TimeValue(u("2026-12-05T08:40Z"), "estimated", "x"))):
+            av = T.derive_availability(request_start=self.S, **kw)
+            self.assertEqual(av.status, "unknown"); self.assertTrue(av.contradiction); self.assertNotEqual(T.classify(av, u("2026-12-06T00:00Z"), accept_estimated=True)[0], T.PASS)
+        with self.assertRaises(ValueError): T.derive_availability(receipt_not_after=T.TimeValue(u("2026-12-05T09:00Z"), "confirmed", "a commit is never a receipt"))
+
+    def test_publication_evidence_is_not_bounded_by_the_request(self):
+        """The request start bounds Altura's receipt only; an issue-time estimate keeps its own not_before."""
+        av = T.derive_availability(issue=T.TimeValue(u("2026-12-05T00:00Z"), "reported", "run"), assumed_delay_h=7, request_start=self.S)
+        self.assertEqual((av.time, av.status), (u("2026-12-05T07:00Z"), "estimated"))
 
 if __name__ == "__main__":
     unittest.main()

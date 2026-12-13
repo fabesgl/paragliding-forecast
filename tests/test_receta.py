@@ -173,4 +173,46 @@ class TestLabelledHours(unittest.TestCase):
         self.assertEqual(receta.labelled_hours_to_utc([], 39600, self.TZ), [])
         self.assertTrue(issubclass(receta.TimeLabelError, ValueError))
 
+class TestBatchC(unittest.TestCase):
+    """M4 Batch C (2026-12-14): sensitivity delays kept apart from the operational ones, local cut-offs across both clock changes, the release schedule."""
+    TZ = "Australia/Melbourne"
+    U = staticmethod(lambda *a: dt.datetime(*a, tzinfo=dt.timezone.utc))
+
+    def test_sensitivity_delays_are_separate_and_operational_ones_unchanged(self):
+        self.assertEqual(receta.SENSITIVITY_DELAY_H, {"gfs_seamless": 8.5, "ecmwf_ifs025": 9, "icon_seamless": 10.5})
+        self.assertEqual(receta.PUBLISH_DELAY_H, {"ecmwf_ifs025": 8.5, "gfs_seamless": 7, "icon_seamless": 5})            # not changed by the sensitivity test
+        self.assertIs(receta.GATE_PROFILES["original"]["delays"], receta.PUBLISH_DELAY_H); self.assertIsNone(receta.GATE_PROFILES["original"]["cutoff_local"])
+        self.assertIsNone(receta.GATE_PROFILES["sensitivity"]["cutoff_local"]); self.assertEqual(receta.GATE_PROFILES["evening21"]["cutoff_local"], "21:00")
+        for m in receta.MODELS_SINGLE_RUNS: self.assertGreaterEqual(receta.SENSITIVITY_DELAY_H[m], receta.PUBLISH_DELAY_H[m])  # conservative: never earlier
+        self.assertIn("ASSUMED", receta.ESTIMATED_AVAILABILITY_LABEL); self.assertIn("PROVISIONAL", receta.SENSITIVITY_LABEL)
+
+    def test_local_clock_to_utc_both_offsets_and_both_changes(self):
+        f = receta.local_clock_to_utc
+        self.assertEqual(f("2026-12-14", "21:00", self.TZ), self.U(2026, 12, 14, 10, 0))                      # AEDT +11
+        self.assertEqual(f("2026-07-14", "21:00", self.TZ), self.U(2026, 7, 14, 11, 0))                       # AEST +10
+        self.assertEqual(f("2027-04-04", "01:30", self.TZ), self.U(2027, 4, 3, 14, 30))                       # before the change back: AEDT
+        self.assertEqual(f("2027-04-04", "03:00", self.TZ), self.U(2027, 4, 3, 17, 0))                        # after it: AEST
+        self.assertEqual(f("2026-10-04", "03:00", self.TZ), self.U(2026, 10, 3, 16, 0))                       # after the change forward: AEDT
+        for d, t in (("2026-10-04", "02:30"), ("2027-10-03", "02:00"), ("2027-04-04", "02:30"), ("2027-04-04", "02:00")):
+            with self.assertRaises(ValueError, msg=(d, t)): f(d, t, self.TZ)                                   # skipped or repeated clock time: never guessed
+        for bad in ("2:30", "21-00", "21:0", None, 2100):
+            with self.assertRaises(ValueError): f("2026-12-14", bad, self.TZ)
+
+    def test_cutoff_local_is_the_previous_evening(self):
+        self.assertEqual(receta.cutoff_local("2026-12-15", 1, "21:00", self.TZ), self.U(2026, 12, 14, 10, 0))
+        self.assertEqual(receta.cutoff_local("2027-04-04", 1, "21:00", self.TZ), self.U(2027, 4, 3, 10, 0))   # 3 April still AEDT
+        self.assertEqual(receta.cutoff_local("2027-04-05", 1, "21:00", self.TZ), self.U(2027, 4, 4, 11, 0))   # 4 April evening AEST
+        self.assertEqual(receta.cutoff_local("2027-10-04", 1, "21:00", self.TZ), self.U(2027, 10, 3, 10, 0))  # 3 October evening AEDT
+        self.assertEqual(receta.cutoff_local("2026-12-16", 2, "21:00", self.TZ), self.U(2026, 12, 14, 10, 0))
+        self.assertEqual(receta.cutoff_local("2026-12-15"), self.U(2026, 12, 14, 10, 0))                       # default: 21:00 on D-1, site zone
+        for d in ("2026-12-15", "2027-04-04", "2027-07-01"):                                                    # always on the previous local day, before local midnight
+            c = receta.cutoff_local(d, 1, "21:00", self.TZ).astimezone(receta.ZoneInfo(self.TZ)); self.assertEqual(c.date(), dt.date.fromisoformat(d) - dt.timedelta(days=1))
+
+    def test_release_schedule(self):
+        self.assertEqual([r[0] for r in receta.RELEASES], ["06:00", "09:00", "18:00", "21:00"])
+        self.assertEqual([(r[2], r[3]) for r in receta.RELEASES], [(0, False), (0, True), (1, False), (1, True)])
+        self.assertEqual(receta.HEADLINE_CUTOFF_LOCAL, "21:00"); self.assertEqual(receta.JOB_TIMEOUT_MIN, 150)
+        wf = (ROOT / ".github" / "workflows" / "daily.yml").read_text(); self.assertIn(f"timeout-minutes: {receta.JOB_TIMEOUT_MIN}", wf)
+
+
 if __name__ == "__main__": unittest.main()

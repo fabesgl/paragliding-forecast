@@ -276,7 +276,7 @@ class Collection:
             params = rawarchive.request_params(pts, keys, m, cov, ids)
             reqs[m] = {"endpoint": rawarchive.rawfetch.URL, "params": params, "coverage": cov,
                        "requested_points": [{"id": k, "lat": pts[k]["lat"], "lon": pts[k]["lon"], "location_id": ids[i]} for i, k in enumerate(keys)]}
-            t, s = rawarchive.reported_run_times(m, latest, log_rows); rep[m] = {"reported": t, "metadata_source": s}
+            t, s = rawarchive.reported_run_times(m, latest, log_rows, now=created); rep[m] = {"reported": t, "metadata_source": s}      # flags stale metadata (TODO 39)
         header = {"archive_id": aid, "schema": rawarchive.SCHEMA, "schema_version": SCHEMA_VERSION, "site": site, "provider": rawarchive.PROVIDER,
                   "endpoint": rawarchive.rawfetch.URL, "created_utc": rawarchive.utc_str(created), "coverage": cov, "models": list(models), "requests": reqs, "reported": rep,
                   "name": archive_name(rawarchive.utc_str(created), aid)}

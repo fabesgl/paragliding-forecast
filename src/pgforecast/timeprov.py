@@ -7,6 +7,10 @@ round 1 corrections F and G).
 
 NOTHING HERE CHANGES A DECISION: timegate.py, receta.PUBLISH_DELAY_H, scoring and training eligibility are untouched and do not import this module. TIMEGATE_KINDS states,
 in these terms, what each existing time-gate kind assumes; tests/test_timeprov.py shows the two give the same groups when estimates are accepted (benchmark mode).
+M4 Batch C (TODO 38, 2026-12-14): BOUNDED RECEIPT. A historical archive file records only its request start (a certain lower bound on receipt); a validated Git commit time can
+give an ESTIMATED upper bound (release.git_receipt_bounds / validate_bound; never trusted automatically). derive_availability(request_start=..., receipt_not_after=...) keeps the
+two apart: estimated availability with bound not_after and not_before = the request start; a confirmed receipt always wins; contradictory evidence gives unknown. The time
+gate's `receipt` kind (TIMEGATE_KINDS) is the same rule.
 
 DEFINITIONS (all times timezone-aware UTC; None = unknown, never a guess)
   valid time            the instant a value describes, or the reference stamp of an interval (see the source mapping for which)
@@ -135,12 +139,15 @@ def classify(av, cutoff, accept_estimated=False):
     return (BLOCK, est) if av.bound == "exact" else (UNKNOWN, False)
 
 
-def derive_availability(retrieval=None, publication=None, issue=None, assumed_delay_h=None, interval=None, value_kind="unknown"):
+def derive_availability(retrieval=None, publication=None, issue=None, assumed_delay_h=None, interval=None, value_kind="unknown", request_start=None, receipt_not_after=None):
     """Availability from what is recorded, strongest evidence first; never invents a time and never infers receipt from publication.
     1 confirmed retrieval (Altura's recorded receipt) -> confirmed exact
+    1b an estimated receipt upper bound (`receipt_not_after`, a TimeValue with status estimated, e.g. a validated Git commit time) -> estimated, bound not_after
     2 provider publication time (confirmed, reported or estimated) -> estimated exact (publication is not Altura's receipt)
     3 issue time (confirmed or reported) + an assumed delay -> estimated exact
     4 otherwise unknown.
+    `request_start` (a confirmed TimeValue: when Altura's request began) is a certain lower bound on RECEIPT: it becomes not_before of receipt-based availability (1, 1b and
+    the unknown result when no other evidence exists); a confirmed receipt or a receipt bound before it is a contradiction (unknown). It never bounds publication.
     Certain lower bounds (not_before) by `value_kind` (VALUE_KINDS): observation / retrospective -> the interval end; forecast -> a confirmed issue time; unknown -> none.
     Evidence that contradicts a certain bound (a confirmed receipt or confirmed publication before it; a confirmed receipt before a confirmed publication) gives
     unknown availability with `contradiction` set, never a verified time."""
@@ -151,6 +158,12 @@ def derive_availability(retrieval=None, publication=None, issue=None, assumed_de
     if value_kind == "forecast" and issue is not None and issue.status == "confirmed":
         bounds.append((issue.time, "a forecast cannot exist before its confirmed issue time"))
     nb = max(t for t, _ in bounds) if bounds else None
+    rs = request_start.time if request_start is not None and request_start.status == "confirmed" else None
+    if rs is not None:
+        bad = [f"{name} {utc_str(tv.time)} is before the request started {utc_str(rs)}" for name, tv in (("confirmed receipt", retrieval if retrieval is not None and retrieval.status == "confirmed" else None),
+               ("receipt bound", receipt_not_after)) if tv is not None and tv.time is not None and tv.time < rs]
+        if bad: c = "; ".join(bad); return Availability(None, "unknown", None, f"CONTRADICTORY EVIDENCE, not used: {c}", max(x for x in (nb, rs) if x is not None), contradiction=c)
+    rnb = max(x for x in (nb, rs) if x is not None) if (nb or rs) else None        # receipt-based availability cannot be before the request start
     rec = retrieval if retrieval is not None and retrieval.status == "confirmed" else None
     pub_c = publication if publication is not None and publication.status == "confirmed" else None
     conflicts = [f"confirmed {name} {utc_str(tv.time)} is before {utc_str(t)} ({why})" for name, tv in (("receipt", rec), ("provider publication", pub_c)) if tv
@@ -158,13 +171,17 @@ def derive_availability(retrieval=None, publication=None, issue=None, assumed_de
     if rec and pub_c and rec.time < pub_c.time: conflicts.append(f"confirmed receipt {utc_str(rec.time)} is before the confirmed provider publication {utc_str(pub_c.time)}")
     if conflicts:
         c = "; ".join(conflicts); return Availability(None, "unknown", None, f"CONTRADICTORY EVIDENCE, not used: {c}", nb, contradiction=c)
-    if rec: return Availability(rec.time, "confirmed", "exact", f"Altura's recorded receipt: {rec.basis}", nb)
+    if rec: return Availability(rec.time, "confirmed", "exact", f"Altura's recorded receipt: {rec.basis}", rnb)
+    if receipt_not_after is not None and receipt_not_after.time is not None:
+        if receipt_not_after.status != "estimated": raise ValueError("a receipt bound is an estimate (status estimated); a recorded receipt goes in `retrieval`")
+        return Availability(receipt_not_after.time, "estimated", "not_after", f"ESTIMATED upper bound on Altura's receipt, not a receipt time: {receipt_not_after.basis}", rnb)
     if publication is not None and publication.status in ("confirmed", "reported", "estimated"):
         return Availability(publication.time, "estimated", "exact", f"provider publication time ({publication.status}), not Altura's receipt: {publication.basis}", nb)
     if issue is not None and issue.status in ("confirmed", "reported") and assumed_delay_h is not None:
         return Availability(issue.time + dt.timedelta(hours=float(assumed_delay_h)), "estimated", "exact",
                             f"{issue.status} issue time + an ASSUMED publication delay of {assumed_delay_h} h ({issue.basis})", nb)
     why = "no recorded receipt or publication time"
+    if rs is not None and nb is None: return Availability(None, "unknown", None, why + "; only the request start (a certain lower bound on receipt)", rs)
     if nb: why += "; only a certain lower bound"
     elif value_kind == "unknown" and interval is not None and interval.known: why += "; value kind unknown, so the interval end is not used as a bound"
     return Availability(None, "unknown", None, why, nb)
@@ -235,6 +252,7 @@ TIMEGATE_KINDS = {
     "issue":    ("estimated", "exact",     "issue_time_utc + receta.PUBLISH_DELAY_H (an assumed delay; no recorded publication or receipt)"),
     "prev":     ("estimated", "not_after", "valid - N x 24 h + assumed delay: an upper bound (the run is not named)"),
     "received": ("confirmed", "exact",     "response_complete_utc: Altura's recorded receipt"),
+    "receipt":  ("confirmed", "exact",     "response_complete_utc when recorded (confirmed, exact); otherwise request_start_utc (certain lower bound) and receipt_not_after_utc (ESTIMATED upper bound, not_after)"),
     "none":     ("unknown",   None,        "no issue time and no receipt"),
     "event":    ("estimated", "exact",     "ASSUMPTION: known at its valid_time stamp (for Mystic bins the stamp is the bin START, up to 10 min early; E3.6)"),
     "barra":    ("estimated", "exact",     "ASSUMPTION: known at the end of its hourly mean; BARRA-C2 is published much later (publication time unknown)"),
@@ -253,6 +271,10 @@ def availability_for_timegate_kind(kind, row, delays):
         return Availability(None, "unknown", None, basis) if v is None or d is None else Availability(v - dt.timedelta(hours=24 * float(row["lead_days"])) + dt.timedelta(hours=float(d)), status, bound, basis)
     if kind == "received":
         r = g("response_complete_utc"); return Availability(None, "unknown", None, basis) if r is None else Availability(r, status, bound, basis)
+    if kind == "receipt":
+        r, s, b = g("response_complete_utc"), g("request_start_utc"), g("receipt_not_after_utc")
+        return derive_availability(retrieval=TimeValue(r, "confirmed", "response_complete_utc") if r else None, request_start=TimeValue(s, "confirmed", "request_start_utc") if s else None,
+                                   receipt_not_after=TimeValue(b, "estimated", "receipt_not_after_utc") if b else None, value_kind="forecast")
     if kind == "none": return Availability(None, "unknown", None, basis)
     v = g("valid_time_utc")
     if kind == "barra" and v.minute == 30: v = v + dt.timedelta(minutes=30)

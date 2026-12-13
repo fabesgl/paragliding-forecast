@@ -109,4 +109,60 @@ class TestDaylightSaving(unittest.TestCase):
         self.assertTrue((TG.classify(df, TG.day_ahead_cutoffs(df["date"], 1), "issue") == TG.BLOCK).all())
 
 
+class TestBatchC(unittest.TestCase):
+    """M4 Batch C (2026-12-14): named gate profiles (provisional sensitivity delays), the 21:00 local cut-off across both clock changes, and the receipt kind."""
+    MEL = ZoneInfo("Australia/Melbourne")
+
+    def run_day(self, model, day, start, issue):
+        return pd.DataFrame([dict(model=model, date=day, time_utc=pd.Timestamp(start) + pd.Timedelta(hours=h), issue_time_utc=U(issue)) for h in range(6)])
+
+    def test_profiles(self):
+        self.assertEqual(TG.profile("original"), dict(delays=receta.PUBLISH_DELAY_H, at=None))
+        self.assertEqual(TG.profile("sensitivity"), dict(delays=receta.SENSITIVITY_DELAY_H, at=None))
+        self.assertEqual(TG.profile("evening21"), dict(delays=receta.SENSITIVITY_DELAY_H, at="21:00"))
+        with self.assertRaises(KeyError): TG.profile("fast")
+
+    def test_21_local_cutoffs_on_both_sides_of_both_changes(self):
+        days = pd.Series(["2027-04-04", "2027-04-05", "2026-10-04", "2026-10-05", "2026-12-15", "2026-07-15"])
+        c = TG.day_ahead_cutoffs(days, 1, at="21:00")
+        self.assertEqual([t.tz_convert(self.MEL).strftime("%Y-%m-%d %H:%M") for t in c], ["2027-04-03 21:00", "2027-04-04 21:00", "2026-10-03 21:00", "2026-10-04 21:00", "2026-12-14 21:00", "2026-07-14 21:00"])
+        self.assertEqual([t.strftime("%H:%M") for t in c], ["10:00", "11:00", "11:00", "10:00", "10:00", "11:00"])            # UTC: AEDT +11, AEST +10
+        self.assertEqual(list(TG.day_ahead_cutoffs(days, 2, at="21:00")), [receta.cutoff_local(d, 2, "21:00", "Australia/Melbourne") for d in days])
+        self.assertEqual(list(TG.day_ahead_cutoffs(days, 1)), [receta.cutoff_day_ahead(d, 1) for d in days])                     # at=None: the original 08:45 UTC, unchanged
+
+    def test_sensitivity_profile_at_the_original_cutoff(self):
+        """00 UTC runs of D-1 at 08:45 UTC: original delays pass all three; provisional delays pass only GFS (8.5 h = 08:30)."""
+        df = pd.concat([self.run_day(m, "2026-12-15", "2026-12-15 00:00", "2026-12-14 00:00") for m in receta.MODELS_SINGLE_RUNS], ignore_index=True)
+        k0, _ = TG.gate_frame(df, "issue", 1, **TG.profile("original")); k1, st = TG.gate_frame(df, "issue", 1, **TG.profile("sensitivity"))
+        self.assertEqual(sorted(k0["model"].unique()), sorted(receta.MODELS_SINGLE_RUNS)); self.assertEqual(list(k1["model"].unique()), ["gfs_seamless"])
+        self.assertEqual(st["models"], {"ecmwf_ifs025": (0, 1), "gfs_seamless": (1, 1), "icon_seamless": (0, 1)})
+
+    def test_evening21_profile_icon_depends_on_daylight_saving(self):
+        """21:00 local D-1: GFS (08:30) and ECMWF (09:00) always pass; ICON (10:30 UTC) passes under AEST (cut-off 11:00 UTC), not under AEDT (10:00 UTC)."""
+        for day, start, issue, icon in (("2026-12-15", "2026-12-15 00:00", "2026-12-14 00:00", False), ("2026-07-15", "2026-07-15 01:00", "2026-07-14 00:00", True),
+                                        ("2027-04-04", "2027-04-04 01:00", "2027-04-03 00:00", False), ("2027-04-05", "2027-04-05 01:00", "2027-04-04 00:00", True)):
+            df = pd.concat([self.run_day(m, day, start, issue) for m in receta.MODELS_SINGLE_RUNS], ignore_index=True)
+            k, _ = TG.gate_frame(df, "issue", 1, **TG.profile("evening21"))
+            self.assertEqual("icon_seamless" in set(k["model"]), icon, day); self.assertTrue({"gfs_seamless", "ecmwf_ifs025"} <= set(k["model"]), day)
+
+    def test_same_day_runs_never_pass_any_profile(self):
+        """Leakage: a run issued on day D (any hour) can never be known by any day-ahead cut-off of D (all are on D-1 or earlier)."""
+        for prof in receta.GATE_PROFILES:
+            for hh in ("00:00", "06:00", "12:00"):
+                df = self.run_day("gfs_seamless", "2026-12-15", "2026-12-15 00:00", f"2026-12-15 {hh}")
+                for lead in (1, 2): self.assertTrue(TG.gate_frame(df, "issue", lead, **TG.profile(prof))[0].empty, (prof, hh, lead))
+
+    def test_receipt_kind(self):
+        c = U("2026-12-14 10:00")
+        df = pd.DataFrame({"response_complete_utc": [U("2026-12-14 09:59"), U("2026-12-14 10:01"), pd.NaT, pd.NaT, pd.NaT, pd.NaT, U("2026-12-14 09:00")],
+                           "request_start_utc": [U("2026-12-14 09:58"), U("2026-12-14 10:00"), U("2026-12-14 10:00:01"), U("2026-12-14 09:00"), U("2026-12-14 09:00"), pd.NaT, U("2026-12-14 08:59")],
+                           "receipt_not_after_utc": [pd.NaT, pd.NaT, pd.NaT, U("2026-12-14 09:20"), U("2026-12-14 10:20"), pd.NaT, U("2026-12-14 12:00")]})
+        bench = TG.classify(df, c, "receipt"); strict = TG.classify(df, c, "receipt", strict=True)
+        self.assertEqual(bench.tolist(), [TG.PASS, TG.BLOCK, TG.BLOCK, TG.PASS, TG.UNKNOWN, TG.UNKNOWN, TG.PASS])   # recorded receipt wins over a bound (last row)
+        self.assertEqual(strict.tolist(), [TG.PASS, TG.BLOCK, TG.BLOCK, TG.UNKNOWN, TG.UNKNOWN, TG.UNKNOWN, TG.PASS])
+        self.assertEqual(TG.receipt_estimated(df, c).tolist(), [False, False, False, True, False, False, False])
+        self.assertEqual(TG.classify(df[["response_complete_utc"]], c, "receipt").tolist(), TG.classify(df, c, "received").tolist())   # without bounds: same as 'received'
+        with self.assertRaises(ValueError): TG.known_at(df, "receipt")
+
+
 if __name__ == "__main__": unittest.main()

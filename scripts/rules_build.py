@@ -9,7 +9,10 @@ Hand-written set = the frozen rules-v3 copy (sites/bright/rules_v3.yaml; the liv
   forecast [--rules FILE [--baseline FILE]]  with --rules (a file in sites/bright/): the CANDIDATE test, run once by hand: the frozen rules_v3.yaml, the baseline (default rules.yaml) and the candidate, all scored with the real rules code (score_day) on the same inputs and days, each labelled with the version tag in its file -> a new folder data/rules_build/forecast_test/<candidate tag>_<date>[_2..] (never overwritten). The decision compares candidate vs baseline (the frozen-set forecast test below is not touched).
   forecast --windows [--rules FILE]  the seasonal flying-window test (TODO 22), run once by hand: live rules (default rules.yaml) scored with window arms a fixed, b seasonal, c seasonal with summer fixed -> data/flying_window/test/report.md. Does not change how the fixed window is scored.
   forecast  report only: the frozen new set and the hand-written set scored on FORECAST inputs (hist = main, decides; Single Runs time-gated = secondary), plus the forecast-vs-BARRA scale check -> data/rules_build/forecast_test/. Refits nothing.
-Usage: python scripts/rules_build.py days|build|test [--force]|forecast"""
+  forecast options (every forecast mode): --gate PROFILE  the Single Runs gate profile (receta.GATE_PROFILES: original (default), sensitivity, evening21);
+                   --out-dir DIR  write into a NEW folder DIR instead of the default one (refused if DIR exists; the saved originals are never rewritten).
+  ESTIMATED AVAILABILITY: every time-gated number rests on issue time + an ASSUMED publication delay (Single Runs data have no recorded receipt) and is labelled so.
+Usage: python scripts/rules_build.py days|build|test [--force]|forecast [...]"""
 import datetime as dt, hashlib, json, re, sys
 from pathlib import Path
 import numpy as np, pandas as pd
@@ -26,6 +29,8 @@ AUC_MIN, MIN_GOOD, MIN_BAD, MIN_PAST_ZERO = 0.65, 30, 30, 20
 SOFT_FLOOR = 0.35                  # a soft rule can pull a day down to Marginal (35%) but never to a no-go
 ZMLA_MIN_GAIN = 0.02               # a rule that needs mixing height (GFS only live) must beat the others by this much (mean over the two folds)
 BOOT_N, TEST_BOOT_N = 1000, 2000
+GATE = "original"                 # Single Runs gate profile (receta.GATE_PROFILES); set from --gate
+OUT_DIR = None                    # --out-dir: a new folder for this run's outputs
 
 # Inputs. better: low / high / data (the pooled build data choose the side; both years must then agree). step: the pilot-friendly rounding.
 # current: the live limit and zero_at; for launch wind and 850 hPa wind the data may tighten but never loosen zero_at past it.
@@ -577,7 +582,7 @@ def forecast():
     sec = {}; gate_txt = {}
     frames = single_run_frames(R, receta.MODELS_SINGLE_RUNS, FC_VARS)
     for lead, raw in sorted(frames.items()):
-        kept, st = TG.gate_frame(raw, "issue", lead); gate_txt[lead] = st
+        kept, st = TG.gate_frame(raw, "issue", lead, **TG.profile(GATE)); gate_txt[lead] = st
         kept = kept[kept["date"].isin(set(tr["date"]))]; _, dd = score_forecast_frame(kept, receta.MODELS_SINGLE_RUNS, R, rules, params, cfg)
         d = dd.merge(tr[["date", "best_km", "band"]], on="date"); d["lead"] = lead; sec[lead] = d
     sec_rows = {lead: (compare(d) if len(d) >= MIN_FC_DAYS else dict(days=len(d))) for lead, d in sec.items()}
@@ -603,7 +608,7 @@ def forecast():
 def write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, sec_rows, gate_txt, same):
     from pgforecast import receta
     f3 = lambda v: f"{v:+.3f}"; m = res["main"]; ma = res["main_all_days"]; bands = main_df["band"].value_counts().to_dict()
-    L = [receta.UNGATED_LABEL, "", "# Data-built XC rules vs hand-written rules, on FORECAST inputs", "",
+    L = [receta.UNGATED_LABEL, "", gate_label(), "", "# Data-built XC rules vs hand-written rules, on FORECAST inputs", "",
          f"Run {res['run_on']}. Report only: no live rule, rules.yaml, dashboard or Creo changed. Frozen limits (`data/rules_build/frozen_limits.json`) hash checked (97dc7ffa...c2a8); nothing refitted. "
          f"New set: {', '.join(e['name'] for e in rules)} (+ the fixed rain, CAPE and southerly-aloft no-go). Hand-written set: the frozen rules-v3 XC rules (`sites/bright/rules_v3.yaml`). "
          "Both are scored the scoreboard-A way: each model scored over the flying window, then the models averaged (gaps filled from the other models). No pilot names or IDs.", "",
@@ -620,7 +625,7 @@ def write_forecast_report(res, rules, params, main_df, moves, zeroed, sc, sec, s
          "", f"### Days the new set zeroes that someone flew {receta.XC_KM:.0f} km or more", "", f"New set: {len(zeroed)} of {res['flown_20_days']} such days. Hand-written set scores 0 on {res['old_zero_flown_20']} of them.", ""]
     if len(zeroed): L += ["| date | best km | hand-written % | new % |", "|---|---|---|---|"] + [f"| {r.date} | {r.best_km:.0f} | {r.xc_old:.0f} | {r.xc_new:.0f} |" for r in zeroed.itertuples()] + [""]
     L += ["## 2. SECONDARY (report only): time-gated day-ahead, Single Runs (00 UTC runs, 2026-04 onwards)", "",
-          f"GFS, ECMWF 0.25, ICON. A model's day counts only if every flying-window hour passes the time gate (known by 08:45 UTC on day D-N); a day with no model left is dropped. Fewer than {MIN_FC_DAYS} test days: \"too few days to score\". Does not decide anything.", ""]
+          f"GFS, ECMWF 0.25, ICON. A model's day counts only if every flying-window hour passes the time gate (profile `{GATE}`: {receta.gate_profile_text(GATE)}); a day with no model left is dropped. Fewer than {MIN_FC_DAYS} test days: \"too few days to score\". Does not decide anything.", ""]
     for lead in sorted(sec_rows):
         r = sec_rows[lead]; st = gate_txt[lead]
         L += [f"### Lead {lead} day{'s' if lead > 1 else ''} ahead", "", f"Days with forecasts {st['days_before']}, after the gate {st['days_after']}; model-days kept: " + ", ".join(f"{k} {a}/{b}" for k, (a, b) in st["models"].items()) + f". Test days with labels: {r['days']}.", ""]
@@ -687,7 +692,7 @@ def forecast_candidate(cand_file, base_file=V4_FILE):
     from pgforecast import receta, sourcetables as ST, timegate as TG
     from pgforecast.rules_config import load_rules
     files = {"ref": HANDWRITTEN, "base": base_file, "cand": cand_file}; vers = {k: load_rules("bright", file=f)["version"] for k, f in files.items()}; cand_ver = vers["cand"]
-    R = receta.site("bright"); CAND_OUT = new_run_dir(CAND_ROOT, cand_ver, dt.date.today().isoformat())
+    R = receta.site("bright"); CAND_OUT = OUT_DIR or new_run_dir(CAND_ROOT, cand_ver, dt.date.today().isoformat())
     ST.require_fresh("src_forecast_hist", "src_forecast_single", "src_flight_xcontest", "src_flight_igc")
     lab = label_days(R); lab = lab[lab["date"] >= TEST_FIRST]; lab["best_km"] = lab["best_km"].astype(float)
     tr = lab[lab["band"].isin(BANDS_USED)].dropna(subset=["best_km"]); tr_all = lab[lab["band"].isin(BANDS_USED) | lab["band"].isna()].dropna(subset=["best_km"])
@@ -695,7 +700,7 @@ def forecast_candidate(cand_file, base_file=V4_FILE):
     _, day_h = score_frame_files(hist, receta.MODELS_DAILY, R, files); main_df = day_h.merge(tr[["date", "best_km", "band"]], on="date")
     sec = {}; gate_txt = {}
     for lead, raw in sorted(single_run_frames(R, receta.MODELS_SINGLE_RUNS, FC_VARS).items()):
-        kept, st = TG.gate_frame(raw, "issue", lead); gate_txt[lead] = st; kept = kept[kept["date"].isin(set(tr["date"]))]
+        kept, st = TG.gate_frame(raw, "issue", lead, **TG.profile(GATE)); gate_txt[lead] = st; kept = kept[kept["date"].isin(set(tr["date"]))]
         _, dd = score_frame_files(kept, receta.MODELS_SINGLE_RUNS, R, files); sec[lead] = dd.merge(tr[["date", "best_km", "band"]], on="date")
     sets = {"main": main_df, **{f"lead{k}": v for k, v in sec.items()}}; res = {}
     for k, d in sets.items():
@@ -721,7 +726,7 @@ def write_candidate_report(out, gate_txt, sets, out_dir):
     f3 = lambda v: f"{v:+.3f}"; res = out["results"]; names = dict(main="MAIN (information only): short-lead archive, 2024-2026, not time-gated", lead1="Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)", lead2="Time-gated, Single Runs, lead 2 days (information only)")
     tg = lambda k: f"{out[k]} (`{out[k + '_file'] if k != 'base' else out['base_file']}`)"
     ref, base, cand = out["ref"], out["base"], out["candidate"]
-    L = [f"# Rules forecast test: {ref} (reference) vs {base} (baseline) vs {cand} (candidate)", "",
+    L = [gate_label(), "", f"Time gate profile `{GATE}`: {receta.gate_profile_text(GATE)}.", "", f"# Rules forecast test: {ref} (reference) vs {base} (baseline) vs {cand} (candidate)", "",
          f"Run {out['run_on']}, once. Reference `sites/bright/{out['ref_file']}` ({ref}), baseline `sites/bright/{out['base_file']}` ({base}), candidate `sites/bright/{out['file']}` ({cand}). Nothing goes live. All three sets are scored with the real rules code (`score_day`) on exactly the inputs and days of the rules-v4 forecast test "
          "(`scripts/rules_build.py forecast`: Receta day labels 2024-2026, complete months, tandems and Bright Open days out, same gap filling, same models, same time gate). Each model is scored over the flying window, then the models are averaged and rounded, as the dashboard does. "
          "Rank correlation = Spearman, XC % against best distance; 95% range from 2000 resamples of whole ISO weeks.", "",
@@ -793,7 +798,7 @@ def forecast_windows(rules_file="rules.yaml"):
     for lead in sorted(raws["a"]):
         per = {}; gate_txt[lead] = {}
         for arm in WIN_ARMS:
-            kept, st = TG.gate_frame(raws[arm][lead], "issue", lead); gate_txt[lead][arm] = st; per[arm] = kept[kept["date"].isin(set(tr["date"]))]
+            kept, st = TG.gate_frame(raws[arm][lead], "issue", lead, **TG.profile(GATE)); gate_txt[lead][arm] = st; per[arm] = kept[kept["date"].isin(set(tr["date"]))]
         run(f"lead{lead}", per, receta.MODELS_SINGLE_RUNS)
     res = {}
     for k, d in sets.items():
@@ -811,7 +816,8 @@ def forecast_windows(rules_file="rules.yaml"):
 def write_window_report(out, gate_txt, sets):
     f3 = lambda v: f"{v:+.3f}"; res = out["results"]
     names = dict(lead1="Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)", lead2="Time-gated, Single Runs, lead 2 days (information only)", main="Short-lead archive (hist), 2024-2026, not time-gated (information only)")
-    L = ["# Seasonal flying window test (TODO 22)", "",
+    from pgforecast import receta
+    L = [gate_label(), "", f"Time gate profile `{GATE}`: {receta.gate_profile_text(GATE)}.", "", "# Seasonal flying window test (TODO 22)", "",
          f"Run {out['run_on']}, once. Live rules `rules.yaml` (version tag {out['rules']}), scored with `score_day` on the inputs and days of the rules forecast test (`scripts/rules_build.py forecast`: Receta day labels 2024-2026, complete months, tandems and Bright Open days out, same gap filling, same models, same time gate). "
          "Each model is scored over that arm's window, then the models are averaged and rounded. Rank correlation = Spearman, XC % against best distance; 95% range from 2000 resamples of whole ISO weeks. Nothing goes live.", "",
          "Arms: **a** fixed 11:00-16:00; **b** seasonal as configured (summer 10-20, autumn 11-16, winter 12-14, spring 11-17); **c** seasonal with summer kept at 11:00-16:00 (so c differs from a only in winter and spring).", "",
@@ -838,8 +844,27 @@ def write_window_report(out, gate_txt, sets):
     (WIN_OUT / "report.md").write_text("\n".join(L) + "\n"); print("\n".join(L))
 
 
+def gate_label():
+    """The first line of every report with time-gated Single Runs numbers: estimated availability (+ the sensitivity label for a non-original profile)."""
+    from pgforecast import receta
+    return receta.ESTIMATED_AVAILABILITY_LABEL + ("" if GATE == "original" else " " + receta.SENSITIVITY_LABEL)
+
+
+def set_options(a):
+    """--gate and --out-dir for the forecast modes. --out-dir must not exist (created here); it replaces the default output folder of the chosen mode."""
+    global GATE, OUT_DIR, FC_OUT, WIN_OUT
+    from pgforecast import receta
+    if "--gate" in a:
+        GATE = a[a.index("--gate") + 1]
+        if GATE not in receta.GATE_PROFILES: sys.exit(f"--gate must be one of {sorted(receta.GATE_PROFILES)}")
+    if "--out-dir" in a:
+        OUT_DIR = Path(a[a.index("--out-dir") + 1]).resolve(); OUT_DIR.mkdir(parents=True, exist_ok=False); FC_OUT = WIN_OUT = OUT_DIR
+    elif GATE != "original": sys.exit("--gate other than original needs --out-dir (a new folder), so no saved benchmark is overwritten")
+
+
 if __name__ == "__main__":
     a = sys.argv[1:]; stage = a[0] if a else ""
+    if stage == "forecast": set_options(a)
     if stage == "days": make_days()
     elif stage == "build": build()
     elif stage == "test": test(force="--force" in a)

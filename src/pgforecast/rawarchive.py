@@ -28,6 +28,11 @@ SCHEMA VERSIONS  1 = the original Stage 1 layout (no explicit location IDs: entr
   `schema_version` (default 1 so the Stage 1 behaviour and tests are unchanged); the local collector script passes CURRENT_SCHEMA_VERSION (2).
   3 = Stage 3 (2026-12-07, local, not deployed): written ONLY by archivestore.py (unique id, journal, checksums, recovery; its docstring is the schema addendum). Same model
   records as version 2 plus `sha256` on every body block, and top-level `archive_id` and `collection`. read_record refuses version 3: use archivestore.read_verified.
+M4 Batch C (TODO 39, 2026-12-14; local, not deployed): metadata_source.flags gains `metadata_stale` (the last log.csv row matching latest.json is older than
+receta.METADATA_STALE_H at the collection's first clock reading) and `metadata_age_unknown` (a record exists but no log row matches, so its age cannot be established); both are
+labels only (a run label is never evidence of identity or freshness: release.py). An attempt that ends in an exception keeps the first 100 characters of the exception text in
+error_text (before: the type only). Observed, not documented by the provider (live run 2026-12-06): end_hour is INCLUSIVE (169 hours for 168 requested) and a timezone=UTC
+request is answered with timezone 'GMT' (offset 0); END_NOTE records both. confirmed_issue_time_utc stays null (no run-specific source: TODO 25 Stage 6).
 Not here: alignment of returned points with requested points and completeness classes (Stage 2, closed 2026-12-07: rawalign.py, covmonitor.py; read-only on these files); unique ids,
 checksums, verification and recovery (Stage 3: archivestore.py)."""
 import csv, datetime as dt, gzip, hashlib, json, os, time
@@ -46,7 +51,8 @@ PROVIDER = "open-meteo"
 COVERAGE_DAYS = 7
 END_NOTE = ("Open-Meteo's documentation (open-meteo.com/en/docs, read 2026-12-06) gives the format yyyy-mm-ddThh:mm but does NOT state whether end_hour is inclusive, "
             "nor in which timezone start_hour/end_hour are read. end_hour_sent is therefore the first hour AFTER the wanted interval and timezone=UTC is sent, so an exclusive end "
-            "gives exactly hours_required hours and an inclusive end gives one extra hour (never fewer). Unverified until a live response is examined.")
+            "gives exactly hours_required hours and an inclusive end gives one extra hour (never fewer). Observed in one live response (2026-12-06, not documented by the provider): "
+            "end_hour is INCLUSIVE (169 hours returned for 168 requested) and the response labels timezone=UTC as 'GMT' with offset 0.")
 CHECK_FIELDS = ("run_init_utc", "available_utc", "status")
 CHECK_BASIS = ("latest.json has no check time. matching_log_row_utc is set only when the last log.csv row for the product equals the latest.json record in every field it has "
                "(run_init_utc, available_utc, status). It shows that a logged check saw the same values at that time; it does not confirm when this latest.json was retrieved "
@@ -115,9 +121,11 @@ def coverage_interval(now, tz_name, days=COVERAGE_DAYS):
 
 
 # ---- metadata (reported run) ----
-def reported_run_times(model, latest, log_rows):
+def reported_run_times(model, latest, log_rows, now=None):
     """Reported init / availability / check time for one model from model_runs/latest.json (+ log.csv for the check time), each with its provenance.
-    Returns (timestamps dict, metadata_source dict). Missing, malformed or unparsable metadata gives nulls and a problem note; nothing is invented."""
+    Returns (timestamps dict, metadata_source dict). Missing, malformed or unparsable metadata gives nulls and a problem note; nothing is invented.
+    now (aware UTC, the collection's first clock reading): when given, a record older than receta.METADATA_STALE_H (by its last matching log row) is flagged metadata_stale and a
+    record whose age cannot be established metadata_age_unknown (labels only; nothing is dropped)."""
     pid = PRODUCT_IDS.get(model); problems = []; flags = []
     rec = latest.get(pid) if isinstance(latest, dict) and pid else None
     src = {"file": "model_runs/latest.json", "product_id": pid, "record": rec, "problems": problems, "flags": flags}
@@ -140,6 +148,10 @@ def reported_run_times(model, latest, log_rows):
         def present(v): return isinstance(v, str) and v.strip() != ""      # Stage 4 (Decision 6): an empty string is no value, so two empty fields never "match"
         if t and all(present(rec.get(k)) and last.get(k) == rec[k] for k in CHECK_FIELDS):      # all three present (non-empty) in BOTH and equal
             checked.update(matching_log_row_utc=utc_str(t), source="model_runs/log.csv: the LAST row for this product equals latest.json in " + ", ".join(CHECK_FIELDS) + " (minute precision)")
+    if now is not None and isinstance(rec, dict):
+        seen = parse_utc(checked["matching_log_row_utc"])
+        if seen is None: flags.append("metadata_age_unknown")
+        elif now - seen > dt.timedelta(hours=receta.METADATA_STALE_H): flags.append("metadata_stale")
     return ({"reported_init_time": init, "reported_availability_time": avail, "metadata_checked": checked}, src)
 
 
@@ -250,7 +262,7 @@ def fetch_model_raw(model, pts, keys, get, sleep, clock, cov, ids=None, on_attem
                 else: entry["error_type"] = "ValueError"
             else: entry["outcome"] = "http_error"; entry["error_text"] = str(r.text)[:MAX_ERROR_TEXT]
         except (requests.RequestException, ValueError, KeyError, TypeError) as e:
-            entry["failure_utc"] = utc_str(clock()); entry["outcome"] = "exception"; entry["error_type"] = type(e).__name__
+            entry["failure_utc"] = utc_str(clock()); entry["outcome"] = "exception"; entry["error_type"] = type(e).__name__; entry["error_text"] = str(e)[:MAX_ERROR_TEXT] or None
         if on_attempt is not None: on_attempt(entry)
         if not retry: break
         if n < 4: sleep(10 * n)
@@ -265,10 +277,10 @@ def build_record(site, pts, keys, models, get, sleep, clock, latest, log_rows, t
     so retries and later models cannot drift if the clock passes local midnight."""
     if schema_version not in SUPPORTED_VERSIONS: raise ValueError(f"unsupported schema version {schema_version}")
     ids = pointids.ids_for(keys) if schema_version == 2 else None          # raises before any request if a point has no registered ID
-    cov = coverage_interval(clock(), tz); out = {}
+    first = clock(); cov = coverage_interval(first, tz); out = {}
     for m in models:
         rec = fetch_model_raw(m, pts, keys, get, sleep, clock, cov, ids)
-        rep, src = reported_run_times(m, latest, log_rows)
+        rep, src = reported_run_times(m, latest, log_rows, now=first)
         used = next((a for a in rec["attempts"] if rec["response"] and a["attempt"] == rec["response"]["attempt"]), None)
         rec["timestamps"] = {"confirmed_issue_time_utc": None, "confirmed_issue_time_note": CONFIRMED_NOTE, **rep,
                              "request_start_utc": used["request_start_utc"] if used else None, "response_complete_utc": used["response_complete_utc"] if used else None}

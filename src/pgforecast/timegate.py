@@ -15,16 +15,22 @@ When a row counts as known (kind):
   'received' src_forecast_archive rows (Stage 4): response_complete_utc, the time the whole response had been received (exact, microsecond precision, no publish delay added). Known only
             for stage archives; NULL (historical files record only the request start) = can't tell. Passing means "was received at or before the cut-off": availability, NOT a confirmed
             lead time and NOT proof that an operational prediction at that cut-off could have used it. A response completed after the cut-off is 'would block'. Never use retrieved_at_utc (rounded).
+  'receipt' (M4 Batch C, TODO 38) archive rows by RECEIPT: response_complete_utc when recorded (confirmed, exact: pass / would block, as 'received'); otherwise request_start_utc
+            is a certain lower bound (after the cut-off: would block) and receipt_not_after_utc an ESTIMATED upper bound (a validated Git commit time, release.git_receipt_bounds;
+            never an exact receipt): at or before the cut-off it passes in benchmark mode and is marked as resting on an estimate (receipt_estimated), in strict mode (strict=True,
+            the operational rule) it is can't tell. No bound: can't tell. Same rule as timeprov.TIMEGATE_KINDS['receipt'].
   'none'    rows with no issue time (src_forecast_hist; archive rows with a NULL issue time): can't tell.
   'event'   observations and flights: valid_time_utc.
   'barra'   BARRA-C2: the end of the hourly mean (stamps at HH:30 are mid-hour, so + 30 min; a stamp on the hour is taken as it is).
+CUT-OFFS: day_ahead_cutoffs gives 08:45 UTC on D-N (receta.cutoff_day_ahead, the original cut-off) or, with at='HH:MM', that Victorian local clock time on D-N (daylight saving
+from the zone rules; receta.cutoff_local). PROFILES (receta.GATE_PROFILES): profile(name) -> the delays and cut-off of a named gate, so a report can say which it used.
 Needs pandas (laptop only)."""
 import pandas as pd
 from pgforecast import receta
 
 PASS, BLOCK, UNKNOWN = "pass", "would block", "can't tell"
 GROUPS = (PASS, BLOCK, UNKNOWN)
-KINDS = ("issue", "prev", "none", "event", "barra", "received")
+KINDS = ("issue", "prev", "none", "event", "barra", "received", "receipt")
 
 
 def _utc(s):
@@ -45,6 +51,7 @@ def known_at(df, kind, delays=None):
         return _utc(df["valid_time_utc"]) - pd.to_timedelta(df["lead_days"].astype(float) * 24, unit="h") + _delay(df["model"], delays), False
     if kind == "received":
         return _utc(df["response_complete_utc"]), True
+    if kind == "receipt": raise ValueError("kind 'receipt' mixes exact receipts and estimated bounds: use classify (it has no single known-at time)")
     if kind == "none":
         return pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]"), True
     if kind == "event":
@@ -54,10 +61,36 @@ def known_at(df, kind, delays=None):
     raise ValueError(f"unknown kind {kind!r} (one of {KINDS})")
 
 
-def classify(df, cutoff, kind, delays=None):
-    """One group per row (Series of 'pass' / 'would block' / "can't tell"). cutoff: one time or a Series aligned with df (UTC, aware or naive-as-UTC)."""
+def _cut(cutoff):
+    return _utc(cutoff) if isinstance(cutoff, pd.Series) else pd.Timestamp(cutoff).tz_localize("UTC") if pd.Timestamp(cutoff).tzinfo is None else pd.Timestamp(cutoff).tz_convert("UTC")
+
+
+def _opt(df, col):
+    return _utc(df[col]) if col in df.columns else pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns, UTC]")
+
+
+def _receipt(df, c, strict):
+    """(groups, rests_on_estimate) for kind 'receipt'."""
+    r, s, b = _opt(df, "response_complete_utc"), _opt(df, "request_start_utc"), _opt(df, "receipt_not_after_utc")
+    out = pd.Series(UNKNOWN, index=df.index, dtype=object); est = pd.Series(False, index=df.index)
+    have = r.notna(); out[have & (r <= c)] = PASS; out[have & (r > c)] = BLOCK
+    late = ~have & s.notna() & (s > c); out[late] = BLOCK                                       # certain: the request began after the cut-off
+    bnd = ~have & ~late & b.notna() & (b <= c)
+    if not strict: out[bnd] = PASS; est[bnd] = True
+    return out, est
+
+
+def receipt_estimated(df, cutoff):
+    """For kind 'receipt' in benchmark mode: True where a row passes only on an ESTIMATED receipt bound (label such results 'estimated availability')."""
+    return _receipt(df, _cut(cutoff), strict=False)[1]
+
+
+def classify(df, cutoff, kind, delays=None, strict=False):
+    """One group per row (Series of 'pass' / 'would block' / "can't tell"). cutoff: one time or a Series aligned with df (UTC, aware or naive-as-UTC).
+    strict applies to kind 'receipt' only: True = only a recorded receipt passes (operational); False = an estimated receipt bound may pass (benchmark mode, labelled)."""
+    c = _cut(cutoff)
+    if kind == "receipt": return _receipt(df, c, strict)[0]
     t, exact = known_at(df, kind, delays)
-    c = _utc(cutoff) if isinstance(cutoff, pd.Series) else pd.Timestamp(cutoff).tz_localize("UTC") if pd.Timestamp(cutoff).tzinfo is None else pd.Timestamp(cutoff).tz_convert("UTC")
     out = pd.Series(UNKNOWN, index=df.index, dtype=object)
     known = t.notna()
     out[known & (t <= c)] = PASS
@@ -65,29 +98,38 @@ def classify(df, cutoff, kind, delays=None):
     return out
 
 
-def day_ahead_cutoffs(dates, lead):
-    """receta.cutoff_day_ahead for a Series of local target dates ('YYYY-MM-DD') and a lead (number or aligned Series): 08:45 UTC on day D - lead."""
+def profile(name):
+    """The keyword arguments (delays, at) of a named gate profile (receta.GATE_PROFILES) for gate_frame / model_day_filter / day_ahead_cutoffs."""
+    p = receta.GATE_PROFILES[name]; return dict(delays=p["delays"], at=p["cutoff_local"])
+
+
+def day_ahead_cutoffs(dates, lead, at=None):
+    """Cut-offs for a Series of local target dates ('YYYY-MM-DD') and a lead (number or aligned Series). at=None: receta.cutoff_day_ahead, 08:45 UTC on day D - lead (the original).
+    at='HH:MM': that Victorian local clock time on day D - lead (receta.cutoff_local; the UTC instant follows the daylight-saving rules of that date)."""
+    if at is not None:
+        tz = receta.site().timezone; leads = lead if isinstance(lead, pd.Series) else pd.Series(lead, index=dates.index)
+        return pd.Series([pd.Timestamp(receta.cutoff_local(d, int(n), at, tz)) for d, n in zip(dates, leads)], index=dates.index, dtype="datetime64[ns, UTC]")
     t = receta.JOB_EVENING_UTC
     d = pd.to_datetime(dates) - pd.to_timedelta(lead if isinstance(lead, pd.Series) else pd.Series(lead, index=dates.index), unit="D")
     return (d + pd.Timedelta(hours=t.hour, minutes=t.minute)).dt.tz_localize("UTC")
 
 
-def model_day_filter(df, kind, lead, day_col="date", delays=None):
+def model_day_filter(df, kind, lead, day_col="date", delays=None, at=None):
     """The walk-forward test side's rule: a model's rows for a day are kept only if EVERY row of that model-day (the flying-window hours) passes the day-ahead
     cut-off for `lead`; otherwise the model is left out for that day. df needs `model`, a local-date column (`day_col`) and what `kind` needs (issue_time_utc, or
     valid_time_utc and lead_days). Returns (keep: boolean Series aligned to df, ok: Series indexed by (date, model) with True where the model-day passes)."""
-    g = classify(df, day_ahead_cutoffs(df[day_col], lead), kind, delays)
+    g = classify(df, day_ahead_cutoffs(df[day_col], lead, at), kind, delays)
     ok = (g == PASS).groupby([df[day_col], df["model"]]).all()
     keep = pd.Series([bool(ok[(d, m)]) for d, m in zip(df[day_col], df["model"])], index=df.index) if len(df) else pd.Series(dtype=bool)
     return keep, ok
 
 
-def gate_frame(raw, kind, lead, delays=None):
+def gate_frame(raw, kind, lead, delays=None, at=None):
     """The test side of the walk-forward: `raw` = hourly rows with `model`, `date` (local), `time_utc` (naive UTC valid hour) and, for kind 'issue', `issue_time_utc`.
     Returns (kept, stats): `kept` = the rows of model-days that fully pass (same row order and columns; a model failing on one hour is left out for that day; a day with
     no model left has no rows), stats = dict(days_before, days_after, models={model: (model-days kept, model-days)})."""
     d = raw.copy(); d["valid_time_utc"] = d["time_utc"].dt.tz_localize("UTC"); d["lead_days"] = lead
-    keep, ok = model_day_filter(d, kind, lead, delays=delays)
+    keep, ok = model_day_filter(d, kind, lead, delays=delays, at=at)
     kept = raw[keep.to_numpy()]
     models = {m: (int(ok.xs(m, level="model").sum()), int(len(ok.xs(m, level="model")))) for m in sorted(ok.index.get_level_values("model").unique())} if len(ok) else {}
     return kept, dict(days_before=int(raw["date"].nunique()), days_after=int(kept["date"].nunique()), models=models)

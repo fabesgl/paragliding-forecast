@@ -12,8 +12,13 @@ as it was issued 1 and 2 days ahead, add the week, retrain, move on. The rules a
   that model-day passes the gate (known by 08:45 UTC on day D-N, see timegate.py); otherwise that model is left out for that day, and a day with no model left is dropped.
   Part A (Single Runs, issue time known) is gated. Part B (Previous Runs) has no issue time, so every Part B day is dropped by the gate ("too few days to score"); its ungated
   numbers are still shown, labelled "Inputs not time-gated: a benchmark, not a measure of day-ahead skill." A lead (or part) with fewer than 30 test days gets no number.
+ESTIMATED AVAILABILITY: the gate's "known by" times are issue time + an ASSUMED publication delay (no recorded receipt exists for Single Runs data, which were downloaded after the
+fact); every gated number is labelled so (receta.ESTIMATED_AVAILABILITY_LABEL).
 Options: --embargo-days N   train only on days at least N days before the week (a check on labels that reach the archive late: flights are uploaded days after the day);
-         --out NAME         write data/creo/NAME.md instead of walkforward.md.
+         --out NAME         write data/creo/NAME.md instead of walkforward.md;
+         --gate PROFILE     the Part A gate profile (receta.GATE_PROFILES: original (default) = receta.PUBLISH_DELAY_H at 08:45 UTC on D-N; sensitivity = the provisional
+                            conservative delays at the same cut-off; evening21 = the provisional delays at 21:00 Victorian local on D-N). Part B is unchanged;
+         --out-dir DIR      write DIR/report.md, DIR/days_A.csv (Part A test rows) and DIR/gate_A.json into a NEW folder (refused if DIR exists).
 Usage: python scripts/creo_walkforward.py [options]      Writes data/creo/walkforward.md"""
 import glob, importlib.util, json, sqlite3, sys
 from pathlib import Path
@@ -28,6 +33,8 @@ opt = lambda n, d: args[args.index(n) + 1] if n in args else d
 MIN_DAYS_SCORE = 30          # fewer test days than this: no number (the same threshold as creo_review.py MIN_DAYS_RANGE)
 UNGATED = receta.UNGATED_LABEL
 START = "2025-12-01"; MIN_TRAIN_DAYS = 300; EMBARGO = int(opt("--embargo-days", "0")); OUTNAME = opt("--out", "walkforward")
+GATE = opt("--gate", "original"); OUT_DIR = opt("--out-dir", None)
+if GATE not in receta.GATE_PROFILES: sys.exit(f"--gate must be one of {sorted(receta.GATE_PROFILES)}")
 COLS = list(dict.fromkeys(M.VARS + CT.EXTRA))
 SR_MODELS = receta.MODELS_SINGLE_RUNS
 BLANK_B = ["wind_speed_850hPa", "wind_direction_850hPa", "wind_speed_700hPa", "wind_direction_700hPa", "cloud_cover_low", "cloud_cover_mid", "cloud_cover_high", "boundary_layer_height"]   # not in the Previous Runs API
@@ -53,11 +60,11 @@ def previous_run_frames():
     return out
 
 
-def gate_frames(frames, kind):
+def gate_frames(frames, kind, profile="original"):
     """Apply the time gate to the test inputs: {lead: raw table} -> ({lead: table with only the model-days that fully pass}, {lead: stats}). kind: 'issue' (Single Runs) or 'prev'.
-    The logic is timegate.gate_frame (tested on made-up rows)."""
+    profile: a receta.GATE_PROFILES name (delays and cut-off). The logic is timegate.gate_frame (tested on made-up rows)."""
     out, stats = {}, {}
-    for lead, raw in frames.items(): out[lead], stats[lead] = TG.gate_frame(raw, kind, lead)
+    for lead, raw in frames.items(): out[lead], stats[lead] = TG.gate_frame(raw, kind, lead, **TG.profile(profile))
     return out, stats
 
 
@@ -108,19 +115,20 @@ def gate_text(stats):
 
 def main():
     lab, _, _ = M.labels(); lab["free"] = [int(R.is_free_day(d)) for d in lab["date"]]
-    L = ["# Creo walk-forward test (report only)", "", f"Made {pd.Timestamp.now():%Y-%m-%d}. See the docstring of `scripts/creo_walkforward.py`. Every week from {START}: train on the days before the week, predict that week from forecasts issued 1 and 2 days ahead, retrain.",
+    if OUT_DIR: Path(OUT_DIR).mkdir(parents=True, exist_ok=False)                             # a NEW folder: never overwrite a saved benchmark
+    L = [receta.ESTIMATED_AVAILABILITY_LABEL + (" " + receta.SENSITIVITY_LABEL if GATE != "original" else ""), "", "# Creo walk-forward test (report only)", "", f"Made {pd.Timestamp.now():%Y-%m-%d}. See the docstring of `scripts/creo_walkforward.py`. Every week from {START}: train on the days before the week, predict that week from forecasts issued 1 and 2 days ahead, retrain.",
          "Training uses the short-lead archive's features (the same recipe as the shadow-mode model); only the test inputs are day-ahead forecasts. Rank correlation with the day's best distance; difference = Creo minus rules; the 95% range resamples whole days.",
-         f"**Time gate on the test inputs** (rule: rows the gate marks \"can't tell\" or \"would block\" may be used for training and for benchmarks labelled as such, never as test inputs for a number that claims day-ahead skill): a model's rows for a day are used only if every flying-window hour passes (known by 08:45 UTC on day D-N; ECMWF {receta.PUBLISH_DELAY_H['ecmwf_ifs025']} h, GFS {receta.PUBLISH_DELAY_H['gfs_seamless']} h, ICON {receta.PUBLISH_DELAY_H['icon_seamless']} h after run start); a day with no model left is dropped. The training side is not gated. A part or lead with fewer than {MIN_DAYS_SCORE} test days gets no number.", ""]
+         f"**Time gate on the test inputs** (rule: rows the gate marks \"can't tell\" or \"would block\" may be used for training and for benchmarks labelled as such, never as test inputs for a number that claims day-ahead skill): a model's rows for a day are used only if every flying-window hour passes (Part A gate profile `{GATE}`: {receta.gate_profile_text(GATE)}); a day with no model left is dropped. The training side is not gated. A part or lead with fewer than {MIN_DAYS_SCORE} test days gets no number.", ""]
     parts = []
     sr = single_run_frames()
     if sr:
-        sr_g, st_a = gate_frames(sr, "issue")
+        sr_g, st_a = gate_frames(sr, "issue", GATE)
         train = CT.dataset()[0]; feats = CT.FEATURES; test = test_table(sr_g, (), lab); res, fits = walk(train, test, feats)
         parts.append(("A. Single Runs API (full variables), from April 2026. Test inputs time-gated (the headline)", res, fits, train, gate_text(st_a) + "\n\nGFS, ECMWF 0.25, ICON; all variables incl. 850 and 700 hPa winds, cloud cover, CAPE; boundary-layer height only from GFS (filled into ECMWF and ICON as the dashboard does).", "No scorable days yet (no complete month with downloaded forecasts)."))
     pr = previous_run_frames(); train_b = CT.dataset(CT.features_from_raw(CT.load_hist_raw(), BLANK_B))[0]
     feats_b = [c for c in CT.FEATURES if train_b[c].notna().any()]
     note_b = "GFS, ECMWF 0.25, ICON. NO 850/700 hPa winds, cloud cover or boundary-layer height: Creo is trained without them and the rules cannot score their 850 hPa wind rule, so BOTH are weaker than in Part A."
-    pr_g, st_b = gate_frames(pr, "prev")                                                       # no issue time on these rows: the gate can only vouch for the first hours of a day, never all six
+    pr_g, st_b = gate_frames(pr, "prev")                                                       # Part B: always the original profile (no issue time; delays cannot make it pass)                                                       # no issue time on these rows: the gate can only vouch for the first hours of a day, never all six
     test_g = test_table(pr_g, BLANK_B, lab) if all(len(f) for f in pr_g.values()) else pd.DataFrame(); res_g, fits_g = walk(train_b, test_g, feats_b)
     parts.append(("B. Previous Runs API (reduced variables), from December 2025. Test inputs time-gated", res_g, fits_g, train_b, gate_text(st_b) + "\n\n" + note_b,
                   "No test days left after the gate: too few days to score. (Previous Runs rows carry no run time, so Open-Meteo's \"predicted N x 24 hours before valid time\" only bounds when a row was known, and the gate cannot vouch for all six window hours.)"))
@@ -135,6 +143,12 @@ def main():
         L += ["## What the missing variables cost (same months, Part A vs the Part B benchmark)", "", f"{UNGATED} (the B row; the A row is time-gated)", "", SB.md_table(pd.DataFrame([dict(version="A: full variables, time-gated", **{k: v for k, v in row("", a).items() if k in ("days", "rules", "creo", "difference", "range_95")}),
               dict(version="B: reduced variables (benchmark, not time-gated)", **{k: v for k, v in row("", both[both["date"].isin(a["date"].unique())]).items() if k in ("days", "rules", "creo", "difference", "range_95")})]),
               {"rules": lambda v: f"{v:+.3f}", "creo": lambda v: f"{v:+.3f}", "difference": lambda v: f"{v:+.3f}"}), ""]
+    if OUT_DIR:
+        out = Path(OUT_DIR); (out / "report.md").write_text("\n".join(L))
+        a = parts[0][1] if parts and parts[0][0].startswith("A.") else pd.DataFrame()
+        (a[["date", "lead", "best_km", "xc_pct", "creo"]] if len(a) else pd.DataFrame(columns=["date", "lead", "best_km", "xc_pct", "creo"])).to_csv(out / "days_A.csv", index=False)
+        (out / "gate_A.json").write_text(json.dumps(dict(profile=GATE, text=receta.gate_profile_text(GATE), stats={str(k): v for k, v in (st_a if sr else {}).items()}), indent=1))
+        print("\n".join(L)); print(f"\nWritten: {out}"); return
     (CT.OUT / f"{OUTNAME}.md").write_text("\n".join(L)); print("\n".join(L)); print(f"\nWritten: {CT.OUT / (OUTNAME + '.md')}")
 
 

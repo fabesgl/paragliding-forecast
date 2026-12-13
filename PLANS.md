@@ -57,7 +57,15 @@ Research only; no new downloads, source replacement, architecture/validation met
 
 The GFS delay investigation is complete as reported; GitHub records an 8 h delay against the 7 h assumption, ECMWF's 00 UTC run was not returned at 08:46 UTC on 2 December, and ICON has returned stale runs. Historical gated scores depend on estimated availability; they are not proof of actual historical publication. Local sensitivity results are not independently reproduced. Preserve the old benchmarks and revisit the validation methodology after the source decision (TODO 26–27).
 
-The provisional update targets are 06:00/18:00 Victorian local releases and 09:00/21:00 refreshes only if newer model data is available. They, and the proposed uniform 9 h delay, are ON HOLD; existing daily schedule, sources, cutoffs and settings are unchanged. No final headline validation release has been selected. TODO 15 part 1 is complete; remaining parts are on hold. The separate ERA5 recent download was confirmed running by Fabian, not independently checked for completion or integrity. It was reported stalled on 2026-12-06; it most likely stopped at the 2026-12-02 laptop shutdown and was not restarted (investigation closed 2026-12-12, TODO 24, `design/data_foundation.md` D2).
+**M4 Batch C, approved and implemented locally (2026-12-14; DECISIONS 2026-12-14; NOT deployed; TODO 25, 26, 38 and 39 stay open):**
+- Sources: the existing providers stay. BARRA-C2 stays, and NOAA GFS remains a complementary historical candidate. Provider validation stays open; no download or source change.
+- Schedule: 06:00 morning forecast, 09:00 refresh, 18:00 next-day forecast, 21:00 refresh (Victorian local); the headline day-ahead benchmark is at 21:00 on the day before. It is implemented and tested in `release.py` only, on received data: a refresh happens only when a model has new eligible data, and a changed run label alone is not new data. The daily job's schedule, sources, cut-offs and `PUBLISH_DELAY_H` are unchanged.
+- Gating: receipt-based gating with bounded historical receipt; coverage checked before selection; same-day data never qualify.
+- Run labels: labels are kept apart from run identity; changes under an unchanged label are detected by fingerprints; stale metadata is flagged.
+- Benchmarks: the gated benchmarks were rerun under provisional conservative delays (GFS 8.5 h, ECMWF 9 h, ICON 10.5 h) and at the 21:00 cut-off. Results are in BASELINE.md. The Creo gain and the v5 and window FAILs hold; "v4 worse than v3" does not.
+- Still open: provider validation (TODO 25); actual availability evidence and operational delays (TODO 26); receipt-gated benchmarks need receipts collected after deployment (TODO 38); confirmed run identity (TODO 39). The uniform 9 h delay was not adopted.
+
+TODO 15 part 1 is complete; remaining parts are on hold. The separate ERA5 recent download was confirmed running by Fabian, not independently checked for completion or integrity. It was reported stalled on 2026-12-06; it most likely stopped at the 2026-12-02 laptop shutdown and was not restarted (investigation closed 2026-12-12, TODO 24, `design/data_foundation.md` D2).
 
 ## 1. Raw data — Partly built
 
