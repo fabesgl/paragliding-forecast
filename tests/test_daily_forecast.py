@@ -34,3 +34,34 @@ class AllNullModel(unittest.TestCase):
         self.assertFalse(has([{"hourly": {"time": ["a"]}}]))                                   # no fields at all
         self.assertTrue(has(nulls + [{"hourly": {"time": ["a"], "wind_speed_10m_x": [None, 3.2]}}]))   # one real value is enough
         self.assertIn("has_values(res)", SRC); self.assertIn("treated as failed", SRC)
+
+
+class ModelRunsUnknown(unittest.TestCase):
+    """TODO 36: when the workflow's wait step failed, `model_runs/latest.json` is from an earlier run and must not even be read (it may be malformed)."""
+    def lifted(self):
+        body = ast.parse(SRC).body
+        i = next(k for k, n in enumerate(body) if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "mr")
+        j = next(k for k, n in enumerate(body) if k > i and isinstance(n, ast.Assign) and getattr(n.targets[0], "id", None) == "arch")      # the lines between are the model-run lookup
+        return compile(ast.Module(body[i:j], []), "daily_forecast.py", "exec")
+    def run_block(self, flag, latest_json):
+        import json, os
+        out = Path(tempfile.mkdtemp()); (out / "model_runs").mkdir()
+        if latest_json is not None: (out / "model_runs" / "latest.json").write_text(latest_json)
+        old = os.environ.pop("MODEL_RUNS_UNKNOWN", None)
+        try:
+            if flag is not None: os.environ["MODEL_RUNS_UNKNOWN"] = flag
+            ns = {"OUT": out, "os": os, "json": json}; exec(self.lifted(), ns); return ns["runs"]
+        finally:
+            os.environ.pop("MODEL_RUNS_UNKNOWN", None)
+            if old is not None: os.environ["MODEL_RUNS_UNKNOWN"] = old
+    def test_malformed_metadata_does_not_crash_when_the_flag_is_set(self):
+        for bad in ("{broken", "", "[1, 2", "\x00\x01"): self.assertEqual(self.run_block("true", bad), {}, repr(bad))
+        self.assertEqual(self.run_block("true", None), {})                                       # missing file: also {}
+    def test_valid_metadata_is_kept_when_the_flag_is_not_set(self):
+        good = '{"ncep_gfs025": {"run_init_utc": "2026-12-06T00:00Z"}}'
+        self.assertEqual(self.run_block("true", good), {})                                       # flag set: ignored even when valid
+        self.assertEqual(self.run_block("", good)["ncep_gfs025"]["run_init_utc"], "2026-12-06T00:00Z")     # the workflow passes "" when the wait step succeeded
+        self.assertEqual(self.run_block(None, good)["ncep_gfs025"]["run_init_utc"], "2026-12-06T00:00Z")
+        self.assertEqual(self.run_block(None, None), {})
+
+if __name__ == "__main__": unittest.main()

@@ -79,8 +79,8 @@ front_list = fronts.detect(_mh["time"], fronts.series(_mh, ok_models), cfg["rule
 print("fronts:", [(f["kind"], f["time"], f["strength"]) for f in front_list] or "none")
 # 1. archive the raw forecast (this is the real, honest forecast-by-lead record we train on later)
 mr = OUT/"model_runs"/"latest.json"
-runs = json.loads(mr.read_text()) if mr.exists() else {}       # which model run each forecast comes from (written by wait_for_models.py)
-if os.environ.get("MODEL_RUNS_UNKNOWN") == "true": runs = {}    # the workflow's wait step failed: latest.json is from an earlier run, so no run information is recorded
+if os.environ.get("MODEL_RUNS_UNKNOWN") == "true": runs = {}    # the workflow's wait step failed: latest.json is from an earlier run, so no run information is recorded (and the file is not read: it may be malformed)
+else: runs = json.loads(mr.read_text()) if mr.exists() else {}  # which model run each forecast comes from (written by wait_for_models.py)
 arch = OUT/"forecast_archive"; arch.mkdir(parents=True, exist_ok=True)
 with gzip.open(arch/f"{now:%Y-%m-%dT%H%MZ}.json.gz", "wt") as f:
     json.dump({"fetched_utc": now.isoformat(), "model_runs": runs, "models_ok": ok_models, "models_failed": failed_models, "fronts": front_list, "points": keys, "response": raw}, f, separators=(",", ":"))
