@@ -31,13 +31,27 @@ Display order only: this file shows progress and does not authorise any work, de
 - [x] Integrated regression, retrieval and failure-recovery testing (TODO 48; CLOSED 2026-12-13 after independent round 4 review; local Git checkpoint, not pushed, not deployed; 1,098 tests, 1,092 passed, 5 known failures outside Batch 2)
 
 ## M4. Validation and reactivation
-Agreed order (DECISIONS 2026-12-13): daylight-saving fix first, then weather source validation and forecast availability (TODO 25, 26, 39: time-gate assumptions and forecast availability and publication delay); the other steps keep their order and need their own approval. The list below is not reordered.
+Batches approved 2026-12-13 (DECISIONS 2026-12-13): one consolidated independent review per batch where practical; every item keeps its own approval gate; the list is display only and authorises nothing.
+
+**Batch A. Reliability and historical evidence (TODO 27, 36): CLOSED**
 - [x] Benchmark provenance (TODO 27; closed 2026-12-13 after independent review; reports and reproductions recorded in `design/benchmark_provenance.md`; two differences and four producer-unknown reports remain documented as unresolved; local commits, not deployed)
-- [ ] Time-gate assumptions
-- [ ] Daylight-saving fix
 - [x] Operational workflow failure isolation (TODO 36; closed 2026-12-13 after independent review; `daily.yml` steps isolated, replay scenarios A-K pass; local commits, NOT deployed; first real run after deployment approval)
+
+**Batch B. Daylight-saving correction (TODO 37): NEXT, not started**
+- [ ] Daylight-saving fix
+
+**Batch C. Weather source validation, forecast availability and timing integrity (TODO 25, 26, 38, 39)**
+- [ ] Time-gate assumptions
 - [ ] Forecast availability and publication delay
 - [ ] Time-gate integration
+
+**Batch D. Missing weather data and safety checks (TODO 28, deferred)**
+- [ ] Missing-data safety handling
+
+**Batch E. Deploy and verify the improved collection system (TODO 40)**
+- [ ] Deployment and verification (the M2 step "Approved deployment of the verified collection system")
+
+**Batch F. Flying-window validation and forecasting reactivation (TODO 30, 41)**
 - [ ] XC window validation
 - [ ] Approved reactivation
 
