@@ -317,3 +317,22 @@ Newest at the bottom. Add a line whenever we decide something. Format: date — 
     3. `build_source_tables.py --verify` crashes on the local database built 2026-12-01 (`src_forecast_archive` lacks the Stage 4 `source_id` column). No rebuild was made; the benchmarks did not need that table.
   - **Limitations:** `design/data_foundation.md` J6.
   - **Next action:** independent review of the package. Deployment (item 40) and reactivation (item 41) keep their own approvals.
+- 2026-12-14 — **M4 Batch C review corrections 1-6 implemented and locally tested; awaiting re-review. Nothing closed, pushed, deployed or reactivated (TODO 25, 26, 38, 39 stay open; provider validation stays open).** Scope: the six targeted corrections from the independent implementation review (Fabian's correction prompt, 2026-12-14). Local commit `ba3eaa7` (code, tests, SPEC, TODO, MILESTONES, `design/data_foundation.md` J7) and this documentation commit. Detail: `design/data_foundation.md` J7; review package `evaluations/m4_batch_c/independent_review_m4_batch_c_corrections.zip` (+ `.sha256`).
+  - **Corrections** (each reproduced on the pre-correction code and fixed: `results/defect_repro_before.json` / `_after.json` in the package):
+    1. Coverage: every registered point, every required variable (request minus coverage-register expectations) and every flying-window hour must hold a finite number before data are accepted (before: any window hour plus launch wind in 4 of 6 hours).
+    2. Leakage: a release sees only collections received by it; selection, comparison history, freshness, staleness and rejection counts use that subset (before: a later-received collection made data look 51 h old).
+    3. Timestamps: one rule, `receta.receipt_contradictions`, in `release`, `timegate` kind `receipt` and `timeprov` (adds receipt after its own bound; contradictory rows are can't tell, never pass or block).
+    4. Refresh: compared on the target day's window hours; new status `unknown` (no previous release state or not comparable); only `new` publishes a refresh (before: both cases published).
+    5. Run identity: `excludes_run` removed; labels and observed value changes are kept as observations only.
+    6. Integration: `release.archive_collections` reads through the Stage 4 readers and gate (`archivesrc`); `headline_select` always uses 21:00 local on D−1; a later day-ahead cut-off raises.
+  - **Evidence:**
+    - Existing archives (read only): the 105-file origin/main snapshot through the Stage 4 reader and gate (105 active; 93 bounds estimated, 12 unknown). The new reader gives identical fingerprints for all 315 file-model pairs. Strict mode selects nothing; benchmark mode 60/60 model-days on estimates; no leak. New rejections: 660 `missing_variable` (the 11 files of 2026-11-25 before the pressure-level variables were requested). Label-versus-data counts unchanged (REPORT_v2 C2).
+    - The live Stage 1 collection passes the Stage 4 gate, has full coverage and is rejected at 21:00 (receipts 21:50 local).
+    - Consolidated regression over the 17 affected test modules (517 tests): only the known `test_receta` publication-delay failure. `test_stage3` C19 and `test_stage4` C12 (protected files compared with HEAD) failed only before the commit and pass on `ba3eaa7`.
+    - No benchmark was rerun (none uses `release.py` or kind `receipt`); BASELINE.md, original reports, raw data, safety limits, scoring, the daily job, `PUBLISH_DELAY_H`, `daily.yml`, ERA5 (service inactive and disabled, working-tree edit unchanged) unchanged.
+  - **Remaining limitations and blockers:**
+    1. The coverage rule is stricter: a model lacking any required variable or value in the window is not selected (no partial use).
+    2. Daylight-saving handling of the headline path is tested on made-up data (both 2026/2027 changes); the archive period has no clock change.
+    3. Source-table schema blocker (unchanged, not rebuilt): `build_source_tables.py --verify` crashes on the local database built 2026-12-01 (`src_forecast_archive` lacks the Stage 4 `source_id` column); a rebuild needs its own approval. The corrections read archives directly through the Stage 4 readers and do not need that table.
+    4. Earlier limitations stand (J6): no benchmark is receipt-gated, Git bounds are estimates, identity is never confirmed, no live request.
+  - **Next action:** independent re-review of the corrections package. Deployment (item 40) and reactivation (item 41) keep their own approvals.
