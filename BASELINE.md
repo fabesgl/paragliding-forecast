@@ -1,5 +1,7 @@
 # BASELINE.md — key results on 2026-12-01 (three models: GFS, ECMWF, ICON; tag `baseline-2026-12-01`), then the earlier baseline
 
+Where each saved report here came from, which ones reproduce exactly and which were overwritten or have unknown provenance (TODO 27, 2026-12-13): `design/benchmark_provenance.md`. The numbers in this file are unchanged by that check.
+
 ## Since 2026-12-01: ACCESS-G removed from all use
 
 Same commands as below, rerun 2026-12-01 on `MODELS_DAILY` = GFS, ECMWF 0.25, ICON. The Creo model file is the old one for the live job (not retrained yet); the Creo tests below retrain inside the test, so they use three-model inputs. Only the short-lead (`hist`) archive had ACCESS-G (Jan 2024 to Jun 2025), so day-ahead scoreboard rows and Part A are unchanged.
