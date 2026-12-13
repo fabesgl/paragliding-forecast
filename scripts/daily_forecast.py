@@ -70,11 +70,12 @@ got = {m: fetch_model(m) for m in MODELS}
 ok_models = [m for m in MODELS if got[m]]; failed_models = [m for m in MODELS if not got[m]]
 if not ok_models: sys.exit("Open-Meteo unavailable after retries: every model failed")
 if failed_models: print("MODELS UNAVAILABLE this update:", failed_models, "- carrying on with", ok_models)
-# Models are merged by hour position, which is only right when they carry the same UTC offset label (a request is one offset; two requests either side of a clock change would differ): a model that
-# disagrees with the first is dropped for this update (printed), never merged on a guess.
+# Models are merged by hour position, which is only right when every model answered with the same UTC offset label AND exactly the same hourly time labels for every point (same dates, same length):
+# equal offsets alone do not prove it (a model can return another start day or length). A model that differs from the first is dropped for this update and reported (printed, listed as failed), never merged on a guess.
+def _time_labels(res): return [(p.get("utc_offset_seconds"), (p.get("hourly") or {}).get("time")) for p in res]
 for m in list(ok_models[1:]):
-    if [p.get("utc_offset_seconds") for p in got[m]] != [p.get("utc_offset_seconds") for p in got[ok_models[0]]]:
-        print(f"Open-Meteo {m}: UTC offset label differs from {ok_models[0]}'s - treated as failed"); ok_models.remove(m); failed_models.append(m)
+    if _time_labels(got[m]) != _time_labels(got[ok_models[0]]):
+        print(f"Open-Meteo {m}: UTC offset or hourly time labels differ from {ok_models[0]}'s (other dates, hours or points) - treated as failed, not merged"); ok_models.remove(m); failed_models.append(m)
 raw = [dict(got[ok_models[0]][i], hourly={"time": got[ok_models[0]][i]["hourly"]["time"]}) for i in range(len(keys))]      # one entry per point, all models merged
 for m in ok_models:
     for i in range(len(keys)): raw[i]["hourly"].update({k: v for k, v in got[m][i]["hourly"].items() if k != "time"})
