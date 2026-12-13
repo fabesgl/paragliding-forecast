@@ -37,10 +37,10 @@ Batches approved 2026-12-13 (DECISIONS 2026-12-13): one consolidated independent
 - [x] Benchmark provenance (TODO 27; closed 2026-12-13 after independent review; reports and reproductions recorded in `design/benchmark_provenance.md`; two differences and four producer-unknown reports remain documented as unresolved; local commits, not deployed)
 - [x] Operational workflow failure isolation (TODO 36; closed 2026-12-13 after independent review; `daily.yml` steps isolated, replay scenarios A-K pass; local commits, NOT deployed; first real run after deployment approval)
 
-**Batch B. Daylight-saving correction (TODO 37): NEXT, not started**
-- [ ] Daylight-saving fix
+**Batch B. Daylight-saving correction (TODO 37): CLOSED**
+- [x] Daylight-saving fix (TODO 37; closed 2026-12-13 after independent review of two packages; one Receta conversion used by the operational readers and the daily job, models merged only when their hourly time labels are identical; both 2027 clock changes tested; local commits, pushed to `m4-sync` only, NOT deployed; the first real crossing 2027-03-29 to 2027-04-04 is a post-deployment check)
 
-**Batch C. Weather source validation, forecast availability and timing integrity (TODO 25, 26, 38, 39)**
+**Batch C. Weather source validation, forecast availability and timing integrity (TODO 25, 26, 38, 39): NEXT, not started**
 - [ ] Time-gate assumptions
 - [ ] Forecast availability and publication delay
 - [ ] Time-gate integration
