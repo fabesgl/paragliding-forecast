@@ -1,6 +1,6 @@
 # Pilot logbook and integrated paragliding platform — design record
 
-Status: **product design approved by Fabian 2026-12-07. Documentation only. Nothing is designed in detail, built, deployed or activated.** Final product-scope decisions 14.2 to 14.5 (flight classification, flight sharing, commercial model and data contribution, XContest integration) were approved 2026-12-07 and supersede earlier wording below where marked. Technical selections and a staged development sequence were also approved 2026-12-07 (`design/pilot_logbook_architecture.md`; not implemented, not validated). The next action is in section 6.
+Status: **product design approved by Fabian 2026-12-07. Documentation only. Nothing is designed in detail, built, deployed or activated.** Final product-scope decisions 14.2 to 14.5 (flight classification, flight sharing, commercial model and data contribution, XContest integration) were approved 2026-12-07 and supersede earlier wording below where marked. Technical selections and a staged development sequence were also approved 2026-12-07 (`design/pilot_logbook_architecture.md`; not implemented, not validated). Stage 1 technical feasibility testing was run and **closed with conditions on 2026-12-13** (`design/pilot_logbook_architecture.md` section 10); its flight-processing and backup decisions are recorded in section 2.16 below. The next action is in section 6.
 
 This is an expansion of the long-term product vision. It does not change the current development direction (data foundation, TODO 25 research, acro evidence collection). **The logbook is developed independently of the forecasting engine** and of the current collection-integrity work.
 
@@ -128,7 +128,7 @@ Anonymous comparisons between pilots are a possible future feature. Not part of 
 ### 2.14 Data ownership — Approved; policies Conditional
 - Pilots can export their original IGC files, flight history, statistics and feedback. **Data export is part of the initial release** (decision 14.3).
 - Pilots can delete individual records or whole accounts.
-- **Conditional:** backup retention, deletion and trained-model data handling policies must be defined and transparent before release.
+- **Conditional:** backup retention, deletion and trained-model data handling policies must be defined and transparent before release. *(2026-12-13: backup retention approved as 7 daily, 4 weekly and 3 monthly, subject to privacy and legal review; orphan-file deletion only under an approved policy. See the architecture record, 10.5.)*
 - **Deleting a record does not promise to remove its influence from an already-trained model.** This must not be promised anywhere.
 
 ### 2.15 Integrated paragliding platform — Approved (vision); expansion Deferred
@@ -138,6 +138,15 @@ One application covering before, during and after flying, with one integrated us
 - Future expansion (Deferred): XCTrack-style navigation; variometer and flight instruments; GPS flight recording; route planning, waypoints and airspace warnings; direct transfer of recorded flights into the logbook.
 - Flight instruments and navigation need independent safety, offline-function and reliability validation before any release.
 - Intended hosting direction: self-hosted private infrastructure. Foundational architecture is approved (`design/pilot_logbook_architecture.md`, 2026-12-07). Technical selections were approved 2026-12-07 as directions subject to validation; detailed configuration and technical validation remain outstanding.
+
+### 2.16 Flight data handling and statistics (approved 2026-12-13, Stage 1 closure)
+- Original recordings and extension records are preserved at maximum fidelity, subject to privacy requirements.
+- Duplicate flights are detected by exact file hash, flight-record matching and track comparison; originals are kept, double-counting is prevented and **uncertain matches need the pilot's confirmation**. (Narrows open question 7; the matching thresholds are not yet approved.)
+- Demonstrably invalid measurements are excluded and counted, suspicious measurements are flagged, recording gaps stay as missing information. Nothing is deleted from the original.
+- Standard track distance is the WGS84 ellipsoidal horizontal track distance; three-dimensional distance and scored XC distance are kept separate.
+- Statistics show whether a value is recorded, calculated, estimated or externally derived, with calculation provenance; an unavailable measurement stays empty. Estimates such as cumulative gain, instantaneous speed and peak climb carry their smoothing basis.
+- XC and acro filtering methods are validated separately where appropriate. Analysis functions are modular and versioned.
+- Detail and evidence: `design/pilot_logbook_architecture.md` section 10.4.
 
 ## 3. Dependencies
 
@@ -168,10 +177,10 @@ Anonymous pilot comparisons; XCTrack-style navigation, variometer and instrument
 1. Exact wording of the 1–5 scales for the four XC ratings and the new launching-difficulty rating (the three acro scales are already defined in `design/acro_rules.md`).
 2. Whether launching difficulty needs a definition that separates wind strength, direction, terrain and crowding.
 3. Whether an officially authorised XContest integration exists (unverified) and its terms. Deferred until after the initial release.
-4. Detailed schema, deployment, backup frequency, retention and recovery targets, and technical validation of the selected technologies (directions approved 2026-12-07; see the architecture record).
+4. Detailed schema, deployment and technical validation of the selected technologies not exercised in Stage 1. *(Backup frequency, retention and the data-loss target were approved 2026-12-13; the recovery-time target, destinations and privacy review remain open. See the architecture record, sections 10 and 7.)*
 5. Privacy terms, applicable law, consent wording, minimum age, and the retention, deletion and trained-model policies.
 6. How hours entered by a pilot are reconciled with hours derived from imported flights (the double-counting rule).
-7. Duplicate-flight detection rule (same pilot, different devices or file formats).
+7. Duplicate-flight detection thresholds (same pilot, different devices or file formats). *(Method approved 2026-12-13: file hash, flight-record matching and track comparison, with pilot confirmation of uncertain matches; thresholds still to be approved with Stage 6.)*
 8. How a pilot's site-specific experience is recorded and used when interpreting ratings.
 9. Automatic classification method and its validation design for XC and acro flights.
 10. How the logbook's data would ever be admitted to training: coverage, selection bias, time-gating, and the separate approval step.
@@ -183,7 +192,7 @@ Anonymous pilot comparisons; XCTrack-style navigation, variometer and instrument
 
 ## 6. Next action
 
-Foundational architecture decisions and a second round of technical selections, deferred scope and a development sequence were approved 2026-12-07 and are recorded in `design/pilot_logbook_architecture.md` (not implemented, not technically validated). The next actionable task is **Stage 1 — technical feasibility testing and laptop resource assessment**. **Stage 1 is not authorised by the documentation record**; it needs Fabian's separate approval. No implementation before the staged plan is approved. See TODO 5 (cross-reference TODO 32).
+**Stage 1 (technical feasibility testing and laptop resource assessment) is closed with conditions (2026-12-13).** The conditions are carried to named stages in `design/pilot_logbook_architecture.md` section 10.8. Eight Stage 2 decisions were approved on 2026-12-13 (architecture record 11.5). The next actionable task is Fabian's approval of the finalised **proposed Stage 2** (independent repository and Docker infrastructure; architecture record section 11), which is **not authorised**. No implementation before Fabian approves it. See TODO 5 (cross-reference TODO 32).
 
 ## 7. Record
 
@@ -191,3 +200,5 @@ Foundational architecture decisions and a second round of technical selections, 
 - 2026-12-07 — foundational architecture decisions 1–15 approved; see `design/pilot_logbook_architecture.md`. Product decisions above are unchanged.
 - 2026-12-07 — technical selections, deferred scope and development sequence approved; recorded in `design/pilot_logbook_architecture.md`. Product decisions above are unchanged; the initial-scope exclusions in section 4 are additions, not removals. Documentation only; not committed.
 - 2026-12-07 — final product-scope decisions 14.2 (classification), 14.3 (sharing), 14.4 (commercial model and data contribution) and 14.5 (XContest) approved. They supersede the earlier wording on a free logbook as a condition of use, simultaneous XContest submission, and revocable sharing links in the initial scope. Other product decisions unchanged. Documentation only.
+- 2026-12-13 — Stage 1 closed with conditions; flight-data handling decisions added as section 2.16; open questions 4 and 7 narrowed; next action updated (section 6). Product decisions 1–15 and 14.2–14.5 unchanged. Documentation only; not committed.
+- 2026-12-13 — eight Stage 2 decisions approved (laptop build, private repository, Tailscale, public domain deferred, Python 3.14.11 in Docker, local test mail, backup stays in Stage 9, cleanup complete); recorded in `design/pilot_logbook_architecture.md` 11.5 and DECISIONS.md. Product decisions unchanged. Documentation only; not committed.

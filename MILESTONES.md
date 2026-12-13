@@ -48,3 +48,16 @@ Display order only: this file shows progress and does not authorise any work, de
 ## M6. Acro rules
 - [ ] Acro baseline
 - [ ] Acro evidence
+
+## M7. Pilot logbook (display order only; Stage 2 is proposed and NOT authorised)
+- [x] Stage 1: technical feasibility and laptop resource assessment (CLOSED WITH CONDITIONS 2026-12-13; laptop and synthetic data only; conditions C1-C17 carried to later stages; `design/pilot_logbook_architecture.md` section 10)
+- [ ] Stage 2: independent repository and Docker infrastructure (scope finalised and eight decisions approved 2026-12-13, record section 11; proposed, NOT authorised, awaiting Fabian's start approval)
+- [ ] Stage 3: authentication and pilot accounts
+- [ ] Stage 4: database structure, pilot profiles and glider registration
+- [ ] Stage 5: individual IGC uploads and validated flight statistics
+- [ ] Stage 6: bulk historical flight imports and duplicate detection
+- [ ] Stage 7: flight history and personal statistics
+- [ ] Stage 8: pilot feedback and non-flying-day records
+- [ ] Stage 9: data export, deletion and backup recovery
+- [ ] Stage 10: security, performance and mobile usability validation
+- [ ] Stage 11: controlled pilot testing before public release
