@@ -128,6 +128,13 @@ def bom_coverage(times, receipt):
     return {**out, "status": "not_covered" if reasons else "covered", "reasons": reasons[:50], "reason_count": len(reasons)}
 
 
+def is_sparse_history(times):
+    """True for a station whose saved readings show about one reading a day (median step 20 h or more): the rule of bom_coverage and scripts/check_observations.py.
+    Known sparse coverage is an expectation about the STATION (Benalla 94884), judged from its saved history, never from one delivery."""
+    ts = sorted(times); steps = [b - a for a, b in zip(ts, ts[1:])]
+    return bool(steps) and statistics.median_low(steps) >= BOM_SPARSE
+
+
 def _classify(rej, cov):
     return PARTIAL if rej or cov["status"] == "not_covered" else COVERAGE_UNKNOWN if cov["status"] == "unknown" else COMPLETE
 
@@ -424,7 +431,7 @@ class Store:
                "classification": cls, "coverage": info.get("coverage"), "rows_valid": len(rows), "rejected": [list(x) for x in rej[:200]], "rejected_count": len(rej), "notes": notes,
                "availability": "response_complete_utc = Altura's confirmed receipt; provider publication time unknown"}
         self._publish(base + ".json", json.dumps(rec, sort_keys=True, indent=1).encode() + b"\n")
-        out = {"station": station, "source": source, "attempt": attempt, "classification": cls, "recovery": acts, "added": 0, "revised": 0, "conflicts": 0, "repeated": 0}
+        out = {"station": station, "source": source, "attempt": attempt, "classification": cls, "coverage": info.get("coverage"), "rejected_count": len(rej), "recovery": acts, "added": 0, "revised": 0, "conflicts": 0, "repeated": 0}
         if cls in (FAILED, MALFORMED): log(f"{source} {station}: {cls} ({'; '.join(notes)[:200]}); table unchanged"); return out
         out.update(self._apply(station, source, attempt, base + ".json", receipt, rows, lambda s: log(f"{source} {station}: {cls}, {s}")))
         return out

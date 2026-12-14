@@ -73,6 +73,148 @@ class BuilderReadsStore(unittest.TestCase):
         with self.assertRaises(ST.StaleSourceError): ST.require_fresh("src_obs_bom", root=self.dir)
 
 
+# ------------------------------------------------------------------ observation exit codes: incomplete delivery fails, known sparse coverage does not
+class ObservationExitCodes(unittest.TestCase):
+    def feed(self, sparse_one=(), gap=()):
+        """get(): a healthy half-hourly feed for every station, except one reading for `sparse_one` stations and a 3.5-hour hole for `gap` stations."""
+        import datetime as dt, json
+        end = dt.datetime.now(dt.UTC).replace(minute=0, second=0, microsecond=0) - dt.timedelta(hours=1)
+        def get(url, params=None, headers=None, timeout=None):
+            sid = url.rsplit(".", 2)[-2]; body = TO.bom_json(sid, end, n=1 if sid in sparse_one else 12)
+            if sid in gap:
+                j = json.loads(body); j["observations"]["data"] = [r for k, r in enumerate(j["observations"]["data"]) if k not in (3, 4, 5, 6, 7, 8)]; body = json.dumps(j).encode()
+            return TO.Resp(200, body)
+        return get
+
+    def run_cli(self, get, history=None):
+        d = tmpdir(self); root = d / "root"; (root / "observations").mkdir(parents=True)
+        if history: (root / "observations" / "94884.csv").write_text(history)
+        spec = importlib.util.spec_from_file_location("coi", ROOT / "scripts" / "collect_observations_integrity.py"); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+        import contextlib, io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), mock.patch.dict(os.environ, {"ALTURA_DATA_ROOT": str(root)}):
+            rc = m.main(["bright", "--live", "--source", "bom", "--out", str(d / "store")], get=get)
+        return rc, out.getvalue()
+
+    DAILY = "obs_time_utc,local_time,air_temp\n" + "".join(f"2026-12-{day:02d}T00:00:00Z,x,10\n" for day in range(1, 8))
+
+    def test_healthy_feeds_exit_zero(self):
+        rc, out = self.run_cli(self.feed()); self.assertEqual(rc, 0, out); self.assertNotIn("INCOMPLETE", out)
+
+    def test_benalla_known_sparse_coverage_is_not_a_failure(self):
+        rc, out = self.run_cli(self.feed(sparse_one=("94884",)), history=self.DAILY)
+        self.assertEqual(rc, 0, out); self.assertIn("94884: coverage_unknown", out); self.assertIn("coverage unknown is expected", out); self.assertNotIn("INCOMPLETE", out)
+
+    def test_a_single_reading_from_a_station_that_is_not_known_sparse_is_incomplete(self):
+        rc, out = self.run_cli(self.feed(sparse_one=("94903",)), history=self.DAILY)         # the sparse history belongs to 94884 only
+        self.assertEqual(rc, 3, out); self.assertIn("OBSERVATIONS INCOMPLETE bom 94903", out); self.assertNotIn("INCOMPLETE bom 94884", out)
+        rc, out = self.run_cli(self.feed(sparse_one=("94884",)))                              # Benalla with no saved history: the expectation cannot be shown
+        self.assertEqual(rc, 3, out); self.assertIn("OBSERVATIONS INCOMPLETE bom 94884", out)
+
+    def test_a_gap_in_a_normal_feed_is_incomplete_with_its_reason(self):
+        rc, out = self.run_cli(self.feed(gap=("94906",)), history=self.DAILY)
+        self.assertEqual(rc, 3, out); self.assertIn("OBSERVATIONS INCOMPLETE bom 94906: partial", out); self.assertIn("gap of", out)
+
+    def test_a_failed_station_still_wins_and_one_station_never_hides_another(self):
+        good = self.feed(gap=("94906",))
+        def get(url, **kw):
+            if "94903" in url: raise ConnectionError("down")
+            return good(url, **kw)
+        rc, out = self.run_cli(get, history=self.DAILY); self.assertEqual(rc, 1, out); self.assertIn("94903: failed", out); self.assertIn("INCOMPLETE bom 94906", out)
+
+    def test_the_sparse_rule_is_the_existing_one(self):
+        import datetime as dt
+        day = lambda n: dt.datetime(2026, 12, n)
+        self.assertTrue(O.is_sparse_history([day(1), day(2), day(3)])); self.assertFalse(O.is_sparse_history([day(1)]))
+        self.assertFalse(O.is_sparse_history([day(1) + dt.timedelta(minutes=30 * k) for k in range(20)]))
+
+
+# ------------------------------------------------------------------ parallel GitHub and local collections count once
+class ParallelCollections(unittest.TestCase):
+    """A made-up archive table and made-up Collections: the same provider data captured by GitHub (no confirmed receipt) and by the local collector (confirmed receipt)."""
+    HOURS = 30
+    T0 = "2026-12-14T00:07:00.000000Z"
+
+    def setUp(self):
+        from pgforecast import archivesrc as AR, release as RL
+        self.AR, self.RL = AR, RL; self.root = tmpdir(self); (self.root / "data").mkdir(); self.con = sqlite3.connect(self.root / "data" / ST.DB_NAME); self.addCleanup(self.con.close)
+        self.con.execute("CREATE TABLE src_forecast_archive (" + ", ".join(f"{c} TEXT" for c in AR.COLS) + ", temperature_2m REAL, wind_speed_10m REAL, cape REAL)")
+        self.sources = []
+
+    def add(self, sid, start, receipt, hours=HOURS, temp=20.0, cape=None, active=True, model="gfs_seamless", kind="v3"):
+        import datetime as dt
+        base = dt.datetime(2026, 12, 14, 1, tzinfo=dt.UTC)
+        for point in ("mystic_launch", "bright_valley"):
+            for h in range(hours):
+                t = (base + dt.timedelta(hours=h)).strftime("%Y-%m-%dT%H:%M:%SZ"); row = dict.fromkeys(self.AR.COLS)
+                row.update(source_id=sid, archive_file=sid, schema_version=3, point_key=point, model=model, valid_time_utc=t, request_start_utc=start, response_complete_utc=receipt, flags="")
+                self.con.execute(f"INSERT INTO src_forecast_archive ({','.join(row)}, temperature_2m, wind_speed_10m, cape) VALUES ({','.join('?' * (len(row) + 3))})",
+                                 (*row.values(), temp + h * 0.1, 10.0 + h, cape))
+        self.con.commit()
+        if not any(x["source_id"] == sid for x in self.sources): self.sources.append({"source_id": sid, "active": active})
+
+    def read(self, **kw):
+        with mock.patch.object(ST, "archive_sources", lambda root=None: self.sources): return ST.forecast_archive(["temperature_2m"], root=self.root, **kw)
+
+    def scenario(self):
+        self.add("v3:V", "2026-12-14T00:12:00.000000Z", "2026-12-14T00:12:03.000000Z")                      # the local collection
+        self.add("hist:H", self.T0, None, cape=5.0)                                                         # GitHub's copy 5 min earlier: same data, plus a variable the model does not return (null elsewhere)
+        self.add("hist:far", "2026-12-14T04:30:00.000000Z", None)                                           # same data but 4 h away: another collection
+        self.add("hist:diff", "2026-12-14T00:08:00.000000Z", None, temp=20.5)                               # 5 min away but different values: another forecast
+        self.add("hist:short", "2026-12-14T00:09:00.000000Z", None, hours=10)                               # identical but only 10 shared hours: not enough evidence
+        self.add("v3:W", "2026-12-14T00:10:00.000000Z", "2026-12-14T00:10:03.000000Z")                      # a second CONFIRMED collection, identical: never merged
+
+    def test_default_reader_counts_a_parallel_capture_once_and_keeps_everything_else(self):
+        self.scenario(); n = self.con.execute("SELECT COUNT(*) FROM src_forecast_archive").fetchone()[0]
+        got = self.read(); self.assertEqual(sorted(got["source_id"].unique()), ["hist:diff", "hist:far", "hist:short", "v3:V", "v3:W"])
+        self.assertTrue(got["parallel_twin_of"].isna().all()); self.assertEqual(self.con.execute("SELECT COUNT(*) FROM src_forecast_archive").fetchone()[0], n, "nothing is deleted")
+
+    def test_all_mode_returns_both_datasets_with_the_twin_marked(self):
+        self.scenario(); got = self.read(parallel="all"); h = got[got["source_id"] == "hist:H"]
+        self.assertEqual(len(h), 60); self.assertEqual(set(h["parallel_twin_of"]), {"v3:W"})                  # the closest confirmed twin in time (W, 3 min away); self.assertEqual(h["response_complete_utc"].isna().all(), True)       # provenance kept: still no confirmed receipt
+        self.assertTrue(got[got["source_id"] != "hist:H"]["parallel_twin_of"].isna().all())
+        with self.assertRaises(ValueError): self.read(parallel="first")
+
+    def test_a_blocked_confirmed_source_cannot_supersede_anything(self):
+        self.add("v3:V", "2026-12-14T00:12:00.000000Z", "2026-12-14T00:12:03.000000Z", active=False); self.add("hist:H", self.T0, None)
+        self.assertEqual(list(self.read()["source_id"].unique()), ["hist:H"])
+
+    def test_models_are_judged_separately(self):
+        self.add("v3:V", "2026-12-14T00:12:00.000000Z", "2026-12-14T00:12:03.000000Z", model="gfs_seamless"); self.add("v3:V", "2026-12-14T00:12:01.000000Z", "2026-12-14T00:12:05.000000Z", model="dwd_icon", temp=9.0)
+        self.add("hist:H", self.T0, None, model="gfs_seamless"); self.add("hist:H", self.T0, None, model="dwd_icon", temp=20.0)       # ICON differs: only GFS is a twin
+        got = self.read(parallel="all").groupby(["source_id", "model"])["parallel_twin_of"].first()
+        self.assertEqual(got[("hist:H", "gfs_seamless")], "v3:V"); self.assertTrue(got[("hist:H", "dwd_icon")] is None or got[("hist:H", "dwd_icon")] != got[("hist:H", "dwd_icon")])
+
+    def collection(self, sid, start, receipt, temp=20.0, hours=HOURS, extra_null=False):
+        import datetime as dt
+        base = dt.datetime(2026, 12, 14, 1, tzinfo=dt.UTC); hrs = [base + dt.timedelta(hours=h) for h in range(hours)]; u = lambda x: dt.datetime.fromisoformat(x.replace("Z", "+00:00")) if x else None
+        vals = {p: {"temperature_2m": {t: temp + i * 0.1 for i, t in enumerate(hrs)}, "wind_speed_10m": {t: 10.0 + i for i, t in enumerate(hrs)}, **({"cape": {t: None for t in hrs}} if extra_null else {})} for p in ("mystic_launch", "bright_valley")}
+        return self.RL.Collection(sid, "gfs_seamless", u(start), vals, u(receipt), None, "test")
+
+    def test_release_selection_and_the_table_reader_apply_the_same_rule(self):
+        V = self.collection("V", "2026-12-14T00:12:00Z", "2026-12-14T00:12:03Z"); W = self.collection("W", "2026-12-14T00:10:00Z", "2026-12-14T00:10:03Z")
+        cases = {"H": (self.collection("H", self.T0, None, extra_null=True), True), "far": (self.collection("far", "2026-12-14T04:30:00Z", None), False),
+                 "diff": (self.collection("diff", "2026-12-14T00:08:00Z", None, temp=20.5), False), "short": (self.collection("short", "2026-12-14T00:09:00Z", None, hours=10), False)}
+        for name, (c, twin) in cases.items(): self.assertEqual(self.RL.parallel_twin(c, V), twin, name)
+        self.assertFalse(self.RL.parallel_twin(W, V), "two confirmed collections are never merged")
+        kept, dropped = self.RL.supersede_parallel([V, W, *[c for c, _ in cases.values()]]); self.assertEqual(dropped, {"H": "W"}); self.assertEqual(sorted(c.source_id for c in kept), ["V", "W", "diff", "far", "short"])
+        self.scenario(); tw = self.read(parallel="all"); self.assertEqual(set(tw[tw["parallel_twin_of"].notna()]["source_id"]), {"hist:H"})
+
+    def test_selection_counts_the_pair_once_and_reports_it(self):
+        from pgforecast import receta
+        site = receta.site("bright"); RL = self.RL; day = "2026-12-14"
+        def full(sid, start, receipt):
+            import datetime as dt
+            hrs = [dt.datetime(2026, 12, 13, 13, tzinfo=dt.UTC) + dt.timedelta(hours=h) for h in range(96)]
+            vals = {p: {v: {t: 5.0 for t in hrs} for v in RL.required_variables("gfs_seamless")} for p in RL.REQUIRED_POINTS}; u = lambda x: dt.datetime.fromisoformat(x.replace("Z", "+00:00")) if x else None
+            return RL.Collection(sid, "gfs_seamless", u(start), vals, u(receipt), u("2026-12-13T08:30:00Z") if not receipt else None, "t")
+        local, github = full("local", "2026-12-13T08:12:00Z", "2026-12-13T08:12:03Z"), full("github", "2026-12-13T08:07:00Z", None)
+        got, est, rej = RL.select([github, local], site, day, RL.headline_cutoff(site, __import__("datetime").date(2026, 12, 14)), strict=False)
+        self.assertEqual((got.source_id, est, rej.get("parallel_duplicate")), ("local", False, 1))
+        got, est, _ = RL.select([github], site, day, RL.headline_cutoff(site, __import__("datetime").date(2026, 12, 14)), strict=False)
+        self.assertEqual((got.source_id, est), ("github", True), "alone, the GitHub file is selected exactly as before")
+
+
 # ------------------------------------------------------------------ post_collection.py
 class PostCollection(unittest.TestCase):
     def runner(self, codes):
@@ -194,7 +336,8 @@ class UnitTemplates(unittest.TestCase):
     def test_collectors_start_the_build_and_use_the_pinned_venv(self):
         for n in ("altura-collect-forecasts.service.in", "altura-collect-observations.service.in"):
             t = (self.D / n).read_text(); self.assertIn("OnSuccess=altura-build.service", t); self.assertIn("EnvironmentFile=@COLLECTOR@/collector.env", t); self.assertIn("@COLLECTOR@/venv/bin/python", t)
-            self.assertIn("--live", t); self.assertIn("SuccessExitStatus=3", t); self.assertNotIn("/.venv/", t)
+            self.assertIn("--live", t); self.assertNotIn("/.venv/", t)
+            self.assertEqual("SuccessExitStatus=3" in t, "forecasts" in n)          # an incomplete observation delivery must fail its unit; only the forecast collector's exit 3 stays a success
         self.assertIn("WAIT_FOR_MODELS=1", (self.D / "altura-collect-forecasts.service.in").read_text())
 
     def test_timers_are_never_installed_enabled_by_the_templates_and_have_valid_calendars(self):

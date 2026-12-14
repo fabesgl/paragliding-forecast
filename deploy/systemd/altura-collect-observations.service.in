@@ -8,7 +8,7 @@ OnSuccess=altura-build.service
 Type=oneshot
 EnvironmentFile=@COLLECTOR@/collector.env
 TimeoutStartSec=30min
-# exit 3 = a station's delivery is partial or its coverage unknown (recorded in the store); 1 = a station failed, 4 = store problem: both fail the unit
-SuccessExitStatus=3
+# every non-zero exit fails the unit: 3 = a delivery is incomplete (partial, or coverage unknown for a station that is not known to be sparse), 1 = a station failed, 4 = store problem.
+# Benalla's known sparse coverage exits 0 (obsstore.is_sparse_history). The reasons are printed as "OBSERVATIONS INCOMPLETE ..." in the journal.
 # bash -lc: FFWX_CONTACT is read from ~/.profile (as ffwx.service does); it is sent in the user-agent and never stored or printed
 ExecStart=/bin/bash -lc 'exec @COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/collect_observations_integrity.py bright --live'

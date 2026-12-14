@@ -50,7 +50,7 @@ from zoneinfo import ZoneInfo
 
 from . import coverage_register, pointids, rawalign, rawfetch, receta
 
-REASONS = ("ok", "missing_location", "missing_variable", "no_window_coverage", "missing_values", "requested_after_window_start", "same_day", "received_after_cutoff",
+REASONS = ("ok", "parallel_duplicate", "missing_location", "missing_variable", "no_window_coverage", "missing_values", "requested_after_window_start", "same_day", "received_after_cutoff",
            "receipt_unknown_at_cutoff")
 STATUS_ORDER = ("unavailable", "incomplete", "stale", "unknown", "unchanged", "new")
 REQUIRED_POINTS = tuple(pointids.POINT_IDS)          # every registered forecast point (the permanent register; never derived from the data)
@@ -200,9 +200,46 @@ def eligibility(col, site, day, cutoff, day_ahead=True, strict=True):
     return "ok", est
 
 
+def common_cells(a, b):
+    """({point: {variable: {hour: value}}} x 2): the two collections restricted to the cells where BOTH hold a finite number. A variable a model does not return is a key with
+    nulls in the historical merged files and absent in the stage archives; that difference is not a difference in the data, so only shared numbers are compared."""
+    ra, rb = {}, {}
+    for p in a.values.keys() & b.values.keys():
+        for v in a.values[p].keys() & b.values[p].keys():
+            for t, x in a.values[p][v].items():
+                y = b.values[p][v].get(t)
+                if rawalign._is_num(x) and rawalign._is_num(y): ra.setdefault(p, {}).setdefault(v, {})[t] = x; rb.setdefault(p, {}).setdefault(v, {})[t] = y
+    return ra, rb
+
+
+def parallel_twin(dup, keep, window_h=None):
+    """True when `dup` (no confirmed receipt) is a parallel capture of the same provider data as `keep` (confirmed receipt): same model, requested within receta.PARALLEL_WINDOW_H,
+    and identical on every shared number (at least receta.FINGERPRINT_MIN_COMMON_HOURS hours; the existing fingerprint comparison). Different values, too few shared hours or a
+    receipt on `dup` = not a twin: nothing is dropped without evidence."""
+    if dup.model != keep.model or dup.receipt is not None or keep.receipt is None: return False
+    if abs(dup.request_start - keep.request_start) > dt.timedelta(hours=receta.PARALLEL_WINDOW_H if window_h is None else window_h): return False
+    a, b = common_cells(dup, keep)
+    return compare_fingerprints(fingerprints(a), fingerprints(b))[0] == "unchanged"
+
+
+def supersede_parallel(cols, window_h=None):
+    """(kept, {dropped source_id: the confirmed twin's source_id}) for the collections of ONE model. A collection without a confirmed receipt that is a parallel twin of one with a
+    confirmed receipt is left out (the confirmed one carries the better provenance); every other collection is kept, so two confirmed collections are never merged. Nothing is deleted:
+    the dropped collection stays in its archive; only this selection ignores it."""
+    conf = [c for c in cols if c.receipt is not None]; kept, dropped = [], {}
+    for c in cols:
+        twin = None if c.receipt is not None else next((k for k in sorted(conf, key=lambda k: (abs(c.request_start - k.request_start), k.source_id)) if parallel_twin(c, k, window_h)), None)
+        if twin: dropped[c.source_id] = twin.source_id
+        else: kept.append(c)
+    return kept, dropped
+
+
 def select(cols, site, day, cutoff, day_ahead=True, strict=True):
-    """The newest eligible collection of ONE model (by receipt, then request start). Returns (Collection or None, rests_on_estimate, {reason: count of rejected})."""
+    """The newest eligible collection of ONE model (by receipt, then request start). Parallel captures of the same data (GitHub's and the local collector's) count once
+    (supersede_parallel; the dropped ones are counted under `parallel_duplicate`). Returns (Collection or None, rests_on_estimate, {reason: count of rejected})."""
     ok, rej = [], {}
+    cols, dropped = supersede_parallel(cols)
+    if dropped: rej["parallel_duplicate"] = len(dropped)
     for c in cols:
         r, est = eligibility(c, site, day, cutoff, day_ahead, strict)
         if r == "ok": ok.append((c.receipt or c.receipt_not_after, c.request_start, c.source_id, c, est))

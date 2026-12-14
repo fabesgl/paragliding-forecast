@@ -9,10 +9,13 @@ usage:
 Without --live nothing is requested (exit 2). LIVE USE IS NOT AUTHORISED without Fabian's separate approval.
 Output folder: --out, else $PGFORECAST_OUT/obs_integrity, else data/local_out/obs_integrity (never the committed observations/).
 The FreeFlightWx contact comes from FFWX_CONTACT; it is sent in the user-agent and never stored or printed.
-exit: 0 every station complete (or recovery/adoption clean), 3 a station partial or its coverage unknown, 1 a station failed or malformed (a response that
+exit: 0 every station complete (or recovery/adoption clean); a station whose coverage is "unknown" because its SAVED history shows it reports about once a day (Benalla 94884: the
+existing sparse rule of check_observations.py, obsstore.is_sparse_history) is also 0; 3 INCOMPLETE: a station partial (rejected rows, a gap, a stale feed, a Mystic bin missing) or its coverage
+unknown without that expectation (printed as "OBSERVATIONS INCOMPLETE ..." with the reasons; the systemd unit fails); 1 a station failed or malformed (a response that
 cannot be parsed is malformed and kept as evidence; it never stops the other stations), 4 store integrity or storage problem, 2 usage / no --live.
+The history for the sparse rule = the store's table + <data root>/observations/<station>.csv ($ALTURA_DATA_ROOT, else this checkout).
 """
-import argparse, json, os, sys
+import argparse, csv, json, os, sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -24,6 +27,20 @@ def stations(site):
     import yaml
     cfg = yaml.safe_load((ROOT / "sites" / f"{site}.yaml").read_text())
     return [("bom", str(s)) for s in cfg["bom_stations"]], [("ffwx", cfg["points"]["mystic_launch"]["bom_station"])]
+
+
+def known_sparse(st, sid, hist_dir):
+    """The station's SAVED readings (the store's table and the committed history) show about one reading a day."""
+    times = []
+    for f in (st.table_path(sid), Path(hist_dir) / f"{sid}.csv"):
+        if f.is_file():
+            with open(f, newline="") as fh: times += [_parse_time(r["obs_time_utc"]) for r in csv.DictReader(fh) if r.get("obs_time_utc")]
+    return O.is_sparse_history(times)
+
+
+def _parse_time(s):
+    import datetime as dt
+    return dt.datetime.strptime(s[:19], "%Y-%m-%dT%H:%M:%S")
 
 
 def main(argv=None, get=None):
@@ -57,10 +74,13 @@ def main(argv=None, get=None):
         get = requests.get
     contact = os.environ.get("FFWX_CONTACT", "").strip() or None
     rank = {O.COMPLETE: 0, O.PARTIAL: 3, O.COVERAGE_UNKNOWN: 3, O.FAILED: 1, O.MALFORMED: 1}
+    hist = Path(os.environ.get("ALTURA_DATA_ROOT") or ROOT) / "observations"
     for source, sid in todo:                                     # one station's failure never stops the others
         try: r = st.collect(source, sid, get, log=print, contact=contact)
         except (I.IntegrityError, I.Busy, OSError) as e: print(f"{source} {sid}: STORE PROBLEM, nothing changed: {type(e).__name__}: {e}"); worst = 4; continue
         code = rank[r["classification"]]
+        if r["classification"] == O.COVERAGE_UNKNOWN and source == "bom" and known_sparse(st, sid, hist): code = 0; print(f"{source} {sid}: coverage unknown is expected (known sparse station: about one reading a day)")
+        elif code == 3: print(f"OBSERVATIONS INCOMPLETE {source} {sid}: {r['classification']}: " + "; ".join(((r.get("coverage") or {}).get("reasons") or [f"{r['rejected_count']} rejected row(s)"])[:3]))
         worst = code if worst != 4 and (code == 1 or (code == 3 and worst == 0)) else worst
     return worst
 

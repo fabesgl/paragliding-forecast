@@ -197,8 +197,9 @@ class Eligibility(unittest.TestCase):
             if want is None: self.assertEqual(rej, {"received_after_cutoff": 1})
 
     def test_selection_never_leaks_future_information(self):
+        # `c` carries its own values (temp=21.0): a bounded-receipt file with the SAME values as a confirmed one requested within receta.PARALLEL_WINDOW_H is a parallel capture and counts once
         cols = [col("a", "2026-12-14T07:00", rec="2026-12-14T07:01", label="r1"), col("b", "2026-12-14T09:58", rec="2026-12-14T10:00:00.500"),
-                col("c", "2026-12-14T09:30", bound="2026-12-14T09:40"), col("d", "2026-12-14T11:00", rec="2026-12-14T11:01"), col("e", "2026-12-14T13:10", rec="2026-12-14T13:11")]
+                col("c", "2026-12-14T09:30", bound="2026-12-14T09:40", temp=21.0), col("d", "2026-12-14T11:00", rec="2026-12-14T11:01"), col("e", "2026-12-14T13:10", rec="2026-12-14T13:11")]
         got, est, rej = RL.select(cols, SITE, self.D, self.CUT)
         self.assertEqual((got.source_id, est), ("a", False)); self.assertEqual(rej, {"received_after_cutoff": 3, "receipt_unknown_at_cutoff": 1})
         got, est, _ = RL.select(cols, SITE, self.D, self.CUT, strict=False)

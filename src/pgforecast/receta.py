@@ -93,6 +93,8 @@ def gate_profile_text(name):
 RELEASES = (("06:00", "morning forecast", 0, False), ("09:00", "morning refresh", 0, True), ("18:00", "next-day forecast", 1, False), ("21:00", "next-day refresh", 1, True))
 STALE_DATA_H = 24                   # release.py: a model's data unchanged (identical fingerprints) for longer than this is labelled `stale` (label only; it is still used)
 FINGERPRINT_MIN_COMMON_HOURS = 24   # release.py: two collections are called unchanged only when at least this many shared valid hours are all identical
+PARALLEL_WINDOW_H = 3               # release.py, sourcetables.forecast_archive: a collection WITHOUT a confirmed receipt (GitHub's merged files) and one WITH (the local collectors) requested within this
+                                    # long of each other and carrying identical values on every shared cell are ONE capture of the provider, kept once (the confirmed one); anything else stays separate
 JOB_TIMEOUT_MIN = 150               # .github/workflows/daily.yml timeout-minutes: a commit later than this after a file's request start is not the job that fetched it
 METADATA_STALE_H = 6                # rawarchive: model_runs metadata whose last matching log row is older than this at request time is flagged metadata_stale (label only)
 

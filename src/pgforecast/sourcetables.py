@@ -776,12 +776,16 @@ def clear_archive_block(source_id, note, root=None):
     AR.clear_block(Paths(root).out, source_id, note.strip(), iso_z(dt.datetime.now(dt.UTC)))
 
 
-def forecast_archive(cols, point_keys=None, models=None, root=None):
+def forecast_archive(cols, point_keys=None, models=None, root=None, parallel="exclude"):
     """ACTIVE archive rows only (the one reader of src_forecast_archive). Every call re-evaluates each source (archivesrc.gate: file unchanged, version 3 checksum, Stage 2 flag, suspension,
-    reconciliation); rows of a blocked source stay in the table but are never returned, whatever was true at import. Columns: source_id, archive_file, schema_version, point_key, model,
+    reconciliation); rows of a blocked source stay in the table but are never returned, whatever was true at import. PARALLEL COLLECTIONS (GitHub's merged file and the local collector
+    capturing the same provider data at the same time): `parallel="exclude"` (default) leaves out the copy without a confirmed receipt when it is a parallel twin of one with a confirmed
+    receipt (requested within receta.PARALLEL_WINDOW_H and identical on every cell where both hold a number, over at least receta.FINGERPRINT_MIN_COMMON_HOURS hours: the rule of release.parallel_twin), so a training or validation sample is never counted twice and the better-provenance copy is the one used; `parallel="all"` returns every active row. Either
+    way the column `parallel_twin_of` names the confirmed twin (NULL = none) and nothing is deleted from the table or the archives. Columns: source_id, archive_file, schema_version, point_key, model,
     valid_time_utc, issue_time_utc (CONFIRMED; NULL unless the record establishes it), reported_issue_time_utc (reported by metadata, NOT confirmed), reported_available_utc,
     request_start_utc, response_complete_utc (receipt; NULL = unknown), point_class, flags, <cols>. Stamps are timezone-aware UTC with microseconds kept."""
     import pandas as pd
+    if parallel not in ("exclude", "all"): raise ValueError("parallel must be 'exclude' or 'all'")
     act = [s["source_id"] for s in archive_sources(root) if s["active"]]; con = sqlite3.connect(Paths(root).db, timeout=60)
     try:
         con.execute("CREATE TEMP TABLE _active (source_id TEXT PRIMARY KEY)"); con.executemany("INSERT INTO _active VALUES (?)", [(a,) for a in act])
@@ -790,7 +794,23 @@ def forecast_archive(cols, point_keys=None, models=None, root=None):
         if point_keys: q += f" AND a.point_key IN ({','.join('?' * len(point_keys))})"; prm += list(point_keys)
         if models: q += f" AND a.model IN ({','.join('?' * len(models))})"; prm += list(models)
         df = pd.read_sql(q + " ORDER BY a.source_id, a.model, a.point_key, a.valid_time_utc", con, params=prm)
+        twins = {}      # parallel twins (see the docstring): only sources that passed the gate above are compared; the reads stay inside this gated loader (tests/test_stage4_corrections D5)
+        from pgforecast import archivesrc as AR
+        def t(x): return dt.datetime.fromisoformat(x.replace("Z", "+00:00"))
+        per = [r for r in con.execute("SELECT source_id, model, MIN(request_start_utc), MAX(response_complete_utc) FROM src_forecast_archive GROUP BY source_id, model") if r[0] in set(act) and r[2]]
+        conf = [r for r in per if r[3]]; vals = [c for c in _cols(con, "src_forecast_archive") if c not in AR.COLS]; win = dt.timedelta(hours=receta.PARALLEL_WINDOW_H)
+        for u in (r for r in per if not r[3]):
+            for k in sorted((c for c in conf if c[1] == u[1] and abs(t(c[2]) - t(u[2])) <= win), key=lambda c: (abs(t(c[2]) - t(u[2])), c[0])):
+                diff = hours = 0
+                for c in vals:
+                    n, d, h = con.execute(f"SELECT COUNT(*), COALESCE(SUM(a.{c} <> b.{c}), 0), COUNT(DISTINCT a.valid_time_utc) FROM src_forecast_archive a JOIN src_forecast_archive b "
+                                          f"ON a.point_key = b.point_key AND a.valid_time_utc = b.valid_time_utc WHERE a.source_id=? AND a.model=? AND b.source_id=? AND b.model=? "
+                                          f"AND a.{c} IS NOT NULL AND b.{c} IS NOT NULL", (u[0], u[1], k[0], k[1])).fetchone()
+                    diff += d; hours = max(hours, h)
+                if not diff and hours >= receta.FINGERPRINT_MIN_COMMON_HOURS: twins[(u[0], u[1])] = k[0]; break
     finally: con.close()
+    df.insert(df.columns.get_loc("flags") + 1, "parallel_twin_of", [twins.get((s, m)) for s, m in zip(df["source_id"], df["model"])])
+    if parallel == "exclude": df = df[df["parallel_twin_of"].isna()].reset_index(drop=True)
     for c in ARCHIVE_STAMPS:
         if c in df.columns: df[c] = pd.to_datetime(df[c], utc=True, format="ISO8601")
     return df
