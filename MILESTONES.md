@@ -50,6 +50,7 @@ Batches approved 2026-12-13 (DECISIONS 2026-12-13): one consolidated independent
 
 **Batch E. Deploy and verify the improved collection system (TODO 40)**
 - [ ] Deployment and verification (the M2 step "Approved deployment of the verified collection system")
+  - 2026-12-14: local systemd units implemented and live-verified on the laptop; installed, not enabled; permanent activation awaits Fabian's approval (TODO 40).
 
 **Batch F. Flying-window validation and forecasting reactivation (TODO 30, 41)**
 - [ ] XC window validation
