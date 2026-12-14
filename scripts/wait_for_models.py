@@ -1,11 +1,12 @@
 """Wait (up to 75 min) until Open-Meteo has the newest ECMWF, GFS and ICON runs, and record which runs they are.
 Open-Meteo publishes each model's latest run in https://api.open-meteo.com/data/<model>/static/meta.json.
 Typical delay from run start to availability (from the model-update data, 2026-11-25): ECMWF ~7.3 h, GFS ~8.3 h, ICON ~3.5 h.
-Only waits when run by the schedule; manual runs just record what is there. Never fails the job."""
+Only waits when run by the GitHub schedule or when WAIT_FOR_MODELS=1 (the local systemd unit sets it); manual runs just record what is there. Never fails the job.
+Writes <out>/model_runs/ where <out> = $PGFORECAST_OUT, else the project root on GitHub, else data/local_out (the local collector reads the same folder)."""
 import csv, datetime as dt, json, os, time, requests
 from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
-OUT = ROOT if os.environ.get("GITHUB_ACTIONS") else ROOT / "data" / "local_out"
+OUT = Path(os.environ["PGFORECAST_OUT"]) if os.environ.get("PGFORECAST_OUT") else ROOT if os.environ.get("GITHUB_ACTIONS") else ROOT / "data" / "local_out"
 MODELS = {"ecmwf_ifs025": 7.5, "ncep_gfs025": 8.5, "dwd_icon": 3.75}   # typical hours until the run is available, plus a little margin
 MAX_WAIT_S = 75 * 60
 def meta(m):
@@ -17,7 +18,7 @@ def expected_init(m, now):
         t = (now - dt.timedelta(hours=back)).replace(minute=0, second=0, microsecond=0)
         t = t.replace(hour=t.hour // 6 * 6)
         if t + dt.timedelta(hours=MODELS[m]) <= now: return t
-start = dt.datetime.now(dt.UTC); wait = os.environ.get("GITHUB_EVENT_NAME") == "schedule"
+start = dt.datetime.now(dt.UTC); wait = os.environ.get("GITHUB_EVENT_NAME") == "schedule" or os.environ.get("WAIT_FOR_MODELS") == "1"
 state = {}
 while True:
     now = dt.datetime.now(dt.UTC); pending = []

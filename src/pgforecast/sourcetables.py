@@ -96,6 +96,7 @@ class Paths:
         self.out = Path(os.environ["PGFORECAST_OUT"]) if root is None and os.environ.get("PGFORECAST_OUT") else d / "local_out"      # raw-archive development output (Stage 1-3): stage1/, stage2/, stage3/
         self.data = d; self.db = d / DB_NAME
         self.forecast = d / "forecast.sqlite"; self.single = d / "single_runs"; self.archive = self.root / "forecast_archive"; self.obs = self.root / "observations"
+        self.obs_store = self.out / "obs_integrity"       # observation integrity store (obsstore.py; written by scripts/collect_observations_integrity.py): its tables/<station>.csv hold the newly collected rows
         self.ffwx = d / "ffwx" / "mystic.csv"; self.ffwx_hist = d / "ffwx" / "historic"; self.xcontest = d / "xcontest_flights.sqlite"; self.igc = d / "igc_flights.sqlite"; self.barra = d / "barra2"
 
 
@@ -139,7 +140,10 @@ def fp_dir_files(folder, pattern, with_mtime=False):
     return _sha(out)
 
 
-def fp_obs(p): return _sha([(f.name, _file_sha(f)) for f in sorted(p.obs.glob("*.csv"))])
+def fp_obs(p):
+    """observations/*.csv (the committed history) + the integrity store's tables (new collection). The store's own consistency is checked at build time (build_obs_bom), not here."""
+    store = sorted((p.obs_store / "tables").glob("*.csv")) if (p.obs_store / "tables").is_dir() else []
+    return _sha([[(f.name, _file_sha(f)) for f in sorted(p.obs.glob("*.csv"))], [(f.name, _file_sha(f)) for f in store]])
 def fp_ffwx(p): return _sha(_file_sha(p.ffwx)) if p.ffwx.exists() else _sha(None)
 def fp_ffwx_raw(p):     # names, sizes and modification times only: hashing 2.6 GB on every freshness check would be too slow
     return _sha([(f.name, f.stat().st_size, f.stat().st_mtime_ns) for f in sorted(p.ffwx_hist.glob("*.csv"))]) if p.ffwx_hist.exists() else _sha(None)
@@ -170,7 +174,7 @@ FINGERPRINTS = {
     "src_reanalysis_barra_index": fp_barra, "src_obs_bom": fp_obs, "src_obs_ffwx": fp_ffwx, "src_obs_ffwx_raw": fp_ffwx_raw, "src_obs_ffwx_conflicts": fp_ffwx_raw,
     "src_flight_xcontest": fp_xcontest, "src_flight_igc": fp_igc, "src_thermal_igc": fp_igc}
 ORIGINAL_OF = {"src_forecast_hist": "data/forecast.sqlite", "src_forecast_prev": "data/forecast.sqlite", "src_forecast_archive": "forecast_archive/ and the Stage 1-3 raw archives", "src_forecast_single": "data/single_runs/",
-               "src_reanalysis_barra_index": "data/barra2/", "src_obs_bom": "observations/", "src_obs_ffwx": "data/ffwx/mystic.csv", "src_obs_ffwx_raw": "data/ffwx/historic/", "src_obs_ffwx_conflicts": "data/ffwx/historic/", "src_flight_xcontest": "data/xcontest_flights.sqlite",
+               "src_reanalysis_barra_index": "data/barra2/", "src_obs_bom": "observations/ and the observation store tables", "src_obs_ffwx": "data/ffwx/mystic.csv", "src_obs_ffwx_raw": "data/ffwx/historic/", "src_obs_ffwx_conflicts": "data/ffwx/historic/", "src_flight_xcontest": "data/xcontest_flights.sqlite",
                "src_flight_igc": "data/igc_flights.sqlite", "src_thermal_igc": "data/igc_flights.sqlite"}
 
 
@@ -379,7 +383,33 @@ def build_obs_bom(con, p, rebuild=False):
                 v = norm_stamp(r["obs_time_utc"])
                 if v: rows.append((f.stem, v, None, *[_num(r.get(c)) for c in OBS_REAL], *[r.get(c) for c in OBS_TEXT]))
         con.executemany(f"INSERT OR REPLACE INTO src_obs_bom VALUES (?,?,?,{','.join('?' * (len(OBS_REAL) + len(OBS_TEXT)))})", rows)
+    problems = _obs_store_rows(con, p)
     con.execute("COMMIT")
+    return problems
+
+
+def _obs_store_rows(con, p):
+    """Add the rows collected by the observation integrity store (obsstore.Store; `<out>/obs_integrity/tables/<station>.csv`, same columns as observations/) on top of the committed history.
+    The store is verified first (its tables must equal baseline + change records and every change must have intact evidence); an inconsistent store is a PROBLEM (the group fails, readers stop), never read.
+    retrieved_at_utc = the time the row first reached Altura (Store.receipts), NULL when unknown. BOM: the store's value replaces a saved one (BOM corrections, as collect_bom.py); Mystic (ffwx_*): a saved row
+    is never changed (append-only), the store only adds new times and the receipt of rows it also holds. A missing store is simply no rows."""
+    tables = p.obs_store / "tables"
+    if not tables.is_dir(): return []
+    from . import obsstore
+    st = obsstore.Store(p.obs_store); rep = st.verify()
+    if not rep["consistent"]: return [f"observation store {p.obs_store}: {'; '.join(rep['problems'][:5]) or 'not consistent'}"]
+    for f in sorted(tables.glob("*.csv")):
+        sid = f.stem; rec = st.receipts(sid); rows = []
+        with open(f, newline="") as fh:
+            for r in csv.DictReader(fh):
+                v = norm_stamp(r["obs_time_utc"])
+                if v: rows.append((sid, v, norm_stamp(rec.get(r["obs_time_utc"])), *[_num(r.get(c)) for c in OBS_REAL], *[r.get(c) for c in OBS_TEXT]))
+        q = f"({','.join('?' * (3 + len(OBS_REAL) + len(OBS_TEXT)))})"
+        if sid.startswith("ffwx"):
+            con.executemany(f"INSERT OR IGNORE INTO src_obs_bom VALUES {q}", rows)
+            con.executemany("UPDATE src_obs_bom SET retrieved_at_utc=? WHERE station_id=? AND valid_time_utc=? AND retrieved_at_utc IS NULL", [(r[2], r[0], r[1]) for r in rows if r[2]])
+        else: con.executemany(f"INSERT OR REPLACE INTO src_obs_bom VALUES {q}", rows)
+    return []
 
 
 FFWX_REAL = ["wind_min_kmh", "wind_avg_kmh", "wind_max_kmh", "wind_dir_deg", "temp_c", "dew_point_c", "pressure_hpa"]

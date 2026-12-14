@@ -1,0 +1,14 @@
+[Unit]
+Description=Altura: collect BOM and Mystic observations into the integrity store (pinned release)
+Wants=network-online.target
+After=network-online.target
+OnSuccess=altura-build.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=@COLLECTOR@/collector.env
+TimeoutStartSec=30min
+# exit 3 = a station's delivery is partial or its coverage unknown (recorded in the store); 1 = a station failed, 4 = store problem: both fail the unit
+SuccessExitStatus=3
+# bash -lc: FFWX_CONTACT is read from ~/.profile (as ffwx.service does); it is sent in the user-agent and never stored or printed
+ExecStart=/bin/bash -lc 'exec @COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/collect_observations_integrity.py bright --live'

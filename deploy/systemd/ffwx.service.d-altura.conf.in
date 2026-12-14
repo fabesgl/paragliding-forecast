@@ -1,0 +1,9 @@
+# Installed by `scripts/install_collector.py install --ffwx`; delete the folder ffwx.service.d to go back to the original unit (which runs the development checkout).
+# Same Mystic timer and request as before (no second Mystic timer); the pinned release runs it and the source tables are updated afterwards.
+[Unit]
+OnSuccess=altura-build.service
+
+[Service]
+EnvironmentFile=@COLLECTOR@/collector.env
+ExecStart=
+ExecStart=/bin/bash -lc 'exec @COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/fetch_ffwx.py'

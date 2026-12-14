@@ -1,0 +1,9 @@
+[Unit]
+Description=Altura: monitor the raw archives and update the source tables (pinned release; started by the collectors)
+
+[Service]
+Type=oneshot
+EnvironmentFile=@COLLECTOR@/collector.env
+TimeoutStartSec=1h
+Nice=10
+ExecStart=@COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/post_collection.py

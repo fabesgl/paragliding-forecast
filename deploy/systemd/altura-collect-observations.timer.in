@@ -1,0 +1,11 @@
+[Unit]
+Description=Altura: observation collection twice a day (same times as the GitHub job: 08:45 and 20:45 UTC; the Mystic request only looks back 24 h)
+
+[Timer]
+OnCalendar=*-*-* 08:45:00 UTC
+OnCalendar=*-*-* 20:45:00 UTC
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

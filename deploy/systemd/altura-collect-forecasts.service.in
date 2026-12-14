@@ -1,0 +1,16 @@
+[Unit]
+Description=Altura: collect the raw weather-model forecasts into the integrity archive (pinned release)
+Wants=network-online.target
+After=network-online.target
+OnSuccess=altura-build.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=@COLLECTOR@/collector.env
+Environment=WAIT_FOR_MODELS=1
+TimeoutStartSec=2h
+# exit 3 = stored and verified, but a model's weather is partial or failed (recorded in the archive and by the monitor); 1 = nothing usable, 4 = storage failure: both fail the unit
+SuccessExitStatus=3
+# the wait step never fails the job (it records which model runs Open-Meteo reports; up to 75 min of waiting)
+ExecStart=-@COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/wait_for_models.py
+ExecStart=@COLLECTOR@/venv/bin/python @COLLECTOR@/current/scripts/collect_forecasts_stage1.py bright --live

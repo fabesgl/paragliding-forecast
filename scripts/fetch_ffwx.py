@@ -14,7 +14,7 @@ sys.path.insert(0, str(ROOT / "src"))
 from pgforecast import ffwx
 
 URL = "https://www.freeflightwx.com/mystic/table.php"
-OUT = ROOT / "data" / "ffwx" / "mystic.csv"
+OUT = Path(os.environ.get("ALTURA_DATA_ROOT") or ROOT) / "data" / "ffwx" / "mystic.csv"      # ALTURA_DATA_ROOT: the data folder when the code runs from a pinned release (systemd); unset = this checkout
 EXPECT = ["Date_Time", "Windspeedmph", "WindspeedmphMax", "WindspeedmphMin", "Winddir", "realQNH", "Tempc", "DewPoint"]
 
 
