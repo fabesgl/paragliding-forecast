@@ -164,10 +164,29 @@ class ParallelCollections(unittest.TestCase):
         self.add("hist:short", "2026-12-14T00:09:00.000000Z", None, hours=10)                               # identical but only 10 shared hours: not enough evidence
         self.add("v3:W", "2026-12-14T00:10:00.000000Z", "2026-12-14T00:10:03.000000Z")                      # a second CONFIRMED collection, identical: never merged
 
-    def test_default_reader_counts_a_parallel_capture_once_and_keeps_everything_else(self):
+    AFTER_ALL = "2026-12-14T01:00:00Z"                                                                     # a cut-off after every receipt of the scenario
+
+    def test_exclude_reader_counts_a_parallel_capture_once_and_keeps_everything_else(self):
         self.scenario(); n = self.con.execute("SELECT COUNT(*) FROM src_forecast_archive").fetchone()[0]
-        got = self.read(); self.assertEqual(sorted(got["source_id"].unique()), ["hist:diff", "hist:far", "hist:short", "v3:V", "v3:W"])
+        got = self.read(parallel="exclude", cutoff=self.AFTER_ALL); self.assertEqual(sorted(got["source_id"].unique()), ["hist:diff", "hist:far", "hist:short", "v3:V", "v3:W"])
         self.assertTrue(got["parallel_twin_of"].isna().all()); self.assertEqual(self.con.execute("SELECT COUNT(*) FROM src_forecast_archive").fetchone()[0], n, "nothing is deleted")
+
+    def test_without_a_cutoff_both_copies_are_kept_and_exclusion_is_refused(self):
+        """D1 (2026-12-15): no cut-off = which copy is the duplicate is ambiguous. The default keeps both copies; an exclusion without a cut-off is refused, never applied silently."""
+        self.scenario(); self.assertIn("hist:H", set(self.read()["source_id"]))
+        with self.assertRaises(ValueError): self.read(parallel="exclude")
+        with self.assertRaises(ValueError): self.read(parallel="exclude", cutoff=__import__("datetime").datetime(2026, 12, 14, 1))      # a cut-off without a zone
+
+    def test_a_confirmed_copy_received_after_the_cutoff_excludes_nothing(self):
+        """D1: only confirmed copies received by the cut-off can make a twin (W at 00:10:03, V at 00:12:03). Before both: H stays; between: H is W's twin; after: H is W's twin (the closer)."""
+        self.scenario()
+        for cut, twin in (("2026-12-14T00:10:00Z", None), ("2026-12-14T00:11:00Z", "v3:W"), ("2026-12-14T00:12:03Z", "v3:W"), (self.AFTER_ALL, "v3:W")):
+            got = self.read(parallel="exclude", cutoff=cut); self.assertEqual("hist:H" in set(got["source_id"]), twin is None, cut)
+            marked = self.read(parallel="all", cutoff=cut); self.assertEqual(set(marked[marked["source_id"] == "hist:H"]["parallel_twin_of"]), {twin}, cut)
+        # W blocked: V is the only confirmed copy, received 00:12:03
+        self.sources =[s if s["source_id"] != "v3:W" else dict(s, active=False) for s in self.sources]
+        self.assertIn("hist:H", set(self.read(parallel="exclude", cutoff="2026-12-14T00:12:02Z")["source_id"]))
+        self.assertNotIn("hist:H", set(self.read(parallel="exclude", cutoff="2026-12-14T00:12:03Z")["source_id"]))
 
     def test_all_mode_returns_both_datasets_with_the_twin_marked(self):
         self.scenario(); got = self.read(parallel="all"); h = got[got["source_id"] == "hist:H"]
@@ -177,7 +196,7 @@ class ParallelCollections(unittest.TestCase):
 
     def test_a_blocked_confirmed_source_cannot_supersede_anything(self):
         self.add("v3:V", "2026-12-14T00:12:00.000000Z", "2026-12-14T00:12:03.000000Z", active=False); self.add("hist:H", self.T0, None)
-        self.assertEqual(list(self.read()["source_id"].unique()), ["hist:H"])
+        self.assertEqual(list(self.read(parallel="exclude", cutoff=self.AFTER_ALL)["source_id"].unique()), ["hist:H"])
 
     def test_models_are_judged_separately(self):
         self.add("v3:V", "2026-12-14T00:12:00.000000Z", "2026-12-14T00:12:03.000000Z", model="gfs_seamless"); self.add("v3:V", "2026-12-14T00:12:01.000000Z", "2026-12-14T00:12:05.000000Z", model="dwd_icon", temp=9.0)
@@ -197,8 +216,13 @@ class ParallelCollections(unittest.TestCase):
                  "diff": (self.collection("diff", "2026-12-14T00:08:00Z", None, temp=20.5), False), "short": (self.collection("short", "2026-12-14T00:09:00Z", None, hours=10), False)}
         for name, (c, twin) in cases.items(): self.assertEqual(self.RL.parallel_twin(c, V), twin, name)
         self.assertFalse(self.RL.parallel_twin(W, V), "two confirmed collections are never merged")
-        kept, dropped = self.RL.supersede_parallel([V, W, *[c for c, _ in cases.values()]]); self.assertEqual(dropped, {"H": "W"}); self.assertEqual(sorted(c.source_id for c in kept), ["V", "W", "diff", "far", "short"])
+        cut = self.RL.parse_utc(self.AFTER_ALL); pool = [V, W, *[c for c, _ in cases.values()]]
+        kept, dropped = self.RL.supersede_parallel(pool, cut); self.assertEqual(dropped, {"H": "W"}); self.assertEqual(sorted(c.source_id for c in kept), ["V", "W", "diff", "far", "short"])
+        self.assertEqual(self.RL.supersede_parallel(pool, self.RL.parse_utc("2026-12-14T00:11:00Z"))[1], {"H": "W"})          # V not yet received: W is the twin
+        self.assertEqual(self.RL.supersede_parallel(pool, self.RL.parse_utc("2026-12-14T00:10:00Z"))[1], {}, "no confirmed copy received yet: nothing excluded")
+        with self.assertRaises(ValueError): self.RL.supersede_parallel(pool, None)                                          # no cut-off: refused, not guessed
         self.scenario(); tw = self.read(parallel="all"); self.assertEqual(set(tw[tw["parallel_twin_of"].notna()]["source_id"]), {"hist:H"})
+        tw = self.read(parallel="all", cutoff="2026-12-14T00:10:00Z"); self.assertTrue(tw["parallel_twin_of"].isna().all(), "same rule, same cut-off, both readers")
 
     def test_selection_counts_the_pair_once_and_reports_it(self):
         from pgforecast import receta
@@ -213,6 +237,38 @@ class ParallelCollections(unittest.TestCase):
         self.assertEqual((got.source_id, est, rej.get("parallel_duplicate")), ("local", False, 1))
         got, est, _ = RL.select([github], site, day, RL.headline_cutoff(site, __import__("datetime").date(2026, 12, 14)), strict=False)
         self.assertEqual((got.source_id, est), ("github", True), "alone, the GitHub file is selected exactly as before")
+
+    def test_a_later_arrival_never_changes_an_earlier_selection(self):
+        """D1 (2026-12-15), the shape of the real case of 2026-12-06 (target day 2026-12-07, cut-off 10:00Z = 21:00 local): GitHub files requested 06:55Z and 08:45Z (bounded
+        receipts), and a confirmed local collection of 10:50Z identical to the 08:45Z file. Before the correction the 10:50Z copy pushed out the 08:45Z file and the selection
+        fell back to 06:55Z. At every cut-off, the selection from everything stored must equal the selection from only what had been received."""
+        import datetime as dt
+        from pgforecast import receta
+        site = receta.site("bright"); RL = self.RL; D = dt.date(2026, 12, 7); u = lambda x: dt.datetime.fromisoformat(x.replace("Z", "+00:00")) if x else None
+        hrs = [dt.datetime(2026, 12, 6, 6, tzinfo=dt.UTC) + dt.timedelta(hours=h) for h in range(48)]
+        def full(sid, start, receipt=None, bound=None, temp=5.0):
+            vals = {p: {v: {t: temp for t in hrs} for v in RL.required_variables("gfs_seamless")} for p in RL.REQUIRED_POINTS}
+            return RL.Collection(sid, "gfs_seamless", u(start), vals, u(receipt), u(bound), "t")
+        old = full("hist:0655", "2026-12-06T06:55:00Z", bound="2026-12-06T06:55:44Z", temp=4.0)
+        mid = full("hist:0845", "2026-12-06T08:45:00Z", bound="2026-12-06T08:45:53Z")
+        late = full("v1:1050", "2026-12-06T10:50:19Z", receipt="2026-12-06T10:50:25Z")
+        unknown = full("hist:0900", "2026-12-06T09:00:00Z")                                                    # receipt unknown (no validated bound), same data as `late`
+        cut = RL.headline_cutoff(site, D); self.assertEqual(cut, u("2026-12-06T10:00:00Z"))
+        got, est, rej = RL.select([old, mid, late], site, D, cut, strict=False)
+        self.assertEqual((got.source_id, est), ("hist:0845", True), "the copy in hand at the cut-off is used, not an older one")
+        self.assertEqual(rej, {"received_after_cutoff": 1}, "the later copy is rejected as late, never counted as superseding the earlier one")
+        pool = [old, mid, late, unknown]
+        for k in range(0, 13 * 4):                                                                              # every quarter hour from 21:00Z on D-2 to the headline cut-off
+            c = u("2026-12-05T21:00:00Z") + dt.timedelta(minutes=15 * k)
+            for strict in (True, False):
+                a = RL.select(pool, site, D, c, strict=strict)[0]; b = RL.select(RL.received(pool, c, strict), site, D, c, strict=strict)[0]
+                self.assertEqual(a and a.source_id, b and b.source_id, (c, strict))
+        got, _, rej = RL.select([unknown, late], site, D, cut, strict=False)
+        self.assertIsNone(got); self.assertEqual(rej, {"receipt_unknown_at_cutoff": 1, "received_after_cutoff": 1}, "unknown receipt stays unknown; the later twin does not hide it")
+        # valid behaviour kept: when the confirmed copy WAS received by the cut-off it replaces its GitHub twin (non-headline cut-off, same-day use)
+        early = full("v1:0850", "2026-12-06T08:50:00Z", receipt="2026-12-06T08:50:04Z")
+        got, est, rej = RL.select([old, mid, early], site, D, u("2026-12-06T09:30:00Z"), strict=False)
+        self.assertEqual((got.source_id, est, rej), ("v1:0850", False, {"parallel_duplicate": 1}))
 
 
 # ------------------------------------------------------------------ post_collection.py

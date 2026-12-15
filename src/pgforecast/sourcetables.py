@@ -776,16 +776,22 @@ def clear_archive_block(source_id, note, root=None):
     AR.clear_block(Paths(root).out, source_id, note.strip(), iso_z(dt.datetime.now(dt.UTC)))
 
 
-def forecast_archive(cols, point_keys=None, models=None, root=None, parallel="exclude"):
+def forecast_archive(cols, point_keys=None, models=None, root=None, parallel="all", cutoff=None):
     """ACTIVE archive rows only (the one reader of src_forecast_archive). Every call re-evaluates each source (archivesrc.gate: file unchanged, version 3 checksum, Stage 2 flag, suspension,
     reconciliation); rows of a blocked source stay in the table but are never returned, whatever was true at import. PARALLEL COLLECTIONS (GitHub's merged file and the local collector
-    capturing the same provider data at the same time): `parallel="exclude"` (default) leaves out the copy without a confirmed receipt when it is a parallel twin of one with a confirmed
-    receipt (requested within receta.PARALLEL_WINDOW_H and identical on every cell where both hold a number, over at least receta.FINGERPRINT_MIN_COMMON_HOURS hours: the rule of release.parallel_twin), so a training or validation sample is never counted twice and the better-provenance copy is the one used; `parallel="all"` returns every active row. Either
-    way the column `parallel_twin_of` names the confirmed twin (NULL = none) and nothing is deleted from the table or the archives. Columns: source_id, archive_file, schema_version, point_key, model,
+    capturing the same provider data at the same time): a copy without a confirmed receipt is a parallel twin of one with a confirmed receipt when requested within receta.PARALLEL_WINDOW_H
+    and identical on every cell where both hold a number, over at least receta.FINGERPRINT_MIN_COMMON_HOURS hours (the rule of release.parallel_twin). `cutoff` (timezone-aware datetime or
+    'YYYY-MM-DDTHH:MM[:SS]Z'): only confirmed copies received at or before it can make a twin, so a later arrival never changes what was there at the cut-off (defect D1, 2026-12-15).
+    `parallel="all"` (default) returns every active row, both copies included; `parallel="exclude"` leaves out the twins and REQUIRES `cutoff` (without one, which copy is the duplicate is
+    ambiguous: ValueError, nothing discarded silently). The column `parallel_twin_of` names the confirmed twin (NULL = none; without `cutoff` it considers every stored confirmed copy and
+    is a marker only). Nothing is deleted from the table or the archives. Columns: source_id, archive_file, schema_version, point_key, model,
     valid_time_utc, issue_time_utc (CONFIRMED; NULL unless the record establishes it), reported_issue_time_utc (reported by metadata, NOT confirmed), reported_available_utc,
     request_start_utc, response_complete_utc (receipt; NULL = unknown), point_class, flags, <cols>. Stamps are timezone-aware UTC with microseconds kept."""
     import pandas as pd
     if parallel not in ("exclude", "all"): raise ValueError("parallel must be 'exclude' or 'all'")
+    if parallel == "exclude" and cutoff is None: raise ValueError("parallel='exclude' needs a cut-off: duplicates are decided only among copies received by it")
+    if isinstance(cutoff, str): cutoff = dt.datetime.fromisoformat(cutoff.replace("Z", "+00:00"))
+    if cutoff is not None and (not isinstance(cutoff, dt.datetime) or cutoff.tzinfo is None): raise ValueError(f"cutoff must be timezone-aware (got {cutoff!r})")
     act = [s["source_id"] for s in archive_sources(root) if s["active"]]; con = sqlite3.connect(Paths(root).db, timeout=60)
     try:
         con.execute("CREATE TEMP TABLE _active (source_id TEXT PRIMARY KEY)"); con.executemany("INSERT INTO _active VALUES (?)", [(a,) for a in act])
@@ -798,7 +804,7 @@ def forecast_archive(cols, point_keys=None, models=None, root=None, parallel="ex
         from pgforecast import archivesrc as AR
         def t(x): return dt.datetime.fromisoformat(x.replace("Z", "+00:00"))
         per = [r for r in con.execute("SELECT source_id, model, MIN(request_start_utc), MAX(response_complete_utc) FROM src_forecast_archive GROUP BY source_id, model") if r[0] in set(act) and r[2]]
-        conf = [r for r in per if r[3]]; vals = [c for c in _cols(con, "src_forecast_archive") if c not in AR.COLS]; win = dt.timedelta(hours=receta.PARALLEL_WINDOW_H)
+        conf = [r for r in per if r[3] and (cutoff is None or t(r[3]) <= cutoff)]; vals = [c for c in _cols(con, "src_forecast_archive") if c not in AR.COLS]; win = dt.timedelta(hours=receta.PARALLEL_WINDOW_H)
         for u in (r for r in per if not r[3]):
             for k in sorted((c for c in conf if c[1] == u[1] and abs(t(c[2]) - t(u[2])) <= win), key=lambda c: (abs(t(c[2]) - t(u[2])), c[0])):
                 diff = hours = 0

@@ -222,11 +222,14 @@ def parallel_twin(dup, keep, window_h=None):
     return compare_fingerprints(fingerprints(a), fingerprints(b))[0] == "unchanged"
 
 
-def supersede_parallel(cols, window_h=None):
-    """(kept, {dropped source_id: the confirmed twin's source_id}) for the collections of ONE model. A collection without a confirmed receipt that is a parallel twin of one with a
-    confirmed receipt is left out (the confirmed one carries the better provenance); every other collection is kept, so two confirmed collections are never merged. Nothing is deleted:
+def supersede_parallel(cols, cutoff, window_h=None):
+    """(kept, {dropped source_id: the confirmed twin's source_id}) for the collections of ONE model AT `cutoff`. A collection without a confirmed receipt that is a parallel twin of
+    one whose confirmed receipt is at or before `cutoff` is left out (the confirmed one carries the better provenance); a confirmed copy received after the cut-off can never push
+    out a copy that was usable at the cut-off, so a selection never depends on later arrivals (defect D1, 2026-12-15). Every other collection is kept, so two confirmed collections
+    are never merged. The cut-off is required: without one, which copies count as duplicates is ambiguous and nothing is excluded silently (ValueError). Nothing is deleted:
     the dropped collection stays in its archive; only this selection ignores it."""
-    conf = [c for c in cols if c.receipt is not None]; kept, dropped = [], {}
+    if cutoff is None: raise ValueError("supersede_parallel needs a cut-off: duplicates are decided only among copies received by it")
+    conf = [c for c in cols if c.receipt is not None and c.received_by(cutoff)[0] == "pass"]; kept, dropped = [], {}
     for c in cols:
         twin = None if c.receipt is not None else next((k for k in sorted(conf, key=lambda k: (abs(c.request_start - k.request_start), k.source_id)) if parallel_twin(c, k, window_h)), None)
         if twin: dropped[c.source_id] = twin.source_id
@@ -236,9 +239,10 @@ def supersede_parallel(cols, window_h=None):
 
 def select(cols, site, day, cutoff, day_ahead=True, strict=True):
     """The newest eligible collection of ONE model (by receipt, then request start). Parallel captures of the same data (GitHub's and the local collector's) count once
-    (supersede_parallel; the dropped ones are counted under `parallel_duplicate`). Returns (Collection or None, rests_on_estimate, {reason: count of rejected})."""
+    (supersede_parallel at the same cut-off: only a confirmed copy received by the cut-off can replace its twin; the dropped ones are counted under `parallel_duplicate`).
+    Returns (Collection or None, rests_on_estimate, {reason: count of rejected})."""
     ok, rej = [], {}
-    cols, dropped = supersede_parallel(cols)
+    cols, dropped = supersede_parallel(cols, cutoff)
     if dropped: rej["parallel_duplicate"] = len(dropped)
     for c in cols:
         r, est = eligibility(c, site, day, cutoff, day_ahead, strict)
