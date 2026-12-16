@@ -207,7 +207,7 @@ Approved parameters:
 - Variables: the approved surface fields and the five fields at each of 900, 850, 800 and 700 hPa, listed under "Approved GFS variables" below. Preserve native units, statistical processing metadata and analysis-versus-forecast provenance.
 - Preferred storage: packed NetCDF with full source metadata, subject to a verified representative lossless conversion. Preserve original regional numerical information and provenance. **Accuracy takes priority over storage savings.**
 - Inclusion of the higher-resolution surface-flux products is **undecided**, pending comparative testing.
-- Approved initial comparison: 19 historical days plus 10 recent days. **Status 2026-12-12: collection done (19 historical + 17 recent days, 144 cycles); the scientific comparison was never run and remains outstanding (D5).** The earlier "paused pending Wi-Fi" status is superseded.
+- Approved initial comparison: 19 historical days plus 10 recent days. **Status 2026-12-12: collection done (19 historical + 17 recent days, 144 cycles); the scientific comparison was never run and remains outstanding (D5).** The earlier "paused pending Wi-Fi" status is superseded. [Update 2026-12-16: the comparison was run in M4 Batch C (REPORT_v2 §3, 2026-12-13/14) and again on 2026-12-16; GFS is kept as a complementary reference source, not a replacement or approved learning input; section L.]
 - Reported estimate for the main historical set: about **77 GB stored, 1.9 TB transferred, 14-16 GB a year growth**. Based on **one measured cycle**; not an established full-dataset size.
 - ERA5 replacement or reduction: **undecided**. The earlier 2026-12-06 findings (latency, product contents, grid, GDAS gaps; DECISIONS 2026-12-06) stand, reported and not independently reproduced.
 
@@ -246,7 +246,7 @@ Requirements for storage and provenance: preserve **native units**, **statistica
 - Exact product-field definitions: which GFS product or file and which field name supplies each entry, its units, level or height definition and processing period.
 - Historical completeness: whether each field exists for every cycle and step from 2022-01-01 to now, and for "where available" fields (lifted index) from when.
 - Points the 2026-12-06 investigation reported that bear on this (reported, not independently reproduced): the 0.25 degree analysis (`.anl`) file was described as holding pressure-level winds, temperature and height, CAPE and sea-level pressure, and as having surface fields, gusts, boundary-layer height, cloud, sunshine, heat fluxes and rain in step-0 or short-forecast files, with sunshine, heat flux and rain as averages or totals from the run start; its description did not mention relative humidity, CIN, lifted index or surface pressure. Whether and where those entries are available is therefore open. Fields that exist only as forecast steps must be recorded as forecast, not analysis.
-- The reported 77 GB / 1.9 TB / 14-16 GB a year estimate was made from one measured cycle; whether that cycle's field set equals this list is not recorded, so the estimate should be re-checked against this list.
+- [Update 2026-12-16: re-derived from the 144 collected cycles, about 1.9 TB transferred and 80 GB stored for 2022 to now (N5); field-set equality still not checked.] The reported 77 GB / 1.9 TB / 14-16 GB a year estimate was made from one measured cycle; whether that cycle's field set equals this list is not recorded, so the estimate should be re-checked against this list.
 
 For comparison only (neither is this approval): the ERA5 recent collector holds 13 surface fields and u, v, t at the same four levels (`scripts/fetch_era5_recent.py`), and the live Open-Meteo request is described in `src/pgforecast/rawfetch.py`.
 
@@ -305,7 +305,7 @@ About **3.1 GB of existing samples** proposed for integrity development (reporte
 
 ### D5. GFS reference collection (status correction; scientific research separate)
 
-Collected: **19 historical days and 17 recent days (36 days), 144 complete cycles, 1,152 original GRIB2 subset files and 144 converted NetCDF files** (file counts verified 2026-12-12). Earlier numerical verification reported **47,952 exact message comparisons with zero failures** (reported). The comparison against BARRA-C2 and observations was **never run** and stays outstanding. This supersedes "19 historical plus 10 recent days, paused pending Wi-Fi" in B. No source replacement and no bulk GFS collection is approved. This research stays independent of historical collection integrity development. The collection is included in the TODO 34 integrity audit (integrity only; no scientific methodology change, source replacement or additional collection).
+Collected: **19 historical days and 17 recent days (36 days), 144 complete cycles, 1,152 original GRIB2 subset files and 144 converted NetCDF files** (file counts verified 2026-12-12). Earlier numerical verification reported **47,952 exact message comparisons with zero failures** (reported). The comparison against BARRA-C2 and observations was **never run** and stays outstanding. [Update 2026-12-16: superseded; run in M4 Batch C (`evaluations/m4_batch_c/REPORT_v2.md` §3) and again on 2026-12-16; closed out in section L.] This supersedes "19 historical plus 10 recent days, paused pending Wi-Fi" in B. No source replacement and no bulk GFS collection is approved. This research stays independent of historical collection integrity development. The collection is included in the TODO 34 integrity audit (integrity only; no scientific methodology change, source replacement or additional collection).
 
 ### D6. Task 5: additional data requirements (CLOSED)
 
@@ -1487,7 +1487,7 @@ The independent implementation review raised six defects. Each was reproduced on
 
 **Tests (targeted, no full regression: the changes touch the observation CLI, `release.py`, the archive reader and one Receta constant, covered by these files):** `test_collector_deploy` 34 (12 new: Benalla, single reading, gap, failed station, sparse rule, twin rule at the table and release level, both agree, models separate, blocked source, selection report), `test_obsstore` 49, `test_release` 28, `test_sourcetables` 42, `test_timegate` 19, `test_timeprov` 35, `test_integrity` 87, `test_batch2_integration` 13, `test_rawarchive` 50, `test_stage3` 39, `test_stage4` 31, `test_stage4_corrections` 27, `test_stage4_round2` 23, `test_stage5` 18 (1 skipped): all pass; `test_receta` keeps its one known failure (TODO 26). No live request, download, ERA5 change or benchmark; timers, GitHub collection and the suspended forecasting unchanged.
 
-**Final approved-version candidate for server migration: commit `3951847`** (the code paths `src/ scripts/ sites/ deploy/ requirements.txt` are byte-identical in every later documentation-only commit). Installed locally as release `3951847a576d` (`install_collector.py install 3951847`, nothing enabled; `status` clean); the earlier release `9ac66f703091` stays for rollback. Still needing Fabian: approving that commit, the remaining decisions of K (activation and parallel-period length, Mystic overlap, GitHub retirement, backup destination, server steps).
+**Final approved-version candidate for server migration: commit `3951847`** [Update 2026-12-16 (Fabian): `3951847` is NOT the approved final deployment candidate, because it predates the duplicate-handling correction (K3); no replacement candidate is named; collection activation is deferred until the dedicated server is ready (M8.5).] (the code paths `src/ scripts/ sites/ deploy/ requirements.txt` are byte-identical in every later documentation-only commit). Installed locally as release `3951847a576d` (`install_collector.py install 3951847`, nothing enabled; `status` clean); the earlier release `9ac66f703091` stays for rollback. Still needing Fabian: approving that commit, the remaining decisions of K (activation and parallel-period length, Mystic overlap, GitHub retirement, backup destination, server steps).
 
 ### K3. Defect D1: duplicate removal before the receipt cut-off (TODO 38; Fabian, 2026-12-15; independently reviewed by ChatGPT; local commit, not pushed, not deployed)
 
@@ -1498,3 +1498,586 @@ The independent implementation review raised six defects. Each was reproduced on
 **Evidence.** Reproduced on the real files before the correction and corrected after it (all three models select the 08:45Z file with and without the later copy, strict and benchmark modes); the real archive table read with the database opened read-only (the 08:45Z copy is a twin only for cut-offs from 10:50Z on; database file unchanged). Regression tests in `tests/test_collector_deploy.py` (`ParallelCollections`): a later arrival never changes an earlier selection (the real case's shape, every quarter hour up to the headline cut-off, both modes), unknown receipts, a confirmed copy received after the cut-off excludes nothing at the table level, no cut-off = both copies kept or exclusion refused; the existing twin tests were moved to an explicit cut-off. The new tests fail against the uncorrected code. Test results: DECISIONS 2026-12-15. Reproduction scripts were scratch files and are deleted.
 
 **Limitations.** A consumer that wants duplicates removed over many target days must call the reader with each day's cut-off, or handle `parallel_twin_of` itself. The local collection system (K) only collects and calls neither function; its pinned release predates this correction and is unchanged. TODO 38 stays open; D2 of the same investigation (revised BOM values keep their first receipt time) is not part of this correction.
+
+---
+
+## L. TODO 25: GFS scientific comparison close-out (approved by Fabian 2026-12-16; documentation only; nothing downloaded, implemented or deployed)
+
+### L1. Outcome
+- **Decision (Fabian, 2026-12-16):** the NOAA GFS 0.25° reference collection (B, D5) is kept as a **complementary reference source**. It is not a replacement provider and not an approved learning input. No provider, forecasting, learning or safety change.
+- **Evidence of record:** `evaluations/m4_batch_c/REPORT_v2.md` §3 (computed 2026-12-13, independently reviewed, accepted 2026-12-14; J1).
+- **Second computation (Claude Code, 2026-12-16):** same data, separate code.
+  - It reproduces REPORT_v2 §3 wherever the metric is the same (L4a).
+  - It adds the ERA5 overlap, rainfall, the lead check and the definition checks (L4b-g).
+- **Why it was run:** the TODO 25 sub-item and D5 still said "never run", so the earlier result was not reused. Both records are corrected.
+- **TODO 25 stays open.** Only the GFS comparison sub-item is complete (TODO.md).
+
+### L2. Data and sample selection (verified 2026-12-16)
+- **GFS:** 144 of 144 cycles, read only through `histrecords.read_verified` (SHA-256 and provenance).
+  - 19 historical days: `data/raw/gfs_reference/historical_days.txt`, a blind draw stratified by season x weather type, first day of each cell.
+  - 17 recent days: 2026-11-22 to 12-08.
+  - Fields per step: `anl` 27, `f000` 36, `f001`-`f006` 40.
+- **BARRA-C2:** 400 monthly box files, verified reads; 475 hours per point (19 days x 24 plus 00Z of the next day).
+- **ERA5T:** `era5r_single_2026_11.nc` (expver 0005), verified read. Overlap 2026-11-22 00Z to 11-25 23Z; single levels only.
+- **Mystic, historical days:** `src_obs_ffwx_raw` (fresh) under the agreed usable-history rules. Code 1234 only on these days, about 7,700 readings a day, no clock-suspect or impossible values, 436 usable hours.
+- **Mystic, recent:** raw readings to 2026-11-29 03:52Z, then the full-resolution rows of `data/ffwx/mystic.csv` (thinned rows excluded); 407 hours.
+- **BOM half-hourly:** `observations/<station>.csv`, original read-only (`src_obs_bom` was stale and was not rebuilt). About 405-408 hours per station; Benalla 16.
+- **BOM DWO:** 4 stations, verified reads, 9 am / 3 pm values and 9 am-9 am rain on the historical days. The archive ends 2026-11-26.
+  - IDCJDW3055 takes its pressure from Hotham Airport (083055), as REPORT_v2 §0.1 records. The 2026-12-16 Mount Hotham MSLP row repeated that misattribution; it is invalid and not reported.
+
+### L3. Method of the 2026-12-16 computation (enough to reproduce it; the scratch scripts were deleted)
+- **Points and grid:**
+  - Bilinear interpolation at Mystic (-36.75855, 146.96575) and the six BOM stations at the BOM feed's 0.1° coordinates (L7 gives exact ones). A point is missing if any of the four neighbours is masked.
+  - The BARRA `bright_area` box mean is compared with the mean of the 6 GFS cells inside the box.
+- **GFS lead groups:** `anl`, `f000`, `f001-003`, `f004-006`.
+  - The hourly series uses each valid hour once, from the newest cycle at leads 1-6 h.
+  - GFS averages and accumulations over 0-N h were turned into exact hours ending at cycle + N: average N·A(0-N) − (N−1)·A(0-N−1); accumulation difference. No negative values resulted.
+- **Time matching:**
+  - BARRA instantaneous fields at HH:00; BARRA hourly means (stamped HH:30) against the GFS hour HH-HH+1.
+  - ERA5 `ssrd`/`tp` cover the hour ending at the stamp (`timeprov` `period_ending`).
+  - BOM: exact HH:00 readings only. Hourly rain is the difference of `rain_trace`, which restarts after 09:00 local clock time.
+  - DWO 9 am / 3 pm are local clock times with daylight saving, and DWO rain for day D = `rain_trace` at 09:00 local on D (both verified on 4 stations x 4 days).
+  - Mystic: readings within ±10 min of HH:00; mean speed, speed-weighted vector direction, maximum of the per-reading maxima.
+- **Derived quantities:** dew point and RH by Magnus (a = 17.625, b = 243.04 °C). BARRA dew point comes from `tas` + `hurs`.
+- **Statistics:**
+  - Bias, MAE, RMSE, r.
+  - Wind vector error; direction MAE only where both speeds are ≥ 2 m/s.
+  - Bias-removed (centred) RMSE.
+  - Paired MAE difference between providers on identical hours.
+  - 95 % day-block bootstrap: 2,000 resamples, seed 25; hour 24 belongs to its GFS day.
+  - Rain contingency at 0.1 / 1.0 mm/h (models), 0.2 mm/h (BOM) and 1 mm/day.
+- **Terrain (inferred):** GFS ground height from the analysis 900-700 hPa heights and temperatures and the surface pressure, by log-pressure interpolation or the hypsometric equation below 900 hPa.
+
+### L4. Results of the 2026-12-16 computation (winds in km/h)
+
+**a. Agreement with REPORT_v2 §3** (identical values where the metric is the same):
+- GFS − BARRA-C2 at Mystic, step 0 (bias / MAE): 2 m temperature −1.70 / 2.16 K; dew point −1.78 / 1.93 K; T850 −0.31 / 0.86 K; MSLP +0.65 / 1.30 hPa; boundary-layer height +113 / 269 m; CAPE bias −61 J/kg.
+- Continuous series: low cloud +10.7 / 19.3 %; mid cloud −9.0 / 16.9 %.
+- Mystic gust against observations: GFS 7.0, BARRA 11.3, difference −4.4 [−7.1, −1.5] (REPORT_v2 −4.3 [−7.0, −1.5]).
+- Wangaratta 2 m temperature, recent: −0.78 / 1.49 K (REPORT_v2 36-day −0.79 / 1.49).
+- Mystic temperature error, centred: GFS 2.17, BARRA 2.02 (REPORT_v2 error SD 2.18 / 2.03).
+- Mystic 10 m wind on identical hours (396 h, 19 days), **vector error**: GFS 6.1, BARRA 7.6, difference −1.5 [−2.2, −1.0].
+  - REPORT_v2 used a different wind metric: −0.9 [−1.6, −0.1].
+  - GFS had the smaller vector error in all five weather types (3-4 days each; descriptive only).
+
+**b. GFS against ERA5T** (model agreement only; 4 days, 95 hours; Mystic, box, Mt Hotham, Wangaratta):
+- 2 m temperature: bias −0.4 to −1.3 K, MAE 1.0-1.5 K. Dew point MAE 1.3-2.1 K.
+- 10 m wind: vector difference 3.0-4.9; speed bias −1.9 to +0.1.
+- Boundary-layer height: MAE 174-278 m, bias −38 to +34 m, r 0.92-0.95.
+- Daytime shortwave: MAE 83-117 W/m², r 0.89-0.94.
+- Low cloud: r 0.38-0.47, GFS +8 to +21 % (layer definitions differ).
+- Rain totals GFS / ERA5: Mystic 17.7 / 26.6, box 17.5 / 24.4, Wangaratta 9.6 / 26.0 mm.
+- Surface-pressure offsets are the two models' ground heights: Mystic +4.0, box −5.7, Mt Hotham −10.2, Wangaratta +3.7 hPa.
+
+**c. GFS and ERA5T against BOM and Mystic, identical hours** (4 days, n = 95; GFS / ERA5 MAE):
+
+| Station | 2 m temperature (K) | Dew point (K) | 10 m wind vector error |
+|---|---|---|---|
+| Wangaratta | 1.58 / 1.31 | 2.26 / 1.43 | 8.9 / 9.0 |
+| Hotham Airport | 1.20 / 1.67 | 1.69 / 1.14 | 8.0 / 7.7 |
+| Omeo | 2.02 / 1.76 | 2.41 / 1.61 | 8.3 / 7.9 |
+| Falls Creek | 3.89 / 5.40 | 1.78 / 1.97 | 17.7 / 16.7 |
+| Mt Hotham | 4.38 / 5.72 | 1.96 / 2.06 | 24.4 / 23.8 |
+| Mystic | (sensor, L8) | — | 7.6 / 8.1 (n = 84) |
+
+**d. Dew point and humidity** (GFS − observation):
+- Recent 17-18 days: Wangaratta −1.85 K [−2.46, −1.25]; Omeo −2.30 [−2.87, −1.77]; Benalla −2.90 (16 h); Hotham Airport −0.40 [−1.06, +0.22]; Falls Creek +1.25; Mt Hotham +1.65.
+- Historical DWO 9 am / 3 pm RH bias, GFS / BARRA: Wangaratta −5.6 / −2.9 %; Falls Creek −13.1 / −3.5 %; Hotham Airport −2.4 / +2.0 %.
+- **Inferred:** a consistent GFS dry bias at the lower stations; ERA5 and BARRA are closer.
+
+**e. Rainfall:**
+- **Historical, DWO 9 am-9 am** (19 days; the first 1-2 h of each observation day are outside the GFS day), observed / GFS / BARRA totals: Mt Hotham 184.6 / 87.2 / 159.0; Falls Creek 131.0 / 90.7 / 149.1; Hotham Airport 87.2 / 82.5 / 145.3; Wangaratta 57.0 / 55.1 / 69.1 mm.
+  - Observed wet days (≥ 1 mm) caught by GFS: 7/8, 6/8, 5/5, 3/4.
+  - Daily MAE, GFS / BARRA: 5.64 / 4.22, 3.45 / 1.68, 2.69 / 3.46, 0.34 / 0.73 mm.
+- **Recent BOM, 9 am-9 am** (15-16 days), observed / GFS: Wangaratta 93.2 / 27.1; Falls Creek 92.6 / 76.9; Hotham Airport 38.4 / 78.4; Mt Hotham 137.8 / 78.5; Omeo 31.0 / 58.7 mm.
+  - Hourly ≥ 0.2 mm POD / FAR: 0.76 / 0.46, 0.89 / 0.34, 0.89 / 0.59, 0.93 / 0.39, 0.73 / 0.63.
+- **GFS against BARRA, 19 UTC days:** Mt Hotham 90.0 / 162.5 mm, box 94.3 / 119.5 mm. GFS has fewer heavy hours (hourly ≥ 1 mm frequency bias 0.37-0.75).
+- **Inferred:** occurrence is promising; amounts at a point are not reliable. A few storms dominate the totals.
+
+**f. Lead time:**
+- Pooled over 7 sites at identical valid hours, `f000` / `f006`: 2 m temperature MAE 3.07 / 3.09 K (n = 401); dew point 2.27 / 2.24 K; 10 m wind vector error 12.6 / 12.6 (n = 397).
+- Against BARRA, leads 0-6 h barely differ.
+- **Inferred:** at this scale the errors are terrain and representativeness, not forecast growth.
+
+**g. Definitions (verified):**
+- `anl` ≠ `f000`: maximum point differences 1.15 K at 850 hPa, about 5 m/s in wind, 304 J/kg in CAPE. The `anl` file holds no 2 m or 10 m fields.
+- The two APCP messages are identical (6,912 pairs).
+- CIN: GFS is negative and never empty; BARRA is a positive magnitude and empty in 72 % of Mystic hours. The sign can be aligned (as REPORT_v2 did); the masking cannot.
+- HPBL: L6.
+
+### L5. Classification per variable (basis for "complementary reference")
+| Variable | Classification | Main reason |
+|---|---|---|
+| 10 m wind, Mystic and lower stations | Supported as a complementary source | Closer than BARRA at Mystic, which is independent of all three models; about equal to ERA5 |
+| 10 m wind, summits and ridges | Not supported | GFS ground is 600-700 m below the summits |
+| Gust | Promising, insufficient evidence | Gust periods of GFS, BARRA and BOM are unknown or differ |
+| T 850 / 700 hPa, wind 700 hPa | Supported (model agreement only) | 0.5-0.9 K and 9-11 km/h against BARRA; no upper-air observation |
+| Wind 850 hPa | Promising, insufficient evidence | GFS 12 km/h weaker than BARRA near the ranges, unexplained |
+| 900 / 800 hPa fields, humidity aloft | Not assessable | No local reference; 900 hPa below GFS ground at the alpine stations |
+| 2 m temperature, low and mid elevations | Supported | Comparable to BARRA and ERA5 |
+| 2 m temperature, summits and Mystic | Terrain-limited; Mystic not assessable | Summit bias follows elevation (L7); Mystic sensor unverified (L8) |
+| Dew point / humidity | Promising, insufficient evidence | Consistent dry bias |
+| MSLP | Supported | Same as BARRA at Wangaratta and Hotham Airport |
+| Rain occurrence | Promising, insufficient evidence | Few events |
+| Rain amount at a point | Not supported | −70 % to +100 % |
+| Shortwave radiation, cloud, CAPE, CIN, boundary-layer height, lifted index, heat fluxes | Not assessable observationally | No local observation; definitions differ (cloud layers, CAPE parcel, CIN masking) |
+
+### L6. GFS HPBL units (verified 2026-12-16)
+- **Identity:** the converted variable has GRIB2 discipline 0, category 3, number 196, centre `kwbc`. ecCodes has no name for this NCEP local parameter, so the NetCDF attributes read `units: unknown`, `shortName: unknown`.
+- **Official definition:** NCEP GRIB2 Table 4.2-0-3 (https://www.nco.ncep.noaa.gov/pmb/docs/grib2/grib2_doc/grib2_table4-2-0-3.shtml, page "Revised 09/10/2025", read 2026-12-16), row 196 in the local-use range: "Planetary boundary layer height | m | HPBL". **HPBL is in metres.**
+- **Not relied on:** NOAA's GFS inventory page for the 0.25° f003 file was read, but its HPBL line came only from a summarised extract.
+- **Unchanged:** the converted files and `timeprov` (its unresolved note describes the NetCDF attribute, which still reads "unknown").
+
+### L7. BOM station metadata (verified 2026-12-16)
+- **Source:** WMO OSCAR/Surface REST API, read 2026-12-16:
+  - `https://oscar.wmo.int/surface/rest/api/search/station?wigosId=0-20000-0-<WMO>`
+  - `https://oscar.wmo.int/surface/rest/api/stations/station/<id>/stationReport`
+- **Status:** the values are reported to WMO by the Bureau (provider-reported). Each station has one location record, valid since 2016-04-28.
+- **BOM's own list:** not retrieved. The station list at bom.gov.au refused automated access (HTTP 403), and a further attempt was not made, so the values are not cross-checked against it.
+- **BOM site numbers:** from the DWO file headers (verified reads). Benalla's and Omeo's are unknown.
+- **`hp`:** an OSCAR field whose meaning was not established; recorded as given.
+
+| WMO | BOM site | OSCAR name (id) | Latitude | Longitude | Elevation (m) | `hp` |
+|---|---|---|---|---|---|---|
+| 94884 | unknown | BENALLA AIRPORT (13457) | −36.5522 | 145.9978 | 173 | — |
+| 94889 | 082138 | WANGARATTA AERO (13460) | −36.4206 | 146.3056 | 153.6 | 153.2 |
+| 94903 | 083084 | FALLS CREEK (13470) | −36.8708 | 147.2756 | 1765 | 1770.8 |
+| 94905 | 083055 (DWO: "Dinner Plain (Mount Hotham Airport)") | MT HOTHAM AIRPORT (13471) | −37.0492 | 147.3347 | 1298.4 | 1292.6 |
+| 94906 | 083085 | MOUNT HOTHAM (13472) | −36.9767 | 147.1342 | 1849 | — |
+| 94908 | unknown | OMEO (13474) | −37.1017 | 147.6008 | 689.8 | 690.4 |
+
+- **Consistency (verified):** every OSCAR position rounds to the BOM feed's 0.1° position.
+- **Effect on REPORT_v2 (inferred):** its assumed heights (1,765 / 1,849 / 1,295 / 153 / 690 m) agree within 3.4 m, so its lapse-adjusted results change by at most about 0.02 K.
+- **Effect on the 2026-12-16 computation (inferred):** it used the 0.1° positions, up to about 3 km off; the effect on 0.25° bilinear values is small. It was not recomputed.
+- **Elevation minus inferred GFS ground (inferred):** Mt Hotham +700 m, Falls Creek +601, Hotham Airport +33, Wangaratta −59, Benalla −94, Omeo −192.
+  - At 6.5 K/km that predicts raw GFS 2 m temperature errors of +4.6, +3.9, +0.2, −0.4, −0.6 and −1.2 K.
+  - Observed recent biases were +3.9, +3.3, −0.5, −0.8, −1.3 (16 h) and −1.7 K, so the summit temperature errors are terrain-dominated.
+- **Where recorded:** here only. `sites/bright.yaml` was not changed (a configuration change needs separate approval).
+- **Mystic:** not a BOM or WMO station; its sensor position and height are unknown (launch 797 m, `sites/bright.yaml`).
+
+### L8. Findings recorded as actions
+- **`scripts/gfs_reference/compare_gfs.py` defect → TODO 49.** It assumes every BARRA-C2 stamp is HH:30 (lines 8, 80, 108-109) and averages GFS HH and HH+1 against BARRA values that are instantaneous at HH:00 (verified in the files), so every compared field is 30 minutes out.
+  - Its Part B also substitutes QNH for MSLP when MSLP is empty (line 134).
+  - It has never been run, and nothing uses it.
+- **Mystic temperature → TODO 50.** Every model is colder than the code 1234 sensor: GFS −5.0 K (historical days) / −5.3 K (recent), BARRA −3.2 K, ERA5 −4.4 K (4 days).
+  - **Inferred:** GFS (693 m) and BARRA (588 m) grounds are below the 797 m launch, which would make the models warmer, not colder.
+  - Model disagreement alone does not establish a sensor error (siting, shielding and local effects are unknown). It stays **unverified** until Fabian's independent thermometer readings at Mystic.
+  - Temperature corrections unchanged.
+
+### L9. Limitations
+- 19, 17 and 4 days are not climatology; weather types have 3-4 days each.
+- BARRA-C2 ends 2026-07-31. ERA5T is preliminary, with no local pressure levels.
+- No upper-air, radiation or cloud-fraction observations; BOM gust and wind averaging periods are unresolved (`timeprov`).
+- BARRA (and probably ERA5 at the surface) use BOM station data, so their advantage at BOM stations may not be independent of those stations (inferred). Mystic is independent of all three models.
+- Leads 0-6 h only. No day-ahead skill is claimed, and the time gate was not involved.
+- NOAA GFS 0.25° is not the Open-Meteo `gfs_seamless` product used operationally.
+- GFS historical completeness from 2022 and surface-flux inclusion remain unverified or undecided. They matter only if GFS collection is ever approved.
+
+### L10. Housekeeping
+- The scratch scripts, point extracts (about 32 MB) and the result text were kept in the session scratch folder outside the project and deleted 2026-12-16 after this record was written.
+- No repository code, data, configuration, source table or dataset was changed.
+
+---
+
+## M. TODO 25: Stage 2 and Stage 6 research consolidation (2026-12-16; documentation only; nothing downloaded, implemented, approved or deployed)
+
+### M1. What this records
+- **Source:** "Altura — TODO 25: Stage 2 and Stage 6 Research", research dated 2026-12-16 (ChatGPT; Meteorology & Scientific Research). Fabian supplied it in the Claude Code session of 2026-12-16. This section is its project record; no separate copy is kept.
+- **Provenance limit (stated by the research):** the original citations could not be recovered. Every provider specification below is **REPORTED** and needs source confirmation before any consequential decision.
+  - Source categories named: BOM BARRA documentation; Copernicus CDS ERA5; NOAA/NCEP GFS and GDAS; Open-Meteo forecast, historical and Single Runs APIs; ECMWF open data; official Himawari product documentation.
+- **Labels:** REPORTED = from the research or a provider. VERIFIED = checked against local data, code or accepted records on 2026-12-16. INFERRED = reasoning. PROPOSED = not done, not approved.
+- **Checks made:** the research was not reproduced. Its claims were only checked against local records (M5, M8).
+
+### M2. Conclusions as delivered (REPORTED; status added)
+| Conclusion | Status |
+|---|---|
+| Retain the existing weather providers | Already decided (DECISIONS 2026-12-14, decision 1) |
+| Retain BARRA-C2 as the leading existing candidate for historical local reconstruction | Consistent with decision 1; not a new approval |
+| Retain NOAA GFS as a complementary reference source | Decided 2026-12-16 (section L) |
+| Investigate the Open-Meteo Single Runs API for confirmed run identity | PROPOSED (Test 2) |
+| Retain receipt-based availability as the operational approach | Already decided (DECISIONS 2026-12-14, decision 3) |
+| Consider satellite-derived solar radiation for future validation | PROPOSED (Test 5, deferred) |
+| No provider replacement or new learning input | Consistent with all records |
+
+### M3. Stage 2: historical sources
+
+**Provider table (REPORTED), with local holdings (VERIFIED):**
+
+| Provider | Resolution (REPORTED) | Availability (REPORTED) | Role (REPORTED) | Local holdings (VERIFIED) |
+|---|---|---|---|---|
+| BARRA-C2 | 4.4 km | historical, months behind | historical local reconstruction | 2008-01 to 2026-07; 20 variables; 3 boxes; pressure levels 850 and 700 hPa only |
+| ERA5 | 25-28 km | preliminary about 5 days later | historical atmospheric reference | original: 22 single-level months 2008-01 to 2009-10; recent: Nov 2026 (to 11-25), 13 single-level variables; no pressure levels; collectors stopped (TODO 24) |
+| ERA5-Land | 9 km, surface only | historical | supplementary surface | none |
+| NOAA GFS | 25 km reference archive | within hours, exact latency unverified | recent atmospheric reference | 36 days, 144 cycles (B, D5, L) |
+| NOAA GDAS | about 25 km | needs validation | alternative analysis | none |
+| BOM stations | points | station-dependent | observational validation | half-hourly feed, 6 stations, from 2026-11-22; DWO, 4 stations, 2025-10 to 2026-11 |
+| Mystic station | point | operational collection | site validation | raw history from 2016-10 (usable-history rules, SPEC §1.4); live 10-minute rows |
+| Himawari | about 2-5 km | product-dependent | future radiation validation | none |
+
+**Variable/provider matrix (REPORTED provider capability, as delivered):**
+
+| Variable | BARRA-C2 | ERA5 | GFS | Stations |
+|---|---|---|---|---|
+| Surface temperature | Available | Available | Available | Observed |
+| Surface wind | Available | Available | Available | Observed |
+| Wind gusts | Available | Available | Available | Observed; definitions need checking |
+| Surface humidity | Available | Available | Available | Station-dependent |
+| 900 hPa wind | Not in existing local collection | Available from provider | Available | Not directly observed |
+| 850 hPa wind | Available | Available | Available | Not directly observed |
+| 800 hPa wind | Not in existing local collection | Available from provider | Available | Not directly observed |
+| 700 hPa wind | Available | Available | Available | Not directly observed |
+| Pressure-level temperature | Selected levels | Available | Available | Not directly observed |
+| Solar radiation | Available | Available | Available | No suitable local reference established |
+| Cloud cover | Available | Available | Available | No suitable quantitative local reference established |
+| Rainfall | Available | Available | Available | Station-dependent |
+| CAPE | Available | Available | Available | Not directly observed |
+| CIN | Available | Available from provider | Available | Not directly observed |
+| Boundary-layer height | Available | Available | Available | Not directly observed |
+| Surface heat fluxes | Not in existing local collection | Available from provider | Available | No suitable local reference |
+
+**Notes to the matrix:**
+- **Capability ≠ local coverage (VERIFIED):**
+  - The local ERA5 recent file has no gust, CIN, pressure-level or heat-flux fields.
+  - The local BARRA-C2 files have no cloud-base, heat-flux, 900 or 800 hPa fields.
+- **Research caveats (REPORTED, consistent with L):** capability establishes neither equivalent definitions nor observational accuracy. Pressure levels below model terrain are excluded. Radiation, rainfall and gusts need matching intervals; cloud and instability diagnostics need compatible definitions.
+- **Missing rows:** the matrix has none for **cloud base** (essential, DECISIONS 2026-12-03 decision 2) or **sunshine** (used by the live rules) (M8.1).
+
+**Findings per source (REPORTED unless labelled):**
+- **BARRA-C2:**
+  - Much finer than ERA5 and GFS, so potentially better terrain representation. Higher resolution does not by itself establish better accuracy at Mystic.
+  - It is driven through BARRA-R2 by ERA5 and is not fully independent of it (consistent with the inference in L9).
+  - Retain as a historical candidate, subject to observational and predictive validation.
+- **NOAA GFS:**
+  - Reuses REPORT_v2 §3 and L; no repeat.
+  - The research quotes the Mystic result: 396 hours, 19 days, vector error GFS 6.1 against BARRA 7.6 km/h, "about 19.7 % lower" (M8.4).
+  - Upper-air agreement is not observational accuracy. Not a learning input without further validation and approval.
+- **ERA5 and cloud-optimised delivery:**
+  - Analysis-ready Zarr and optimised CDS access are delivery options, not different datasets.
+  - Before adoption, verify variables and levels, coverage, numerical equivalence, preliminary/final handling, reliability, storage, cost and licence.
+  - "Some optimised pressure-level products lack 900 and 800 hPa" is REPORTED without a source.
+  - Test 4 is PROPOSED.
+- **GDAS:** availability, variables and added value over GFS are unverified. No bulk collection.
+- **Satellite radiation (Himawari; Open-Meteo satellite radiation as an access route):**
+  - A possible independent radiation source; it is not a measure of thermal strength or sensible heat.
+  - Test 5 is PROPOSED and deferred.
+- **Other observational sources:** historical BOM observations, radiosondes, airport cloud-base reports, satellite radiation. Suitability is unassessed. Distant radiosondes cannot by themselves resolve local discrepancies at Mystic.
+
+### M4. Stage 6: operational forecast sources
+
+**Existing providers (REPORTED characteristics):**
+
+| Model | Resolution | Nominal update |
+|---|---|---|
+| Open-Meteo GFS Seamless | about 13 km surface; 25 km pressure levels | 6-hourly |
+| Open-Meteo ICON Seamless | about 13 km global | 6-hourly |
+| Open-Meteo ECMWF IFS 0.25° | about 25 km | 6-hourly |
+
+**Variable coverage (VERIFIED: matches `src/pgforecast/coverage_register.py`, REGISTER_VERSION 1; no new audit):**
+- GFS: no registered gaps.
+- ICON: lifted index, CIN and boundary-layer height absent.
+- ECMWF 0.25°: 900 and 800 hPa wind and height (documented by omission), boundary-layer height (documented IFS-HRES-only), lifted index and CIN absent.
+- The 9 km `ecmwf_ifs` history carries boundary-layer height and CIN.
+- Missing variables stay missing.
+
+**Publication delay and availability:**
+
+| Model | `receta.PUBLISH_DELAY_H` (VERIFIED, unchanged) | Provisional sensitivity value (DECISIONS 2026-12-14; NOT operational) | Label delay, median / max (REPORT_v2 §4.1; REPORTED labels) |
+|---|---|---|---|
+| GFS | 7 h | 8.5 h | 6.16 / 8.00 h |
+| ECMWF | 8.5 h | 9 h | 7.71 / 8.69 h |
+| ICON | 5 h | 10.5 h | 4.28 / 7.92 h |
+
+- **Research position (REPORTED):** a nominal run time is not Altura's availability time. Actual availability should come from receipt records, not one fixed delay. This is consistent with decision 3 and TODO 38.
+- **Provider-reported, not Altura receipt:** NOAA's own GFS reference files were published 3.49-5.80 h after run start (REPORT_v2 §4.1).
+- **Cut-offs (VERIFIED):** the headline benchmark is 21:00 local on the day before, which is 10:00 UTC under AEDT and 11:00 UTC under AEST.
+
+**Run identity (TODO 39):**
+- **Accepted (REPORT_v2 §5):** labels never establish identity. ECMWF label and data agreed; GFS pressure-level identity is confirmed per file in 24 files; GFS surface (4) and ICON (5) data changed under an unchanged label.
+- **PROPOSED:** explicit-run requests through the Single Runs API. Validation needs model, variable and level support, exact run identity, behaviour when a run is unavailable (fallback), actual availability, agreement with operational values, cost and reliability.
+- **Not to be confused (VERIFIED):** an explicit run gives no historical receipt time. The local Single Runs files (`data/single_runs/`, 237 files, runs 2026-04-02 to 2026-11-24, GFS/ECMWF/ICON) are benchmark inputs downloaded after the fact and can never carry receipts (REPORT_v2 §6). The newest predates the first forecast-archive file (2026-11-25 01:10Z), so existing data give no practical same-run identity check (INFERRED).
+
+**Alternative operational providers (PROPOSED candidates only):** higher-resolution ECMWF open data, direct NOAA GFS, BOM ACCESS-C. ACCESS-C's access, licence, cost, coverage, archive and Mystic performance are unresolved. No replacement is recommended or approved. ACCESS-G stays removed (2026-12-01).
+
+### M5. Minimal validation programme (as proposed; status VERIFIED against records)
+| Test | Content | Status | Gate |
+|---|---|---|---|
+| 1 | GFS historical scientific comparison | **COMPLETE** (REPORT_v2 §3; L) | — |
+| 2 | Run identity: limited matched comparison of operational requests and explicit Single Runs requests | PROPOSED, not done | server migration + separate approval |
+| 3 | Operational availability from accumulated receipt timestamps; per-model availability; selection against the cut-off (TODO 26, 38) | PROPOSED, not done | approved collection activation (deferred until the dedicated server) |
+| 4 | ERA5 delivery equivalence on a small sample (numbers, coverage, efficiency, cost) | PROPOSED, not done | separate approval (a retrieval) |
+| 5 | Satellite radiation on a minimal matched sample | DEFERRED | an observational reference and a validation objective first, then approval |
+
+### M6. Outstanding (as delivered; REPORTED, consistent with the records)
+- Final provider validation.
+- The cloud-optimised ERA5 and GDAS evaluations.
+- Primary/backup cost verification.
+- Operational availability and confirmed run identity evidence.
+- Unseen, time-gated predictive validation of any learning benefit.
+- The Mystic sensor check (TODO 50).
+- Server migration.
+- Nothing is authorised by the research.
+
+### M7. Remaining TODO 25 requirements, classified (2026-12-16)
+[Update 2026-12-16 (later): the four "actionable now" documentation rows are done in section N, subject to decisions D1-D4 (N7); the tests are re-specified in N7.]
+
+| Requirement (TODO 25 / DECISIONS 2026-12-03) | Done so far | Class |
+|---|---|---|
+| Stage 2 matrix to the approved specification: essential/preferred/supplementary per use; direct/derived/complementary sourcing; units, time and height references; per-entry sources; cloud base and sunshine rows | Provider-capability matrix delivered (M3) | **Actionable now** (documentation research, no download) |
+| Source confirmation of the provider specifications in M3-M4 | Citations not recovered | **Actionable now** (documentation) |
+| Primary/backup economics: cost, licence, commercial rights, API limits | Not done | **Actionable now** (documentation) |
+| GDAS product/version coverage, variables, consistency, latency | Unverified | Desk part **actionable now**; any data test **awaiting separate approval** |
+| Cloud-optimised ERA5 equivalence (Test 4) | Options described | **Awaiting separate approval**; bulk ERA5 also awaits the server (TODO 24) |
+| Small matched comparison with independent observations | **Done** (Test 1; REPORT_v2 §3, L) | — |
+| Run-specific source for confirmed identity (Stage 6; TODO 39) (Test 2) | Candidate identified | **Awaiting server migration and separate approval** |
+| Actual availability by run and archived run coverage (TODO 26, 38) (Test 3) | Label evidence only (REPORT_v2 §4) | **Awaiting server migration / operational data** |
+| Operational forecast skill; learning/refit impact on unseen time-gated forecasts | Not done | **Awaiting operational data** (receipts, TODO 38) **and separate approval** (refit work is on hold) |
+| Alternative operational providers (ECMWF open data, direct GFS, ACCESS-C) | Candidates named | Desk facts **actionable now**; performance tests **awaiting separate approval** |
+| Satellite radiation (Test 5) | Deferred | **Awaiting separate approval** after an objective and reference exist |
+| Final provider validation | Depends on all rows above | Last |
+
+### M8. Conflicts and inconsistencies found (flagged, NOT resolved)
+[Update 2026-12-16 (later): item 6 resolved and item 1 partly resolved; items 2-5 unchanged; new findings: N6.]
+
+1. **The Stage 2 deliverable falls short of the approved specification.** DECISIONS 2026-12-03 and TODO 25 ask for a sourced matrix with essential/preferred/supplementary classes, direct/derived sourcing, units, time and height references and cloud base (essential). The delivered matrix has none of these, no cloud-base or sunshine row and no citations. Stage 2 is therefore not ticked complete.
+2. **GFS role.** TODO 25 "Current priorities (2026-12-06)" names direct NOAA GFS analysis with its surface-flux products as the "preferred candidate for recent atmospheric learning". DECISIONS 2026-12-16 (L) keeps GFS as a complementary reference, not an approved learning input, and the research names BARRA-C2 the leading historical candidate. Whether GFS remains the preferred future learning candidate is not decided.
+3. **"GFS exact latency unverified."** True for Altura's receipt of the operational `gfs_seamless` product. NOAA publication times of the reference cycles do exist (3.49-5.80 h, provider-reported, REPORT_v2 §4.1).
+4. **"About 19.7 % lower" (Mystic wind)** is derived from the rounded means (6.1 vs 7.6 km/h).
+   - The record holds the absolute difference with its interval: −1.5 [−2.2, −1.0] km/h (L4a).
+   - REPORT_v2's metric gives −0.9 [−1.6, −0.1] km/h.
+   - It is one 19-day sample.
+5. **Commit `3951847`.**
+   - TODO 40, design K2 and DECISIONS 2026-12-14 call it the final candidate for server migration.
+   - K3 and DECISIONS 2026-12-15 say it predates the duplicate-handling correction.
+   - Fabian stated 2026-12-16 that it is not the approved final deployment candidate. No replacement candidate is named.
+   - The current records carry update notes; the history entries are unchanged.
+6. **Unsourced claim:** "some optimised ERA5 pressure-level products lack 900/800 hPa" needs a source before it affects any choice.
+
+---
+
+## N. TODO 25: Stage 2 matrix completion and Stage 6 primary-source verification (2026-12-16; documentation only; nothing downloaded, implemented, approved, committed or deployed)
+
+### N1. Scope, method and labels
+- **Scope:** the M7 rows classed "actionable now": the Stage 2 matrix to the 2026-12-03 specification, source confirmation of M3-M4, primary/backup costs and licences, GDAS and alternative-provider desk facts. Test 1 (L) and the 2026-12-14 decisions were not repeated.
+- **Method:** provider documentation pages read on **2026-12-16** (access date for every URL below) by a page-reading tool that returns extracted text; no weather-data endpoint, metadata JSON, data file or directory listing was requested. Local facts come from the code, the files' own metadata and the manifests. Table cells that the tool flattened or only summarised are marked "(summary)" and are **not** counted as verified.
+- **Labels:** **VERIFIED** = read in the cited primary source (or checked locally, marked "local"); **KNOWN** = an accepted project record (cited); **INFERRED** = reasoning from verified facts; **UNKNOWN** = not found or not readable; **PROPOSED** = not done, not approved.
+- **Sources read (2026-12-16; page dates as shown):**
+  - Open-Meteo: `/en/docs/gfs-api`, `/en/docs/dwd-api`, `/en/docs/ecmwf-api`, `/en/docs/single-runs-api`, `/en/docs/previous-runs-api`, `/en/docs/historical-forecast-api`, `/en/docs/model-updates`, `/en/pricing`, `/en/terms`, `/en/licence` (all at https://open-meteo.com; no page dates, footer "© 2022-2026").
+  - NOAA: https://registry.opendata.aws/noaa-gfs-bdp-pds/ ; https://nomads.ncep.noaa.gov/ and `info.php?page=help` (footer "Version 2.3.29, November 2026"); https://www.nco.ncep.noaa.gov/pmb/products/gfs/ (GDAS/GFS inventory list "Updated: 02/06/2024"); `.../gfs.t00z.pgrb2.0p25.anl.shtml` and `.../gfs.t00z.pgrb2.0p25.f003.shtml` (both "Last Updated: Wed Mar 17 2021"; the pages warn "Actual Parameters may Differ from Those Listed"); https://www.nco.ncep.noaa.gov/pmb/changes/ ; https://www.ncei.noaa.gov/products/weather-climate-models/global-forecast.
+  - ECMWF: https://www.ecmwf.int/en/forecasts/datasets/open-data ("New from 20 October 2026" section); https://confluence.ecmwf.int/display/DAC/ECMWF+open+data%3A+real-time+forecasts+from+IFS+and+AIFS (last updated 2026-11-11); https://confluence.ecmwf.int/display/DAC/Dissemination+schedule (last updated 2026-12-10); https://www.ecmwf.int/en/forecasts/accessing-forecasts/licences-available.
+  - ERA5: https://github.com/google-research/arco-era5 (README); https://cds.climate.copernicus.eu/datasets/reanalysis-era5-pressure-levels (update date 2026-12-16) and `.../reanalysis-era5-single-levels-timeseries` (update date 2026-12-15); https://confluence.ecmwf.int/display/CKB/ERA5%3A+data+documentation (last modified 2026-12-15; its last part was not read); https://earthdatahub.destine.eu/collections/era5 ; https://weatherbench2.readthedocs.io/en/latest/data-guide.html ; https://cds.climate.copernicus.eu/how-to-api.
+  - BOM: http://reg.bom.gov.au/other/charges.shtml (FY 2026/27, generated 2026-12-16); http://reg.bom.gov.au/other/copyright.shtml ; ACCESS-C NWP Data User Guide v2.0, updated 2025-07-01 (http://reg.bom.gov.au/catalogue/Bureau_of_Meteorology_ACCESS-C_user_guide.pdf, read in full). https://registry.opendata.aws/australian-bureau-of-meteorology-barra-2/ ; https://opus.nci.org.au/spaces/NDP/pages/264241166/BOM+BARRA2+ob53 (last updated 2026-10-30); BARRA2 parameter descriptions https://opus.nci.org.au/x/n4IlF (last updated 2026-08-25; partly read).
+  - **Not readable (not retried):** bom.gov.au pages (HTTP 403: about_access, NWPData, data-feeds, copyright, reanalysis project page); data.gov.au BARRA2 record (403); NCI Known Issues and FAQ pages (not read); ECMWF Terms of Use (exact attribution wording); CDS queue limits (not on the pages read).
+
+### N2. Stage 2 requirements matrix (2026-12-03 decisions 1-4)
+Classes are only stated where an approved record gives them. All other classes are **PROPOSED for Fabian's decision** (N7, D1); nothing is reclassified or dropped. [2026-12-16 (later): Fabian approved every PROPOSED class below as proposed (D1, N10). The classes guide provider selection only.] "Uses" lists actual consumers (local code, VERIFIED) and approved designs (KNOWN). "Sourcing": D = direct, Dv = scientifically derived, C = complementary.
+
+| Variable (Altura definition) | Class | Basis of class | Uses (consumer) | Sourcing |
+|---|---|---|---|---|
+| 10 m wind speed and direction, flying window mean (km/h, °) | PROPOSED essential | live launch-wind and launch-direction rules; valley-wind override | rules `launch_wind`, `direction` (`rules.py` `_window_features`); corrections (`wind_speed_10m`, multiplicative); Creo `wind10`; shear | D (models; BOM; Mystic) |
+| 10 m gust, window max (km/h) | PROPOSED preferred | live acro gust rule (v3.1); no XC gust rule since v3.1; the approved acro design has no standalone gust | rules acro `gusts`; corrections (`wind_gusts_10m`); Creo `gust` | D; definitions differ (N3) |
+| 2 m temperature (°C) | PROPOSED essential (as cloud-base input) | input of the cloud-base derivation | cloud base, ceiling, thermals; corrections; Creo `temp` | D |
+| 2 m dew point (°C) | PROPOSED essential (as cloud-base input) | as above | cloud base; corrections; Creo `dew_point` | D, or Dv from RH (Magnus, L3) |
+| **Cloud base** (m AGL, then ASL) | **Essential** | DECISIONS 2026-12-03 decision 2 | XC `cloud_base`, `ceiling`; acro `height`; acro-window climb; thermal depth fallback; Creo | Today **Dv**: 125 m/°C × (T − Td) at 2 m (`rules.yaml` `estimates`). Direct model diagnostics exist (N3); none is validated |
+| Shortwave radiation, the rules' "sunshine" (W/m², hour mean) | PROPOSED essential | sole energy input of the thermal estimate (fixed 0.30 heat fraction) | XC `thermals`, acro `strong_thermals`, acro window, valley wind | D (models); satellite C (Test 5) |
+| Sunshine duration (s/h) | Not used by any consumer (VERIFIED: no code reads it) | — | none; the word "sunshine" in `rules.yaml` means shortwave radiation | D where offered |
+| Boundary-layer height (m AGL) | **Preferred** | decision 2 | thermal depth (`uses_mixing_height: true`), ceiling cap; fallback without it exists (equivalence unverified, DECISIONS 2026-12-03) | D (model diagnostic only; no observation) |
+| Precipitation, window total (mm) | **Essential** (safety) | TODO 25: existing safety information essential; shared rain no-go | rules `rain`; Creo `rain` | D; stations |
+| CAPE (J/kg) | **Essential** (safety) | as above; shared CAPE limit | rules `cape`; Creo | D (definitions differ: N3) |
+| Wind 850 hPa speed and direction (km/h, °) | **Essential** (safety) | strong-southerly no-go (`unflyable_min_850_kmh`) | XC/acro `wind_850`; no-go; shear; fronts (direction); Creo `wind850` | D |
+| Wind 900 and 800 hPa (km/h, °) | PROPOSED preferred | approved acro design (DECISIONS 2026-12-06) averages 900/850/800; not implemented (TODO 31) | design only; collected in the archive | D (GFS, ICON only; N3) |
+| Wind 700 hPa | PROPOSED supplementary | computed (`w700`) but scores nothing; Creo feature | Creo `wind700` | D |
+| Temperature 850 hPa | PROPOSED supplementary | front detection is information only | `fronts.py` | D |
+| Temperature 700 hPa, geopotential heights 900-700 hPa | PROPOSED supplementary | collected, no consumer (VERIFIED: no reader in `rules.py`, `creo.py`, `fronts.py`) | archive only; candidate profiles (2026-12-03) | D |
+| MSLP (hPa); surface pressure kept separate (2026-12-03) | PROPOSED supplementary | fronts (information only); corrections | `fronts.py`; corrections (`press_msl`) | D |
+| Low/mid/high cloud cover (%) | PROPOSED supplementary | no rule uses them | Creo features | D; layer definitions differ (L4b) |
+| CIN, lifted index | PROPOSED supplementary | collected, no consumer | archive only | D (absent for ICON and ECMWF 0.25°) |
+| Sensible/latent heat flux; profile T/RH aloft | Candidate, unclassified | 2026-12-03 "investigate as candidates" | none | D (GFS, ACCESS-C, ERA5; BARRA-C2 local files have none) |
+
+Observation-side priorities (decision 4): direct measurements first. **VERIFIED (local):** Mystic code 1234 (10-minute bins, wind, gust, temperature under SPEC §1.4 rules) and six BOM stations (wind, gust, temperature, dew point, MSLP, rain) measure only near-surface variables. **No local direct measurement** exists for cloud base, boundary-layer height, radiation, CAPE or any pressure-level variable (KNOWN, L9). Candidate observation-derived references for those are in N7 (Tests 5 and 7).
+
+### N3. Provider capability and definitions per variable (VERIFIED unless labelled)
+Units are as delivered by the provider; Altura's Open-Meteo request asks for km/h (`rawfetch.py`). "Instant" = value at the stamp.
+
+| Variable | Open-Meteo GFS / ICON / ECMWF (operational, as collected) | BARRA-C2 (4.4 km) | ERA5 (0.25°) | NOAA GFS 0.25° direct | ACCESS-C APS4 (1.5 km) | ECMWF open data |
+|---|---|---|---|---|---|---|
+| 10 m wind | instant, km/h | `uas`/`vas` m/s, instant HH:00 (local, E3) | `10u`/`10v` m/s instant | UGRD/VGRD 10 m, forecast steps only (not in `anl`) | 10 m u/v and hourly averages | 10u/10v |
+| Gust | GFS, ICON: "maximum of the preceding hour"; **ECMWF: "maximum of the preceding 3 hours"** (ecmwf-api page) | `wsgs`: max of 3-second wind "within each timestep" (NCI parameter page); period of the hourly value not stated, local files have no `cell_methods` (E3) | `10fg` max over the hour ending at the stamp (CKB general rule, **summary**); `i10fg` instantaneous | GUST surface, instant at the step; averaging not stated | "10m wind gust"; definition not stated | `10fg` (IFS only) |
+| 2 m T / dew point | instant, °C | `tas` K instant; `hurs` % (dew point derived, L3) | `2t`, `2d` K | TMP/DPT 2 m (steps only) | screen T, screen dew point | 2t, 2d |
+| Cloud base | **not offered** for GFS or ECMWF; ICON lists "Convective Cloud Base" (not in Altura's request) | no cloud-base variable in the local 20; provider lists `MLLCL` as a "proxy for convective cloud base" (**summary**, unverified) | `cbh` m, forecast parameter (ARCO README; CKB table **summary**) | "cloud ceiling HGT"; PRES at low/mid/high/convective cloud bottom (f003 inventory) | none listed | **none** (no `cbh`) |
+| Shortwave | W/m², preceding-hour mean | `rsds` W/m², hour mean stamped HH:30 (E3) | `ssrd` J/m², accumulated over the hour ending at the stamp (E3) | DSWRF, average from the 6-hourly reset (0-N h; L3 method) | "average downwards shortwave radiation at the surface" | ssrd |
+| Sunshine duration | offered (GFS, ICON, ECMWF); not requested | not found | not in the pages read | not offered | not listed | not listed |
+| Boundary-layer height | **GFS only** (ICON absent; ECMWF 0.25° absent, "only available for IFS HRES") | `zmla` m, instant HH:00 (E3) | `blh` m | HPBL m (L6) | "planetary boundary layer height" | **none** |
+| Precipitation | mm, preceding-hour sum | `pr` kg m⁻² s⁻¹ hour mean HH:30 | `tp` m, hour ending (E3) | APCP accumulation from the reset | accumulated precipitation | tp |
+| CAPE | J/kg instant (all three; parcel definitions not stated) | `CAPE`, no `cell_methods` | `cape` | surface and 180-0 hPa CAPE | **not listed** | **mucape only** (most-unstable) |
+| CIN / lifted index | GFS only | `CIN` positive magnitude, masked (L4g) | `cin` (provider capability, M3) | CIN, LFTX, 4LFTX | not listed | **none** |
+| 900 / 800 hPa wind | GFS, ICON yes; **ECMWF no** (levels 1000, 925, 850, 700 ...) | provider has both (levels 1000-10 hPa incl. 900, 800; NCI ob53 page); **local files 850 and 700 only** | both (37 levels) | both, in `anl` and forecasts | pressure-level u, v, T, dew point, RH, height listed; **levels not stated** | **none** (1000, 925, 850, 700 ...) |
+| Pressure-level grid | GFS pressure levels 0.25° vs surface 0.11° (~13 km); ICON: Australia gets ICON Global 13 km only (INFERRED from the coverage text) | 0.04° | 0.25° | 0.25° | ~1.5 km; pressure levels interpolated from hybrid height (guide) | 0.25° and, from 2026-10-20, 0.1° |
+| MSLP / surface pressure | both offered | `psl` instant | `msl`, `sp` | PRMSL (in `anl`), PRES surface | both | msl, sp |
+| Heat fluxes | GFS: names appear only in a flattened availability table (**unresolved**) | none local | provider capability (M3) | SHTFL/LHTFL, 0-3 h average | sensible and latent, averaged | not listed |
+
+Notes:
+- **Gust (new definitional finding):** the operational blend averages hourly gusts from GFS and ICON (preceding-hour maximum) with ECMWF (preceding 3-hour maximum, as Open-Meteo documents it). They are not the same statistic. The acro gust rule and the gust correction consume this blend. Nothing is changed (N6, Test 8).
+- **ECMWF 9 km (`ecmwf_ifs`, IFS HRES):** Open-Meteo offers it with "native dew point, direct radiation, visibility, showers and boundary layer height, but no pressure-level fields". The page says ECMWF "transitioned to open-data on 1st October 2025". KNOWN: the local `ecmwf_ifs` history carries boundary-layer height and CIN (`coverage_register.py`). It is **not** the 0.25° product Altura collects. Using it would be a source change (not proposed).
+- **ICON grid change (VERIFIED, dwd-api page):** "On 30 November 2026, dwd_icon_global ... switched from regular latitude-longitude grids to native ICON grids." INFERRED: it falls in the period of ICON values changing under an unchanged label (2026-11-30 to 12-02; A1, J3), so it is a possible explanation. This is unconfirmed: the fingerprints alone cannot separate it from a run change.
+
+### N4. Stage 6: operational providers (primary-source facts)
+
+| Product | Resolution / steps | Runs; provider timing (VERIFIED) | Altura receipt (KNOWN) | Archive | Run identification | Fallback / access |
+|---|---|---|---|---|---|---|
+| Open-Meteo `gfs_seamless` | GFS 0.11° surface, 0.25° pressure levels; hourly to 120 h, then 3-hourly; 16 days; outside North America "only GFS is used" | every 6 h; no per-model delay stated on the docs | label delay median 6.16 h, max 8.00 h (REPORT_v2 §4.1); no receipt-gated evidence yet (TODO 38) | Historical Forecast API from 2021-03-23 (first hours of each run stitched; pressure levels incl. 900/800); Previous Runs from 2024 (surface lists only); Single Runs from 2026-04-02 | forecast response carries **no run time**; the model metadata gives `last_run_initialisation_time` and `last_run_availability_time` ("when the data is actually accessible on the API server"; wait 10 min); servers are "eventually consistent" | no documented fallback; KNOWN: stale runs served (2026-12-02) and `daily_forecast.fill` substitutes the other models' mean |
+| Open-Meteo `icon_seamless` | Australia: ICON Global 13 km; hourly to 78 h, then 3-hourly; 7.5 days | every 6 h | median 4.28 h, max 7.92 h | Historical Forecast from 2022-11-24; Single Runs from 2026-04-02 | as above | as above |
+| Open-Meteo `ecmwf_ifs025` | 0.25°; 15 days | every 6 h | median 7.71 h, max 8.69 h; one stale 00Z (2026-12-02) | Historical Forecast IFS 0.25° from 2024-02-03 | as above | as above |
+| Open-Meteo Single Runs | full horizon of one run; `run=` ISO time | "at most one run per model every three hours"; IFS HRES from 2024-03-14, "most models" from 2026-04-02 | none (KNOWN: local files have no receipts, M4) | the archive itself | explicit run; "Runs that are not available will return an error" (no fallback) | pressure levels listed: 1000, 925, 850, 700 ... (**900/800 not listed**; whether per model is not stated); free tier included (non-commercial), "API Standard" excluded, Professional included (pricing table; the FAQ says historical APIs need Professional) |
+| NOAA GFS direct (AWS `noaa-gfs-bdp-pds`, NOMADS) | 0.25° (f003 inventory as above) | 4 cycles; KNOWN provider publication 3.49-5.80 h (REPORT_v2 §4.1), AWS median 3.6 h (DECISIONS 2026-12-06, reported) | not collected operationally | AWS: VERIFIED (local) objects from 2025-10-26 were retrievable in 2026-12 (manifest); 2021/2022 start REPORTED only. NOMADS: "up to a month". NCEI: 0.5° GFS-ANL from 2007, 1° from 2004 | cycle in the path (`gfs.YYYYMMDD/HH`): identity by construction (INFERRED) | AWS: "No AWS account required"; NOMADS grib filter; NOMADS rate limit not on the pages read (120/min is a 2021 report) |
+| GFS v17 | — | NCO change list: no GFS v17 notice in 2025-2026; last GFS change v16.3 (2022-11-29) | — | — | — | the 2026-12-06 "proposed for October 2026" (finding f): no evidence it was implemented (absence on one page, not proof) |
+| ECMWF open data (direct) | IFS 0.25° and 0.1° (from 2026-10-20, "produced from the same high-resolution (~9 km) forecast"); AIFS 0.25° | 00/06/12/18; 00Z fc steps 0-90 disseminated 05:45-06:12 UTC (full catalogue schedule); open 0.25° "at the end of the real-time dissemination schedule"; 0.1° "about two hours after" | not collected | portal "most recent 12 forecast runs" (2-3 days) vs "approximately 4 days" (conflict); cloud mirrors "kept much longer" (no duration) | date/run in the path (INFERRED) | 500-2000 simultaneous connections (portal-wide); mirrors AWS, Azure, Google |
+| BOM ACCESS-C (APS4, "ACCESS-C4") | ~1.5 km; hourly; 00/06/12Z to +36 h, 18Z to +42 h | Vic/Tas domain 139.000-151.001° E, 46.000-32.999° S (**covers Mystic**); Vic/Tas "complete" 02:25, 08:25, 14:25, 20:25 UTC | not collected | "real-time data only"; history via Climate and Ocean Data Services (not assessed) | base time in the file name | Registered User cloud FTP/SFTP only; paid (N5) |
+
+INFERRED, ACCESS-C: the 06Z run (complete 08:25 UTC, 19:25 AEDT on D−1) covers day D's window and arrives before the 21:00 headline cut-off. The 36-42 h range cannot supply days 2-6, so ACCESS-C could only be a day-ahead complement. CAPE and cloud base are not in its single-level list.
+
+### N5. Costs, licences and access (VERIFIED unless labelled; Australian dollars from the BOM catalogue)
+
+| Provider | Cost | Licence and attribution | Limits | Registration |
+|---|---|---|---|---|
+| Open-Meteo, free | 0 | data CC BY 4.0: "give appropriate credit, provide a link to the licence"; "include a link next to any location Open-Meteo data are displayed" | 600/min, 5,000/h, 10,000/day, 300,000/month; "applied by IP addresses and application"; >10 variables or >2 weeks per location count as fractional extra calls; counting for several locations in one request **not stated**; no uptime guarantee | none; **non-commercial only**: "Websites or apps that have subscriptions or display advertisements" are commercial |
+| Open-Meteo, paid | Standard 1M, Professional 5M, Enterprise 50M+ calls/month; **prices not shown** (UNKNOWN) | commercial licence; 99.9 % uptime **target** | Single Runs and historical APIs: Professional or higher | Stripe subscription |
+| NOAA GFS / GDAS | 0 | "open to the public and can be used as desired"; attribution requested; no implied endorsement | NOMADS limit not on the pages read | none (AWS anonymous) |
+| ECMWF open data | 0 for the open subset; Service Agreements for tailored delivery or archive (charges on the pricing page, not read) | CC BY 4.0 plus ECMWF Terms of Use; "may be redistributed and used commercially, subject to appropriate attribution"; exact wording UNKNOWN | 500-2000 simultaneous connections | none |
+| ERA5 (CDS) | 0 | CC BY (CDS pages); DOI per dataset | queue limits not found (UNKNOWN); KNOWN: one queued request per account (CLAUDE.md) | CDS account and licence acceptance |
+| ARCO-ERA5 (Google) | 0 to read anonymously; egress terms not stated (UNKNOWN) | Copernicus licence; "This is not an official Google product" | — | none |
+| BARRA2 | 0 | CC BY 4.0 (AWS registry and NCI); cite Su et al. (2025), https://doi.org/10.1071/ES25032 ; "has not been fully evaluated" | — | AWS `bom-opendata-climate/BARRA2/` anonymous; NCI project ob53 needs registration |
+| BOM ACCESS-C | establishment 1,335 (once), annual registration 1,282, IDBY0023 surface 6,019 or IDBY0003 3D 16,047 (FY 2026/27, GST incl.; "annual" inferred from the table heading); single-domain Vic/Tas codes (IDY25400/IDY25420) not priced in the catalogue (UNKNOWN). INFERRED first year 8,636 (surface) or 18,664 (3D) | **UNKNOWN** for Registered User data; the copyright page's default for content without stated terms is personal or internal use, "You must not ... use it for any commercial purpose" | real-time only | Registered User |
+
+**Altura volumes (VERIFIED local, 2026-12-16):**
+- Forecast archive: 114 files, 14 MB, about 120 KB per collection; two collections a day, about 90 MB a year (INFERRED).
+- Open-Meteo usage: one request per model per collection, 7 points, 29 variables, 7 days (`rawfetch.py`). **INFERRED** about 20 call-equivalents per request if each location counts separately (the multi-location rule is not stated), so about 120 a day at two collections, about 1 % of the free daily limit.
+- GFS reference: 1,152 byte-range subsets, 37.3 GB transferred (about 259 MB per cycle, global fields) from source files totalling 596 GB (about 4.1 GB per cycle); regional NetCDF 1.6 GB (about 11 MB per cycle). **INFERRED:** 2022-01-01 to 2026-12 is about 7,300 cycles, so about 1.9 TB transferred and 80 GB stored. This matches the earlier one-cycle estimate (B), now based on 144 cycles; equality of the 144-cycle field set (27/36/40 fields, L2) with the approved list (B) was not checked.
+- BARRA-C2 1.1 GB (20 variables, 3 boxes, 223 months); ERA5 recent 268 MB for 25 days of 13 single-level variables.
+
+**Shared dependencies (INFERRED):**
+- All three operational models come through Open-Meteo: one API, one metadata system, one licence and one rate limit. A provider outage or a terms change affects all three at once.
+- BARRA-C2 is a downscaling within BARRA2, whose regional systems use ERA5 (RE2 "generated with ERA5 perturbations"; M3). BARRA and ERA5 are therefore not independent references, and both probably assimilate BOM station data (L9).
+- Open-Meteo ECMWF and ECMWF open data are the same upstream; Open-Meteo GFS and NOAA GFS are the same model with different processing.
+
+**Attribution in Altura (VERIFIED local):** the dashboard text says "Forecast data: Open-Meteo." with no link and no licence link (`render.py:183`). INFERRED: this falls short of the CC BY 4.0 and Open-Meteo link requirements. The dashboard is suspended. A correction is a dashboard change needing approval (N6).
+
+**Commercial use (decision required, N7 D2):** the logbook plans a subscription (TODO 5, decision 14.3). INFERRED: if Altura forecasts become part of a paid or advertised product, the Open-Meteo free tier is not permitted (terms above), and ACCESS-C terms are unknown.
+
+### N6. Conflicts and records: resolved, updated, still open
+1. **M8.6 (unsourced ERA5 claim): RESOLVED.** WeatherBench2's 13-level ERA5 subset lacks 900 and 800 hPa (levels 50-1000 without them). ERA5 itself (37 levels) and Google ARCO-ERA5 `full_37` include both. ECMWF open data and Open-Meteo ECMWF also lack them.
+2. **M8.1 (Stage 2 matrix short of the specification): PARTLY RESOLVED** by N2-N3 (classes where approved, sourcing, units, time and height references, sources, cloud base and sunshine rows). Open: Fabian's decision on the proposed classes (D1); the unverified (summary) cells; no validated cloud-base method or reference (Test 7). [2026-12-16: D1 and D4 decided (N10); still open: the (summary) cells and Test 7.]
+3. **M8.3 GFS latency:** unchanged; Open-Meteo documents no per-model delay, and its metadata `last_run_availability_time` is what `model_runs/log.csv` records as `available_utc` (VERIFIED local: column `available_utc`; source `wait_for_models.py`, `meta.json`). It is provider-reported availability, not Altura receipt.
+4. **M8.2 GFS role, M8.4, M8.5:** not resolvable by documentation; unchanged. M8.2 needs Fabian's decision (D3). [2026-12-16: M8.2 resolved by D3 (N10): GFS is a complementary historical reference; the 2026-12-06 wording is superseded and kept as history.]
+5. [RESOLVED 2026-12-16 by Test 6a, N9: the 0.25° analysis file does not exist on NOMADS; the NCO inventory is outdated.] **New, GDAS 0.25° analysis file:** DECISIONS 2026-12-06 finding (c) reported "GDAS has no 0.25 degree analysis file". The NCO GDAS inventory (updated 2024-02-06) lists `gdas.tCCz.pgrb2.0p25.anl` and `.fFFF` (000-009), and NOMADS offers a "GDAS 0.25" grib filter. **OPEN**: the documentation says the file exists; the earlier investigation reported it absent on the server. A directory listing would settle it (Test 6a).
+6. **New, AWS GFS archive depth:** NCEI describes a "trailing 30-day window" for NODD 0.25° GFS. VERIFIED local: AWS `noaa-gfs-bdp-pds` served cycles from 2025-10-26 in December 2026. INFERRED: the NCEI statement does not describe that bucket's depth. The 2021/2022 start stays REPORTED (L9: completeness from 2022 unverified).
+7. **New, gust definitions differ between models** (N3 note). Test 8 done (N9): ECMWF hourly gusts are interpolated, not 3-hour blocks; ICON repeats in 3-hour blocks beyond 78 h. Recorded limitation; no change.
+8. **New, GFS v17:** no evidence of implementation on the NCO change list (N4).
+9. **New, documentation conflicts at the providers (recorded, not resolvable here):** ECMWF open-data retention (2-3 days vs about 4 days) and 06/18Z step range (144 h vs 90 h); Open-Meteo pricing table (Standard excludes historical/Single Runs) vs FAQ (Professional required); Open-Meteo Historical Forecast IFS HRES start (table 2017, text 2021-2022).
+10. **M5/M6 statements now verified:** Open-Meteo GFS resolution (0.11° surface, 0.25° pressure levels); ICON 13 km for Australia (INFERRED); ECMWF 0.25° (M4 table). ERA5T "about 5 days" (CDS), final ERA5 overwrites ERA5T "about two months after the month" (CKB) and can differ (documented cases 2021 and 2024). BARRA2 "updated to present, 3-4 months behind" (NCI, 2026-10-30), consistent with local holdings ending 2026-07. "BARRA-C2 4.4 km": VERIFIED. ERA5-Land and Himawari were not researched (out of scope; Test 5 deferred).
+11. **Historical decisions unchanged:** DECISIONS 2026-12-06 findings (a)-(h) stay as recorded history; items 5, 6 and 8 above qualify (c), (g) and (f) without replacing them.
+
+### N7. Decisions required and validation programme
+
+**Decisions required (Fabian; none taken here; D2 decided 2026-12-16, N9; D1, D3 and D4 decided 2026-12-16, N10):**
+- **D1:** [DECIDED by Fabian 2026-12-16, N10: all PROPOSED classes approved; they guide provider selection only.] approve or amend the PROPOSED classes in N2 (10 m wind, 2 m T/Td, shortwave essential; gust and 900/800 hPa wind preferred; the rest supplementary or candidate).
+- **D2:** [DECIDED by Fabian 2026-12-16, N9: free providers during development and initial non-commercial operation; paid selection deferred to commercial launch.] Commercial intent. Whether Altura's forecasts will be part of a paid or advertised product, and when; this decides the Open-Meteo tier and the licence needed for any BOM product.
+- **D3:** [DECIDED by Fabian 2026-12-16, N10: GFS stays a complementary historical reference; learning use needs evidence and separate approval; no further GDAS work.] the GFS role wording (M8.2): "preferred candidate for recent learning" (2026-12-06) or "complementary reference" (2026-12-16) as the current direction.
+- **D4:** [DECIDED by Fabian 2026-12-16, N10: existing calculation retained; validation to be investigated with existing pilot flight data; method unresolved.] the cloud-base reference to validate against (Test 7). No local direct measurement exists.
+
+**Validation programme (PROPOSED; none executed; each needs approval before it runs):**
+
+| Test | Question | Existing evidence | Minimum data and method | Proposed acceptance (justification) | Depends on / when |
+|---|---|---|---|---|---|
+| 2 Run identity | Does a capture's data equal one identifiable run? | labels only (J3); fingerprints show changes under one label | 10 days × 3 models × the runs a capture used: request the same run through Single Runs and compare every shared variable, point and hour with the receipt-recorded capture | identity confirmed for a capture if all shared values are equal to the response precision (same run and grid should be identical by construction); any difference = not confirmed | server and collection activation (receipts), approval; free tier only while non-commercial (D2); 900/800 hPa may not be checkable (N4) |
+| 3 Availability | When does each model's run actually reach Altura? | label delays (REPORT_v2 §4); provider `available_utc` logged | ≥ 30 days of receipt-recorded captures at the release times; per model: run label, `available_utc`, receipt, fingerprint | per-model delay = a high percentile of receipt − run start, chosen and fixed before computing; the headline cut-off applies only to data received before 21:00 local D−1 | collection activation (server; TODO 40), approval; serves TODO 26, 38 |
+| 4 ERA5 delivery | Is ARCO-ERA5 numerically the same as CDS ERA5, including 900/800 hPa and ERA5T handling? | levels verified (N6.1); the deferred D6 sample | 2026-11-22/23, u, v, t at 900/850/800/700 and the 13 single-level variables, the usual area, from both routes (about 11-22 MB per route for the pressure part, D6) | equality to GRIB packing precision on every value; same `expver`/ERA5T flag; else not equivalent | approval (a download); bulk ERA5 still awaits the server (TODO 24) |
+| 5 Satellite radiation | Independent radiation reference | none local | deferred (M5) | — | an objective first; Open-Meteo satellite radiation API is free non-commercially, Professional commercially |
+| 6a GDAS files | Does a 0.25° GDAS analysis exist, and with which fields? | conflicting (N6.5) | read the NOMADS GDAS directory listing and one `.idx` inventory (no GRIB data) | the file and its field list are seen | approval for the live listing; can be done now |
+| 6b GDAS value | Does GDAS add information beyond GFS? | INFERRED low: same model and assimilation, later data cut-off; its near-surface fields are also short forecasts | if 6a shows the file: 10 days GDAS `anl` vs GFS `anl` vs Mystic and BOM (L method) | GDAS better than GFS by more than the day-block bootstrap interval on the safety and cloud-base inputs, else drop | 6a; NOMADS keeps only about a month; approval (download) |
+| 7 Cloud base | Which cloud-base method fits observations at Mystic? | none; method today is Espy 125 m/°C | candidates: Espy (all models), GFS cloud-bottom pressure / ceiling, ICON convective cloud base, ERA5 `cbh`, BARRA `MLLCL`; reference to be decided (D4: e.g. airport ceilometers, IGC climb tops as a lower bound only) | fixed before the test, on matched days | D4; data availability; approval. Essential variable, highest scientific priority |
+| 8 Gust definition | Is the Open-Meteo ECMWF hourly gust a 3-hour maximum in Altura's archive? | documentation (N3) | existing local archive only: test whether ECMWF hourly gusts repeat in 3-hour blocks against GFS and ICON | the documented definition is confirmed or refuted; any methodology change is separate | approval for a read-only local check; can be done now |
+| 9 ACCESS-C suitability | Are its fields and pressure levels adequate for the rules? | guide v2.0 | the free BOM sample files (ftp.bom.gov.au/register/sample/access) | the required fields, 850/900/800 hPa and the Mystic cell present | approval (a sample download, no cost); skill test needs a paid subscription (D2, spending approval) |
+| Skill and learning impact | Does any source improve unseen, time-gated forecasts or refits? | none (refit on hold) | receipts (Test 3), then the time-gated benchmark method | criteria fixed before the test (TODO 26, 30 practice) | server, receipts, approval; refit work on hold (TODO 15) |
+
+Can be done now with approval and no download: 6a, 8 [both DONE 2026-12-16, N9; 6b not recommended]. Need a small download: 4, 6b, 9. Need the server and collection activation: 2, 3 and the skill tests. Need a decision first: 7 (D4), 5. [2026-12-16: D4 decided (N10); Test 7 now needs a validation method using existing pilot flight data, then approval. Test 5 still needs an objective. 6b is not planned (D3).]
+
+### N8. Status of TODO 25 after this record
+- **Done (documentation):** the Stage 2 matrix to the specification, except for the decisions in N7; source confirmation of the M3-M4 provider facts (N3-N4); primary/backup costs and licences (N5), with prices for Open-Meteo paid plans and ACCESS-C licence terms UNKNOWN; GDAS and alternative-provider desk facts (N4, N6).
+- **Not done:** Tests 2-9 and the skill tests (none run); decisions D1-D4; final provider validation. TODO 25 stays OPEN. [2026-12-16 (later): Tests 6a and 8 done (N9); D1-D4 decided (N9, N10); remaining work in N10.]
+- **No repository code, configuration, data, source table or dataset was changed.** No file outside this repository was written except the page-reading tool's own temporary file (the ACCESS-C guide PDF, in the Claude Code session folder).
+
+### N9. Fabian's provider decision, Test 6a (GDAS) and Test 8 (gust definitions) (2026-12-16; documentation and read-only checks; nothing downloaded or changed)
+
+**Decision D2 (Fabian, 2026-12-16; resolves N7 D2):** Altura uses free weather providers during development and initial non-commercial operation. The long-term intention is a freemium product (free forecasts, paid premium features). Paid weather subscriptions and commercial provider selection are deferred until closer to commercial launch. Existing provider licence and access conditions are respected. Accuracy, reliability and getting Altura operational remain the immediate priorities.
+- INFERRED consequence, for the deferred selection: under Open-Meteo's terms an app with subscriptions is commercial (N5), so a freemium launch would need a paid Open-Meteo plan or other providers whose free licences allow commercial use (NOAA, ECMWF open data, BARRA2 and ERA5 under CC BY). Nothing changes now.
+
+**Test 6a: GDAS 0.25° availability (VERIFIED; NOMADS directory listings read 2026-12-16 by the page-reading tool; no data file opened):**
+- `curl` from the laptop received HTTP 200 with an empty body from NOMADS (other NOAA pages answered normally); the listings were read through the page-reading tool instead.
+- https://nomads.ncep.noaa.gov/pub/data/nccf/com/gfs/prod/ held `gdas.20261206` to `gdas.20261215` and `gfs.20261206` to `gfs.20261215` (10 days), plus `enkfgdas.20261214-15`. All four cycles (00, 06, 12, 18) were present for 2026-12-15.
+- `gdas.20261215/00/atmos/` (complete listing): `pgrb2.0p25.f000` to `f009` with `.idx` (446-484 MB each); `pgrb2.1p00.anl` and `f000` to `f009`; `sfluxgrbf000/003/006/009.grib2` (3-hourly, e.g. f003 284 MB); `atmanl.nc` (13 GB), `sfcanl.nc`, `atmfNNN.nc`, `sfcfNNN.nc`. **No `gdas.t00z.pgrb2.0p25.anl`.**
+- For comparison, `gfs.20261215/00/atmos/` does hold `gfs.t00z.pgrb2.0p25.anl` (413 MB). Its later part was read only as a summary, which is irrelevant here.
+- The NOMADS front page offers grib filters "GDAS" (`ds=fnl`) and "GDAS 0.25" (`ds=gdas_0p25`), and no GDAS surface-flux filter (only "GFS sflux").
+- **Conclusion:** the 2026-12-06 report (no 0.25° GDAS analysis file, no GDAS surface-flux filter) is **confirmed** for the current server. The NCO inventory page (updated 2024-02-06) that lists `gdas.tCCz.pgrb2.0p25.anl` does not match the files produced now (INFERRED: outdated documentation). N6.5 is resolved. Limits: one cycle's directory was inspected; whether AWS or NCEI hold GDAS 0.25° history was not checked.
+- **Further investigation is NOT justified (recommendation; Fabian decides):**
+  - GDAS at 0.25° offers only forecast steps (f000-f009), the same kind of product as GFS f000; its analysis is 1.0° only.
+  - KNOWN (L4f): at Mystic the GFS errors are dominated by terrain and representativeness (`f000` ≈ `f006`), so a later data cut-off (the usual GDAS difference; INFERRED, not verified here) is unlikely to change near-surface accuracy at this scale.
+  - NOMADS keeps about 10 days, so any history would need a new collection or another archive (approval and storage).
+  - Test 6b is therefore not recommended. GDAS stays a recorded comparison candidate (DECISIONS 2026-12-06) with no planned work.
+
+**Test 8: gust definitions in the existing archive (VERIFIED local, read-only; all 114 `forecast_archive/` files, 2026-11-25 to 2026-12-15, 7 points, hours converted to UTC with each response's `utc_offset_seconds`, lead from the reported run label; temporary scripts outside the project, deleted after this record):**
+
+| Model, lead | Next 3 hours share one value (by UTC block start) | 2 m temperature (control) |
+|---|---|---|
+| ECMWF 0.25°, 0-144 h | 0.6-0.8 % (n ≈ 32,000 per alignment) | 0.5 % |
+| ECMWF 0.25°, > 144 h | 1.2-2.3 % | 0.0-0.1 % |
+| GFS, 0-120 h | 1.6-2.2 % | 0.5-0.7 % |
+| ICON, 0-78 h | 0.6-2.9 % | 0.3-0.4 % |
+| **ICON, > 78 h** | **62.1 %** for the three hours ending at 03, 06, 09 ... UTC (other alignments 1.7 %) | 0.1 % |
+
+- **ECMWF gusts do NOT repeat in 3-hour blocks.** The hourly values vary smoothly, like the interpolated temperature. The archive therefore can neither confirm nor refute Open-Meteo's documented "maximum of the preceding 3 hours".
+  - INFERRED (from VERIFIED facts): ECMWF open data supplies `10fg` only at 3-hourly steps to 144 h, so each hourly ECMWF gust Altura receives is Open-Meteo's interpolation between 3-hour maxima, not an hourly maximum.
+- **ICON beyond 78 h repeats in 3-hour blocks** (ICON Global is hourly to 78 h, then 3-hourly; N4): the value at each 3-hourly step is copied to the two hours before it. Up to 78 h, ICON gusts are hourly.
+- **GFS gusts are hourly to 120 h.** Open-Meteo documents them as a preceding-hour maximum; NOAA's file inventory lists GFS `GUST` as a value at the forecast step (N3). The two descriptions differ; unresolved.
+- **Magnitudes at Mystic, 11:00-16:00 local, lead 0-144 h (descriptive):** mean gust ECMWF 30.6, ICON 28.9, GFS 17.5 km/h; gust-to-wind ratio of the means 3.31, 2.91 and 2.15 (n ≈ 3,500 hours each). INFERRED: the ordering is consistent with ECMWF's longer gust period, but model gust schemes and terrain also differ, so the period cannot be separated out.
+- **Consumers (VERIFIED in code):**
+  - live acro `gusts` rule (limit 25, zero at 40 km/h; the window maximum, `rules.py` `_window_features`), in both scoring paths of `daily_forecast.py` (each model scored then averaged, and the blended hourly series scored once);
+  - the acro-window hourly strip (per-hour scores averaged over models);
+  - the gust correction (`corrections.py`, multiplicative per model and BOM station, against the hourly maximum of BOM half-hourly gusts);
+  - Creo features (`gust`, `rule_gust`) and the dashboard text ("gusts to …").
+  - No XC rule uses gusts (since v3.1). The approved acro design has no standalone gust rule (TODO 31, not implemented). The unpublished weighted blend already gives GFS gusts weight 0 (`model_weights.json`).
+- **Could combining them mislead? Yes, in a limited way (INFERRED):**
+  - The averaged gust mixes an interpolated 3-hour statistic (ECMWF), an hourly value (ICON to 78 h, GFS) and a backfilled 3-hour value (ICON beyond 78 h). It corresponds to no single defined quantity, and its level shifts with lead time and with which models are present (the models differ by up to 13 km/h on average at Mystic).
+  - The acro gust threshold is hand-set and was not calibrated against any one definition.
+  - The per-model gust corrections can absorb a steady ratio, but only at BOM stations and after enough days; Mystic corrections are learn-only.
+  - Forecasting is suspended, so no current output is affected.
+- **Recommendation:** no change now. Carry this as a recorded limitation into the acro implementation (TODO 31) and the reactivation validation (TODO 41): any gust-consuming rule, correction or Creo retraining should handle gusts per model and be checked against Mystic gust observations per model. No new TODO item.
+
+### N10. Fabian's decisions D1, D3 and D4 (2026-12-16; documentation only; no code, configuration, methodology or safety change)
+
+D2 is recorded in N9. These decisions resolve N7 D1, D3 and D4.
+
+- **D1, variable classes:** every PROPOSED class in N2 is approved as proposed.
+  - The classes guide weather-provider selection only.
+  - They do not authorise reducing data collection, changing forecasting calculations, or removing or weakening any safety check.
+- **D3, GFS:** NOAA GFS is retained as a complementary historical weather reference.
+  - Any future use in the learning system needs evidence of improved performance under the approved validation methodology, then separate implementation approval.
+  - No further GDAS investigation at present: Test 6b is not planned (N9).
+  - This resolves M8.2. The 2026-12-06 wording ("preferred candidate for recent atmospheric learning") is superseded; the DECISIONS 2026-12-06 entry stays as history.
+- **D4, cloud base:** the existing calculation (125 m/°C × (T − Td) at 2 m) is retained.
+  - Its validation is to be investigated with existing pilot flight data. No cloud-base reporting requirement or feature is added to the pilot logbook.
+  - Maximum flight altitude alone must not be treated as a verified cloud-base measurement.
+  - The validation method is unresolved (Test 7). No calculation change is authorised.
+
+**Remaining TODO 25 work after D1-D4 (PROPOSED tests; each needs approval before it runs):**
+- **Needs the dedicated server and collection activation (TODO 40):**
+  - Test 2, run identity (TODO 39);
+  - Test 3, actual availability by run (TODO 26, 38);
+  - operational skill and learning/refit impact tests.
+- **Not server-dependent:**
+  - Test 7, cloud-base validation: design a method using existing pilot flight data first (D4).
+  - Test 4, ARCO-ERA5 equivalence (a small download).
+  - Test 9, ACCESS-C sample files (a small free download).
+  - Primary-source confirmation of the N3 cells marked "(summary)".
+  - Test 5, satellite radiation (deferred until an objective is set).
+- **Not planned:** Test 6b and further GDAS work (D3).
+- **Last:** final provider validation.

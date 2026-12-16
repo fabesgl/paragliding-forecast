@@ -2,7 +2,7 @@
 
 These are the tools that collected, converted and verified the NOAA GFS reference collection in `data/raw/gfs_reference/` (2026-12-09: 19 historical + 17 recent days,
 144 cycles, 1,152 GRIB2 subsets with their provider indexes, 144 regional NetCDF files). **No new collection, conversion or scientific comparison is authorised**;
-the scientific comparison against BARRA-C2 and observations is outstanding and separate (TODO 25). Data, logs, manifests and the tools' virtual environment stay
+the scientific comparison against BARRA-C2 and observations was done separately (M4 Batch C REPORT_v2 §3; closed out 2026-12-16, `design/data_foundation.md` L). Data, logs, manifests and the tools' virtual environment stay
 outside Git (`data/` is ignored). Design record: `design/data_foundation.md` H1.
 
 ## Provenance of each file
@@ -15,7 +15,7 @@ The as-run originals are kept **unchanged** in `data/raw/gfs_reference/tools/` (
 | `convert_cycle.py` | `e80b9da75598b454cc736526ade4545e793a9707432b41019cf6304f6302ddea` | corrected; conversion arithmetic unchanged |
 | `verify_cycle.py` | `45c3cc8999e70785776d6066e2600b334b85680e173b9d445f857117e5cd12c1` | corrected; equal-mask exact comparison unchanged, checks added, mask-difference crash fixed (B2-2) |
 | `convert_all.sh` | `72aa2b53c21f4c5680caa92e003af78d42c6ae9f621a788576ac687138c6a31a` | corrected (explicit data folder, no `/tmp`) |
-| `compare_gfs.py` | `4ab52ed4cfd12f0d9cc869424eafcd5f58ec9a0e25e8bb722d9e9460e571119a` | verbatim (scientific comparison; NOT run) |
+| `compare_gfs.py` | `4ab52ed4cfd12f0d9cc869424eafcd5f58ec9a0e25e8bb722d9e9460e571119a` | verbatim (scientific comparison; NOT run; 30-minute BARRA alignment defect, do not run: TODO 49) |
 | `history/convert_watch.sh` | `5a79f35bf9b4378fb66d670196f67aab2659295a2849076d7368b842a24d7c91` | verbatim record, not executable |
 | `history/finish_recent.sh` | `a99b5090f8540cdac95631a831ebc2dbb694eb1a0e890cf4db100f87343c0ff5` | verbatim record, not executable |
 | `history/resume_after_restart.sh` | `aab7ef507b2fac977adb6f389307a602a178263cac4faf5ac56dba7011ba294f` | verbatim record, not executable |
