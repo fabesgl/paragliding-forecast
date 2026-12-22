@@ -199,7 +199,7 @@ Verified: ChatGPT's fourth independent review passed all four requested integrit
 
 ## B. Direct NOAA GFS as a candidate reference dataset (research checkpoint, approved 2026-12-06)
 
-A **candidate**, not a validated replacement for anything. No bulk collection is authorised; the comparison below is approved but paused.
+A **candidate**, not a validated replacement for anything. Bulk collection was not authorised until 2026-12-23, when Fabian approved and the server started it (B1 below); the comparison below was approved and has since been run (see the update in the list).
 
 Approved parameters:
 - Historical start 1 January 2022; area 20-50 S, 110-160 E.
@@ -249,6 +249,20 @@ Requirements for storage and provenance: preserve **native units**, **statistica
 - [Update 2026-12-16: re-derived from the 144 collected cycles, about 1.9 TB transferred and 80 GB stored for 2022 to now (N5); field-set equality still not checked.] The reported 77 GB / 1.9 TB / 14-16 GB a year estimate was made from one measured cycle; whether that cycle's field set equals this list is not recorded, so the estimate should be re-checked against this list.
 
 For comparison only (neither is this approval): the ERA5 recent collector holds 13 surface fields and u, v, t at the same four levels (`scripts/fetch_era5_recent.py`), and the live Open-Meteo request is described in `src/pgforecast/rawfetch.py`.
+
+### B1. Bulk collection from 2022-01-01 (Fabian's approval 2026-12-23; STARTED on the server; Claude Code's reports, not independently verified)
+
+- **Approval and assumptions:** DECISIONS 2026-12-23. The collection uses the parameters above unchanged (area 20-50 S, 110-160 E; four cycles; anl and f000 to f006; the approved fields; lossless packed NetCDF). The scientific comparison is no precondition and scientific validation stays a separate requirement before any operational use. Inclusion of the higher-resolution surface-flux products stays undecided and is not collected.
+- **How:** `scripts/gfs_reference/collect_gfs_bulk.py` drives the unchanged `fetch_gfs_ref.py`, `convert_cycle.py` and `verify_cycle.py` per cycle (newest first), publishes the NetCDF and records to `data/raw/gfs_bulk/` and removes the cycle's global GRIB2 subsets after the exact verification passed (the free disk, 1,450 GB, cannot hold the 1.9 TB of GRIB2). Service `deploy/altura-gfs-bulk.service`, enabled, 20 cycles at a time.
+- Measured 2026-12-22/23 (Claude Code, server): one real cycle alone (the first, 20261221/18): 261 MB of GRIB2 fetched in 122 s, convert and exact verification about 80 s, NetCDF 11.6 MB, 333 messages exactly equal, 0 failures (the same counts as the earlier reference cycles). With 12 cycles at a time each cycle took about 280 s; with 20 at a time about 275 s (no slowdown, no provider errors, no failures), about 260 cycles an hour; server load about 7 of 16 cores. **Estimate:** 7,264 cycles in all (1,816 UTC days from 2022-01-01 to 2026-12-21), 144 of them already in the reference collection, leaving 7,120; about 265 MB transferred and 12 MB stored per cycle, so about 1.9 TB transferred and about 85 GB stored in all; at about 260 cycles an hour that is about 27 hours of running, i.e. 2 to 3 server days at the 07:00 to 21:10 AEDT operating hours. **Recovery tested on the real service:** (1) two restarts (parallelism changes) resumed from the work folders; (2) SIGKILL of the main process at 22:19:32Z: systemd restarted the unit by itself 10 minutes later (`RestartSec=600`, `NRestarts=1`), the start removed partial files and resumed the unfinished cycles with the finished ones skipped (6 done, 7,114 to collect). Not tested: a reboot for this unit (it uses the same user-manager and `WantedBy=default.target` mechanism that the ERA5 reboot test verified on 2026-12-22); the cases of a provider outage (exit 75), a missing day (404) and a failed verification are implemented but not exercised against the real provider. `tests.test_gfs_tools` gives the same 10 errors with and without the new script (the system Python has no netCDF4); no new automated tests were written. Sample of the provider index for 2021-12-31 to 2026-12-20 shows every approved field present (a read-only check of the small `.idx` files); the provider's data starts before 2022 (2021-03-01 is not available, 2021-12-31 is). Field-set equality with section B's list is by the existing fetcher's expected-field check (a cycle with a missing field is not accepted). Not done: the daily growth after the back-fill reaches 2022-01-01 (the script stops when finished; a later daily update needs its own decision), the independent re-verification of the bulk cycles with `scripts/verify_gfs_reference.py` (it reads only `data/raw/gfs_reference`), registering the finished files with the integrity records, commit, push.
+
+### B2. Ongoing collection, registration and independent re-verification (Fabian's decisions 2026-12-23; Claude Code's reports)
+
+- **Decisions:** the GRIB2 subsets are deleted after the exact verification (approved); all four daily releases are collected on an ongoing basis with new releases ahead of the backlog; GitHub synchronisation continues until migration is complete (DECISIONS 2026-12-23).
+- **Follow mode** (`collect_gfs_bulk.py`, default; `--once` for a single pass): a release is tried from 4 hours after its nominal time and every 10 minutes until all 8 files exist (not published yet is not a failure for 36 hours); releases younger than 48 hours go first and have 2 extra slots, the backlog uses `--cycles-parallel` (20 in the unit). A scratch-folder test collected the four 2026-12-22 cycles first, each verified exactly.
+- **Registration:** dataset `gfs_bulk` added to `src/pgforecast/histrecords.py`; 2,028 files recorded, `verify --level full` VERIFIED with 0 problems; re-run `register` as the backlog grows. ERA5 recent is not registered yet (preliminary months are replaced; design E7).
+- **Independent re-verification:** three stored cycles re-fetched from NOAA and compared exactly with the stored NetCDF (see DECISIONS 2026-12-23 for the results); the finished ERA5 file checked with `sha256sum` and xarray. More samples from the older years should be taken once the backlog reaches them (not yet collected at the time of writing).
+- **Limitation:** the checks are by the same author as the collector; the independent review is Fabian's and ChatGPT's step.
 
 ---
 
@@ -549,7 +563,7 @@ Independent verification of this task by ChatGPT/Fabian; then Stage 2 (TODO 42, 
 
 ### F9. Independent review round 1 (ChatGPT, six findings A-F; corrected and locally tested 2026-12-12; awaiting independent re-verification at the time; superseded: TODO 35 CLOSED 2026-12-12, see F11)
 
-Fabian approved the corrective work; Claude Code made it. Labels as in F: **V** = verified by Claude Code on the laptop, nothing here is independently verified yet. The sample selection, the original data, the manifest and the seven frozen samples are unchanged (checksums below). Nothing was committed, staged, downloaded or deployed. The first review package (`evaluations/todo35/independent_review.zip`) is preserved; the new one is `evaluations/todo35/independent_review_round1.zip`.
+Fabian approved the corrective work; Claude Code made it. Labels as in F: **V** = verified by Claude Code on the laptop, nothing here is independently verified yet. The sample selection, the original data, the manifest and the seven frozen samples are unchanged (checksums below). Nothing was committed, staged, downloaded or deployed. The first review package (`evaluations/todo35/independent_review.zip`) is preserved; the new one is `evaluations/todo35/independent_review_round1.zip`. [2026-12-13: both packages were deleted in housekeeping Stage 3; no copy survives.]
 
 | | Finding (reproduced by ChatGPT; reproduced again here against the original scripts, V) | Root cause | Correction | New tests |
 |---|---|---|---|---|
@@ -578,7 +592,7 @@ Fabian approved the corrective work; Claude Code made it. Labels as in F: **V** 
 
 ### F10. Independent review round 2 (ChatGPT, three findings R1-R3; corrected and locally tested 2026-12-12; awaiting independent re-verification at the time; superseded: TODO 35 CLOSED 2026-12-12, see F11)
 
-Fabian approved three targeted corrections. Each defect was reproduced **before** the fix (`evaluations/todo35/round2/reproduction_BEFORE_fix.txt`) and rejected safely **after** it (`reproduction_AFTER_fix.txt`, same script). Sample selection, manifest, frozen samples and originals unchanged. Packages of rounds 0 and 1 preserved; the new one is `evaluations/todo35/independent_review_round2.zip`. Labels as in F: reported by Claude Code, not independently verified.
+Fabian approved three targeted corrections. Each defect was reproduced **before** the fix (`evaluations/todo35/round2/reproduction_BEFORE_fix.txt`) and rejected safely **after** it (`reproduction_AFTER_fix.txt`, same script). [2026-12-13: `round2/` was deleted; the script and both outputs survive in `evaluations/todo35/independent_review_round2.zip` at `evidence/reproduce_round2.py`, `evidence/reproduction_BEFORE_fix.txt` and `evidence/reproduction_AFTER_fix.txt`.] Sample selection, manifest, frozen samples and originals unchanged. Packages of rounds 0 and 1 preserved [2026-12-13: since deleted]; the new one is `evaluations/todo35/independent_review_round2.zip`. Labels as in F: reported by Claude Code, not independently verified.
 
 | | Root cause | Original defect (reproduced) | Correction | Regression tests |
 |---|---|---|---|---|
@@ -606,7 +620,7 @@ Fabian approved three targeted corrections. Each defect was reproduced **before*
 5. The live Mystic file `data/ffwx/mystic.csv` was appended by the daily `ffwx.timer` during the work (reported as independent of the task); its frozen sample stayed unchanged.
 6. Unrelated failures left as they are: four `test_fetch_era5_recent` failures (uncommitted lag edit, F9.6), one `test_receta` publication-delay failure, and one time-dependent source-table rebuild test failure (`test_sourcetables.test_rebuild_twice_identical`, handed to TODO 42); one workflow replay test skipped (replay not enabled).
 
-**Checkpoint content.** The TODO 35 implementation (`scripts/verify_test_samples.py`, `scripts/build_test_samples.py`), tests (`tests/test_historical_samples.py`, `tests/test_build_test_samples.py`), the manifest (`tests/samples/historical_v1/manifest.json`) and the documentation. Excluded: original and frozen weather data (Git-ignored), evaluation packages, private data and the unrelated `scripts/fetch_era5_recent.py` edit. The commit hash is recorded in the next stage's documentation (a commit cannot contain its own hash). Evidence: `evaluations/historical_integrity/batch1/todo35_close/`.
+**Checkpoint content.** The TODO 35 implementation (`scripts/verify_test_samples.py`, `scripts/build_test_samples.py`), tests (`tests/test_historical_samples.py`, `tests/test_build_test_samples.py`), the manifest (`tests/samples/historical_v1/manifest.json`) and the documentation. Excluded: original and frozen weather data (Git-ignored), evaluation packages, private data and the unrelated `scripts/fetch_era5_recent.py` edit. The commit hash is recorded in the next stage's documentation (a commit cannot contain its own hash). Evidence: `evaluations/historical_integrity/batch1/todo35_close/` [2026-12-13: folder deleted; copy in `evaluations/historical_integrity/batch1/independent_review.zip` at `batch1_review/evidence/todo35_close/`].
 
 ---
 
@@ -614,7 +628,7 @@ Fabian approved three targeted corrections. Each defect was reproduced **before*
 
 **Authority.** Fabian approved delegated technical development of TODO 42-48 on 2026-12-12 (DECISIONS 2026-12-12): routine implementation decisions, testing, corrective work, documentation and local Git checkpoints after successful independent verification, within the approved architecture (E7), without his individual approval per stage. Testing, independent verification, documentation and protected-file rules still apply. This batch covers TODO 42, 43 and 44 only; TODO 45-48 were not started. The TODO 35 checkpoint is commit `639353098a01a2e3ccbab1ddd70dfa1c344af450` (local, not pushed).
 
-**Conditions of the work (V).** No network (an in-process socket guard on every test and evidence run; Python-level only, not operating-system isolation), no installation, no download, no rebuild of the live databases, no change to original or frozen weather data, the TODO 35 manifest, either ERA5 collector, `era5.service`, the workflow, `timegate.py`, `receta.py` or any operational setting; temporary files in Git-ignored `evaluations/historical_integrity/batch1/tmp/`. Evidence: `evaluations/historical_integrity/batch1/` (Git-ignored). Labels as in E: **V** verified by Claude Code on the laptop; **I** inferred; **U** unknown. Nothing in G has been independently reproduced.
+**Conditions of the work (V).** No network (an in-process socket guard on every test and evidence run; Python-level only, not operating-system isolation), no installation, no download, no rebuild of the live databases, no change to original or frozen weather data, the TODO 35 manifest, either ERA5 collector, `era5.service`, the workflow, `timegate.py`, `receta.py` or any operational setting; temporary files in Git-ignored `evaluations/historical_integrity/batch1/tmp/` (deleted 2026-12-13). Evidence: `evaluations/historical_integrity/batch1/` (Git-ignored) [2026-12-13: the working folders were deleted; the evidence survives in `evaluations/historical_integrity/batch1/independent_review.zip` under `batch1_review/evidence/` (G1-G4), in `evaluations/historical_integrity/batch1/independent_review_round3.zip` under `batch1_review_round3/evidence/` (G7) and in `evaluations/historical_integrity/batch1/round1/scalability/`]. Labels as in E: **V** verified by Claude Code on the laptop; **I** inferred; **U** unknown. Nothing in G has been independently reproduced.
 
 ### G1. TODO 42: database connection correction (`src/pgforecast/sourcetables.py`, `tests/test_sourcetables.py`, `tests/test_stage4.py`)
 
@@ -673,9 +687,11 @@ Fabian approved three targeted corrections. Each defect was reproduced **before*
 
 ### G4. Batch 1 status
 
-All three stages are **locally implemented and tested only**; none is independently verified, committed or closed. The change set is uncommitted and awaits ChatGPT's independent review (`evaluations/historical_integrity/batch1/independent_review.zip`). **Combined regression (V, 2026-12-12; 48 modules, network guard, temporary files inside the repository):** 876 tests, 870 passed, 6 failed, 1 skipped (workflow replay). [Arithmetic correction, review round 1 (2026-12-12; the sentence before is kept as originally written): those figures add up to 877, not 876. The run's own logs give **876 tests: 869 passed, 6 failed, 0 errors, 1 skipped**. After the loopback-only rerun of `test_chatlog` (11/11 OK), which resolves the guard artefact, the result is **876 tests: 870 passed, 5 failed, 1 skipped**. The five remaining failures are the four known ERA5 failures and the one `test_receta` failure, all outside scope. Recomputed from `regression/log_*.txt`, G5.] Failures: the four known `test_fetch_era5_recent` failures (uncommitted ERA5 lag edit, F9.6) and the known `test_receta` publication-delay failure, both as at TODO 35; and `test_chatlog.test_http_client_and_local_only`, an artefact of the guard (the test uses its own server on 127.0.0.1): 11/11 OK under a loopback-only guard. **Protected files (V):** the 19 baseline checksums taken before the work, the TODO 35 manifest, the seven frozen samples and their record, both ERA5 collectors, the ERA5 working-tree diff (`82866e65...`), `timegate.py`, `receta.py`, `sites/`, the workflow and scripts unchanged; the originals ledger (100 paths) and live database sizes and modification times identical before and after the regression; 98 of 98 samples pass, output identical to the TODO 35 closure run; `era5.service` inactive and disabled; no ERA5 collector running. Evidence: `evaluations/historical_integrity/batch1/regression/`, `protected/`.
+All three stages are **locally implemented and tested only**; none is independently verified, committed or closed. The change set is uncommitted and awaits ChatGPT's independent review (`evaluations/historical_integrity/batch1/independent_review.zip`). **Combined regression (V, 2026-12-12; 48 modules, network guard, temporary files inside the repository):** 876 tests, 870 passed, 6 failed, 1 skipped (workflow replay). [Arithmetic correction, review round 1 (2026-12-12; the sentence before is kept as originally written): those figures add up to 877, not 876. The run's own logs give **876 tests: 869 passed, 6 failed, 0 errors, 1 skipped**. After the loopback-only rerun of `test_chatlog` (11/11 OK), which resolves the guard artefact, the result is **876 tests: 870 passed, 5 failed, 1 skipped**. The five remaining failures are the four known ERA5 failures and the one `test_receta` failure, all outside scope. Recomputed from `regression/log_*.txt`, G5.] Failures: the four known `test_fetch_era5_recent` failures (uncommitted ERA5 lag edit, F9.6) and the known `test_receta` publication-delay failure, both as at TODO 35; and `test_chatlog.test_http_client_and_local_only`, an artefact of the guard (the test uses its own server on 127.0.0.1): 11/11 OK under a loopback-only guard. **Protected files (V):** the 19 baseline checksums taken before the work, the TODO 35 manifest, the seven frozen samples and their record, both ERA5 collectors, the ERA5 working-tree diff (`82866e65...`), `timegate.py`, `receta.py`, `sites/`, the workflow and scripts unchanged; the originals ledger (100 paths) and live database sizes and modification times identical before and after the regression; 98 of 98 samples pass, output identical to the TODO 35 closure run; `era5.service` inactive and disabled; no ERA5 collector running. Evidence: `evaluations/historical_integrity/batch1/regression/`, `protected/` [2026-12-13: folders deleted; copies in `evaluations/historical_integrity/batch1/independent_review.zip` at `batch1_review/evidence/regression/` and `batch1_review/evidence/protected/`].
 
 ### G5. Independent review round 1 corrections (TODO 43 findings A-E, TODO 44 findings F-G; corrected and LOCALLY TESTED 2026-12-12; independently verified in review round 2 except two further TODO 43 findings, H and I, see G6; NOT committed; Batch 1 NOT closed at the time; CLOSED 2026-12-12, see G8)
+
+*[2026-12-13: the batch 1 `round1/` working folder cited below was deleted except `round1/scalability/`, and the round 1 package was deleted (its SHA-256 is in `evaluations/historical_integrity/batch1/independent_review_round3.zip` at `batch1_review_round3/evidence/round1_package_independent_review_round1.zip.sha256`); no copy of the other round 1 files survives.]*
 
 **Authority.** Fabian's delegated development approval (DECISIONS 2026-12-12) covers this corrective work. TODO 45-48 were not started. Labels as in E and G: **V** verified by Claude Code on the laptop; **I** inferred.
 
@@ -787,9 +803,11 @@ One measurement run was stopped deliberately. A 10,000-generation build through 
 - *Cost:* history checks grow linearly with generations and memory with records.
 - *Evidence:* timings are warm-cache on one laptop; the network guard is Python-level only; all results here are local and not independently reproduced.
 
-**Status (as written; superseded: Batch 1 CLOSED 2026-12-12, see G8).** Batch 1 was **not closed** then: TODO 43 and 44 await ChatGPT's re-verification of these corrections, and TODO 42 closes with the batch. Review package: `evaluations/historical_integrity/batch1/independent_review_round1.zip` (SHA-256 in `independent_review_round1.zip.sha256`). The original `independent_review.zip` is preserved. TODO 45-48 not started. [Update 2026-12-12: ChatGPT's round 2 review accepted these corrections apart from findings H and I (TODO 43), corrected in G6.]
+**Status (as written; superseded: Batch 1 CLOSED 2026-12-12, see G8).** Batch 1 was **not closed** then: TODO 43 and 44 await ChatGPT's re-verification of these corrections, and TODO 42 closes with the batch. Review package: `evaluations/historical_integrity/batch1/independent_review_round1.zip` (SHA-256 in `independent_review_round1.zip.sha256`). The original `independent_review.zip` is preserved. [2026-12-13: the round 1 package and its checksum file were deleted; the SHA-256 survives in `evaluations/historical_integrity/batch1/independent_review_round3.zip` at `batch1_review_round3/evidence/round1_package_independent_review_round1.zip.sha256`. The original `independent_review.zip` is still kept.] TODO 45-48 not started. [Update 2026-12-12: ChatGPT's round 2 review accepted these corrections apart from findings H and I (TODO 43), corrected in G6.]
 
 ### G6. Independent review round 2 corrections (TODO 43 findings H and I; corrected and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-12 with batch 1 after ChatGPT's final independent review; see G8)
+
+*[2026-12-13: the `round2/` working folder cited below was deleted and no copy of its reproductions survives; the round 2 package was deleted too (its SHA-256 is in `evaluations/historical_integrity/batch1/independent_review_round3.zip`).]*
 
 **Authority.** Fabian's delegated development approval (DECISIONS 2026-12-12). Only corrections H and I were made; TODO 45-48 were not started. Labels as in E and G: **V** verified by Claude Code on the laptop.
 
@@ -852,7 +870,7 @@ Accepted: the revised incremental integrity record format is within the approved
 - Repeated runs: `ReviewH` + `ReviewI` 8 times with `-W error::ResourceWarning`, and `ReviewH` 3 times with four busy CPU loops running: all OK.
 - Relevant regression (each module in its own process, loopback-only network guard): `test_timeprov` 31 OK, `test_timegate` 12 OK, `test_sourcetables` 42 OK, `test_stage4` 31 OK, `test_historical_samples` 55 OK, `test_build_test_samples` 40 OK; `test_receta` 15 of 16 (the known `test_publish_delays_cover_the_run_log`, out of scope). The round 1 combined regression (918 tests, 912 passed, 5 known failures, 1 skip) remains applicable to every module not rerun, because only `integrity.py` and `tests/test_integrity.py` changed.
 - Protected files (V): the 19 baseline checksums OK; TODO 35 manifest `7ed0c77b...`; ERA5 diff `82866e65...`; no change against HEAD to `timegate.py`, `receta.py`, `sites/`, `.github/`, `scripts/`; live databases and the 100-path originals ledger unchanged before and after; both earlier packages unchanged; `era5.service` inactive and disabled, no ERA5 collector. Complete 98-sample verifier: 98 of 98 pass, 32 cross-checks, 4.57 s, 196,668 kB; output identical to the earlier runs apart from timings.
-- Nothing staged, committed, pushed or deployed. Review package: `evaluations/historical_integrity/batch1/independent_review_round2.zip`.
+- Nothing staged, committed, pushed or deployed. Review package: `evaluations/historical_integrity/batch1/independent_review_round2.zip` [2026-12-13: deleted; its SHA-256 survives in `evaluations/historical_integrity/batch1/independent_review_round3.zip` at `batch1_review_round3/evidence/round2_package_independent_review_round2.zip.sha256`].
 - *Interrupted operation (recorded):* while the documentation was being written the laptop's disk (`/`) reached 100% because of another workload (a 786 MB dump written by the logbook feasibility work at 15:41; the disk then recovered to 73 GB free). The write of this file was cut off and left `design/data_foundation.md` at 0 bytes. It was restored from the round 1 package copy (SHA-256 `2756709c...`, identical to the pre-round-2 file, every other document compared the same way) and the round 2 edits were redone with atomic writes (temporary file, fsync, size check, rename). The test and regression runs finished before the disk filled; the evidence files were checked afterwards (none truncated, the empty `before_vs_after.diff` is the legitimate empty difference). Scratch folders under `round2/tmp` were deleted by hand to free space (all re-creatable; the old-code test output is kept in `round2/tests/`).
 
 **Limitations (recorded).**
@@ -867,6 +885,8 @@ Accepted: the revised incremental integrity record format is within the approved
 **Status (as written; superseded: Batch 1 CLOSED 2026-12-12, see G8).** Batch 1 was **not closed** then: ChatGPT must independently verify corrections H and I; TODO 42 and 44 passed and close with the batch. TODO 45-48 not started.
 
 ### G7. Independent review round 3: finding H2, dataset creation race (corrected and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-12 with batch 1 after ChatGPT's final independent review; see G8)
+
+*[2026-12-13: the `round3/` working folder cited below was deleted; its reproduction (`repro_h2.py`, `findings_BEFORE.txt`, `findings_AFTER.txt`) survives in `evaluations/historical_integrity/batch1/independent_review_round3.zip` under `batch1_review_round3/evidence/repro/`.]*
 
 ChatGPT independently verified the H and I corrections (112 package file checksums, 25 targeted integrity tests, 41 timestamp and time-gate tests) and reproduced one remaining defect.
 - *Defect (reproduced, `round3/repro/findings_BEFORE.txt`):* `verify()` on a dataset with no metadata folder takes no lock (`lock = "not needed"`). If another writer creates the dataset and publishes a right after that first look, and publishes b during the file checks, the report said generation 1, consistent, `checksum_verified: true` while the dataset was at generation 2. Root cause: every lock state except `UNAVAILABLE` was treated as sufficient, although no lock had been taken.
@@ -897,13 +917,13 @@ ChatGPT independently verified the H and I corrections (112 package file checksu
 - the monitoring state and format decisions of G5 apply; the network guard is Python-level only; timings are warm-cache on one laptop;
 - nothing in Batch 1 is wired into any collector (TODO 45-48 and later); the time gate, Receta, publication delays, training eligibility, rules, corrections, Pattern Hunter and Creo are unchanged.
 
-**Preserved.** All historical findings, reproductions and review records are kept: G, G2-G7, the original `independent_review.zip`, `independent_review_round1.zip` and `independent_review_round2.zip`, and `independent_review_round3.zip`. Their checksum records are alongside.
+**Preserved.** All historical findings, reproductions and review records are kept: G, G2-G7, the original `independent_review.zip`, `independent_review_round1.zip` and `independent_review_round2.zip`, and `independent_review_round3.zip`. [2026-12-13: `independent_review_round1.zip` and `independent_review_round2.zip` were deleted in housekeeping Stage 3; their SHA-256 values survive inside `independent_review_round3.zip` (`batch1_review_round3/evidence/`). The original package and round 3 are kept.] Their checksum records are alongside.
 
 **Tomorrow's starting point.** Batch 2 (TODO 45-48: GFS tools and verification corrections, existing dataset integrity records, BOM and Mystic collector improvements, integrated regression) is authorised but not started and needs no further approval beyond the delegation. First step when it starts: read G8, `design/data_foundation.md` section E and the items 45-48 text in TODO.md. Working-tree items that stay uncommitted and out of this checkpoint: the unrelated ERA5 edit in `scripts/fetch_era5_recent.py` (SHA-256 of its diff `82866e65...`), which is not part of Batch 1 and whose ownership is unchanged.
 
 ## H. Historical integrity development batch 2 (TODO 45-48, Stages 5-8 of the historical integrity sequence; IMPLEMENTED and LOCALLY TESTED 2026-12-12 under Fabian's delegated authority; independent review round 1 found six defects A-F, CORRECTED and LOCALLY TESTED 2026-12-12, see H7; review round 2 found three more, G-I, CORRECTED and LOCALLY TESTED 2026-12-12, see H8; review round 3 found one more, J, CORRECTED and LOCALLY TESTED 2026-12-13, see H9; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed)
 
-Everything in this section was implemented and tested by Claude Code on the laptop. Nothing here is independently verified yet. The operational collectors (`collect_bom.py`, `collect_ffwx.py`, `fetch_ffwx.py`), `daily.yml`, the operating mode (`collection_only`), `timegate.py`, `receta.py`, the rules, corrections and Creo are unchanged. No weather was downloaded, no provider was contacted, no GFS collection was started, and no original data file was changed. Evidence is in `evaluations/historical_integrity/batch2/` (Git-ignored).
+Everything in this section was implemented and tested by Claude Code on the laptop. Nothing here is independently verified yet. The operational collectors (`collect_bom.py`, `collect_ffwx.py`, `fetch_ffwx.py`), `daily.yml`, the operating mode (`collection_only`), `timegate.py`, `receta.py`, the rules, corrections and Creo are unchanged. No weather was downloaded, no provider was contacted, no GFS collection was started, and no original data file was changed. Evidence is in `evaluations/historical_integrity/batch2/` (Git-ignored) [2026-12-13: the working folders were deleted; the H0-H6 evidence survives in `evaluations/historical_integrity/batch2/independent_review_batch2.zip` under `batch2_review/evidence/`, and the review-round evidence in `evaluations/historical_integrity/batch2/independent_review_round4.zip` under `batch2_review_round4/evidence/`].
 
 ### H0. Preflight and pre-development baseline (2026-12-12)
 - Repository root `/home/fabian/projects/altura/forecast` (`git rev-parse --show-toplevel`). No pull.
@@ -1085,7 +1105,7 @@ A file existing today is never availability evidence. No issue time is inferred.
 - `operating_mode.py bright` prints `collection_only`.
 - Tracked code identical to `3dd70a4` apart from the protected ERA5 edit.
 
-**Status.** TODO 45-48 are locally implemented and tested. CLOSED 2026-12-13 after ChatGPT's independent round 4 review passed (H10): local Git checkpoint, not pushed, not deployed. Combined review package: `evaluations/historical_integrity/batch2/independent_review_batch2.zip`. [Update 2026-12-12: review round 1 findings A-F corrected (H7); round 2 package `evaluations/historical_integrity/batch2/independent_review_round2.zip`. Review round 2 findings G-I corrected (H8); round 3 package `evaluations/historical_integrity/batch2/independent_review_round3.zip`. Review round 3 finding J corrected (H9); round 4 package `evaluations/historical_integrity/batch2/independent_review_round4.zip`.]
+**Status.** TODO 45-48 are locally implemented and tested. CLOSED 2026-12-13 after ChatGPT's independent round 4 review passed (H10): local Git checkpoint, not pushed, not deployed. Combined review package: `evaluations/historical_integrity/batch2/independent_review_batch2.zip`. [Update 2026-12-12: review round 1 findings A-F corrected (H7); round 2 package `evaluations/historical_integrity/batch2/independent_review_round2.zip`. Review round 2 findings G-I corrected (H8); round 3 package `evaluations/historical_integrity/batch2/independent_review_round3.zip` [2026-12-13: the round 2 and 3 packages were deleted; their evidence and SHA-256 survive in `evaluations/historical_integrity/batch2/independent_review_round4.zip` under `batch2_review_round4/evidence/round2/` and `evidence/round3/`]. Review round 3 finding J corrected (H9); round 4 package `evaluations/historical_integrity/batch2/independent_review_round4.zip`.]
 
 ### H6. Open findings and limitations carried to the review
 - **B2-1:** `timeprov.gfs_name_interval` does not know `__dupN` names. It fails safe; `timeprov` was not changed (closed Batch 1 code).
@@ -1099,6 +1119,8 @@ A file existing today is never availability evidence. No issue time is inferred.
 - **Not built:** no ERA5-specific work (deferred to the self-hosted server), no scientific comparison and no deployment.
 
 ### H7. Independent review round 1 (ChatGPT): six findings A-F, CORRECTED and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
+
+*[2026-12-13: the `round2/` working folder cited below was deleted; `repro/reproduce_findings.py`, `results/`, `regression/`, the protected-file checks and `evidence/real_data/` survive in `evaluations/historical_integrity/batch2/independent_review_round4.zip` under `batch2_review_round4/evidence/round2/`; `evidence/new_tests_vs_original/` has no surviving copy.]*
 ChatGPT's review of `independent_review_batch2.zip` passed all 597 internal checksum checks and found the reported local regression consistent, but independent failure testing reproduced six defects. Claude Code reproduced all six before editing (synthetic data only; `evaluations/historical_integrity/batch2/round2/repro/reproduce_findings.py`, results `round2/results/repro_before.*`): every one DEFECT PRESENT. A further ERA5 variant of B was found during the reproduction: after `downloaded_at` was altered in ERA5's `manifest.csv` (collector state, not recorded), verification still said VERIFIED and retrieval returned the altered time. The original package is unchanged (SHA-256 `1504d555c3290857f5e4f86a505d7c7c15eb149e57c08772cfa868b4a41ff32d`). The corrections were started after the original package was built; no earlier partial correction existed (file times and a byte comparison with the package).
 
 **A. `gfsref.verify_dataset` passed an empty manifest and a manifest without whole cycles.** Cause: the expected cycles were taken from the manifest itself.
@@ -1161,7 +1183,9 @@ ChatGPT's review of `independent_review_batch2.zip` passed all 597 internal chec
 - `as_known_at` does not re-parse bodies to re-derive each change's rows; it relies on checksums and cross-references (consistent rewriting is outside the trust boundary).
 
 ### H8. Independent review round 2 (ChatGPT): three findings G-I, CORRECTED and LOCALLY TESTED 2026-12-12; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
-ChatGPT's re-verification of `independent_review_round2.zip` kept the round 1 corrections A-F and reproduced three further defects. Claude Code reproduced all three before editing (synthetic data only; `evaluations/historical_integrity/batch2/round3/repro/reproduce_findings_round3.py`, results `round3/results/repro_before.*`: G, H, I DEFECT PRESENT). The round 2 files were copied to `round3/round2_state/` first; they were byte-identical to the round 2 package. The round 1 and round 2 packages are unchanged.
+
+*[2026-12-13: the `round3/` working folder cited below was deleted; `repro/reproduce_findings_round3.py` and `results/` survive in `evaluations/historical_integrity/batch2/independent_review_round4.zip` under `batch2_review_round4/evidence/round3/`; `round3/round2_state/` has no copy.]*
+ChatGPT's re-verification of `independent_review_round2.zip` kept the round 1 corrections A-F and reproduced three further defects. Claude Code reproduced all three before editing (synthetic data only; `evaluations/historical_integrity/batch2/round3/repro/reproduce_findings_round3.py`, results `round3/results/repro_before.*`: G, H, I DEFECT PRESENT). The round 2 files were copied to `round3/round2_state/` first; they were byte-identical to the round 2 package. The round 1 and round 2 packages are unchanged. [2026-12-13: `round3/round2_state/` and the round 2 package were deleted; the round 1 package (`independent_review_batch2.zip`) is kept.]
 
 **G. Routine re-registration replaced established ERA5 collector provenance (HIGH).** Sequence: register (ERA5 `downloaded_at` 2026-11-28T00:14:01Z), verify and retrieve; alter only `downloaded_at` in `manifest.csv` to 2020-01-01; verify FAILED and retrieval refused (round 2 behaviour); ordinary `register()` again returned RECORDED (0 files, 0 bytes) and published a new provenance document with the altered value; verify then said VERIFIED and retrieval returned the 2020 availability. Cause: each provenance document copied the LIVE collector record; the protected copy was only as old as the newest document.
 - Correction (`histrecords.py`; `integrity.py` unchanged): collector provenance is established once.
@@ -1240,6 +1264,8 @@ ChatGPT's re-verification of `independent_review_round2.zip` kept the round 1 co
 - The support check reads every change's response body at each recovery or collection. The cost grows with the store; it is not measured at scale.
 
 ### H9. Independent review round 3 (ChatGPT): finding J, CORRECTED and LOCALLY TESTED 2026-12-13; CLOSED 2026-12-13 with batch 2 after ChatGPT's independent round 4 review passed (H10); local Git checkpoint, not pushed, not deployed
+
+*[2026-12-13: the `round4/` working folder cited below was deleted; `repro/reproduce_finding_j.py` and `results/` survive in `evaluations/historical_integrity/batch2/independent_review_round4.zip` under `batch2_review_round4/evidence/round4/`; of `round4/round3_state/` only `round3_state/SHA256SUMS_round3_state.txt` survives there.]*
 ChatGPT's review of `independent_review_round3.zip` confirmed that G, H and I are corrected and found one remaining recovery edge case. Claude Code reproduced it before editing (synthetic data only; `evaluations/historical_integrity/batch2/round4/repro/reproduce_finding_j.py`, results `round4/results/repro_J_before.*`: DEFECT PRESENT). The round 3 `histrecords.py` and `test_histrecords.py` were copied to `round4/round3_state/` first; every Batch 2 file in the working tree was byte-identical to the round 3 package (94 files compared) and the protected state was the round 3 "after" state. The earlier packages are unchanged.
 
 **J. Unconfirmed absence of collector metadata was treated as confirmed absence (HIGH).** Sequence: register a synthetic ERA5 file; interrupt after integrity registration and before provenance publication; remove the file's row from the collector manifest; resume registration; restore the exact original manifest; register again.
@@ -1320,7 +1346,6 @@ ChatGPT's round 4 review of `evaluations/historical_integrity/batch2/independent
 **Regression (2026-12-13).** Every test file run separately: all pass except the known `test_fetch_era5_recent` (4, TODO 24) and `test_receta` publish delay (1, TODO 26). Three guards that compare protected files with HEAD (`test_rawarchive` 13, `test_stage3` C19, `test_stage4` C12) failed only while `daily_forecast.py` and `receta.py` were uncommitted and pass on the commit; one more fixture without `utc_offset_seconds` (`test_rules_config` valley-wind calibration) was corrected. Protected files (workflow, `sites/bright.yaml`, `timegate.py`, collectors, Stage 1-5 modules, ERA5 scripts and service, test-sample manifest) and the daily-job folders are unchanged. Per-file results and the review package: `evaluations/todo37/` (Git-ignored).
 
 **Limitations.** (1) The correction relies on Open-Meteo's documented labelling (one request-time offset) and on the 686 archived entries; no live request was made (live collection is not authorised for this work), so the first real crossing is 2027-03-29 to 2027-04-04: check the first archive file labelled +11 whose hours run past the change. (2) A 168-hour response labelled +11 and crossing the end of daylight time covers one real hour less at its end (the last local day lacks 23:00; a response crossing the start of daylight time covers one hour more); the flying window is complete. (3) Separate TODO 25/26/38/39 matters (receipt-based gating, reported versus confirmed issue time, merge by array position beyond the offset check) are not touched. (4) Not deployed: nothing runs this on GitHub until Batch E.
-
 **Closure (2026-12-13).** Two independent review packages passed: the first (commit `4ee1651`, `evaluations/todo37/independent_review_todo37.zip`, SHA-256 `3559bb6b3d999a35cb6a2023879a01a86528b3afbd2ca92ba458d4d9b373dba8`) found one defect, equal UTC offsets were not enough to merge models; the correction and its review package (commit `c4302b2`, `evaluations/todo37b/independent_review_todo37_fix.zip`, SHA-256 `9ff0a0930e8e55569ae7d5343a6487bdc2f5c519adcfabfdceeeaf2c1d039f5e`) passed. Both packages and their evidence are kept (Git-ignored). TODO 37 is ticked and MILESTONES Batch B is ticked. **Retained limitations:** (1) the premise (one request-time offset per response) rests on Open-Meteo's documentation and the 686 archived entries; no live request was made, so the first real crossing (2027-03-29 to 2027-04-04) is a post-deployment check of the first archive file labelled +11 that runs past the change; (2) an unreadable archive file is left out and printed, the workflow step does not fail (none exists today); (3) the `fronts` field of new archive files is timed on the real local clock while `hourly.time` keeps Open-Meteo's labels; (4) after the end of daylight time the working local strings repeat 02:00-02:59 (night; hours are matched by UTC); (5) the first model is the reference when models are compared, so a mismatch excludes the others; (6) the three Stage 3-5 guard tests compare protected files with HEAD and pass only on a committed tree; (7) nothing is deployed (item 40) and no live run was made. Next: Batch C (items 25, 26, 38, 39).
 
 ## J. M4 Batch C: provider decision, receipt-based gating, run labels, release schedule, benchmark sensitivity (TODO 25, 26, 38, 39; IMPLEMENTED and LOCALLY TESTED 2026-12-14; review corrections 1-6 applied locally 2026-12-14 (J7), accepted by Fabian 2026-12-14; NOT deployed; no TODO closed)
@@ -1477,7 +1502,7 @@ The independent implementation review raised six defects. Each was reproduced on
 6. `PGFORECAST_OUT` must equal `<data root>/data/local_out` (the build refuses otherwise). A build that runs while a store is being written can find it inconsistent and fail closed (the group is marked not built until the next build).
 7. The first real daylight-saving crossing (2027-03-29 to 2027-04-04) and the first real GitHub run of the changed `wait_for_models.py` remain post-deployment checks.
 
-**Migration readiness (server).** Ready: the same `install_collector.py install <commit> --data-root <server data folder>`, unit templates with no laptop path, pinned versions, units already time-zone explicit (UTC). Steps and open items: (1) approve the code commit to pin (this one or a later one); (2) copy, never rebuild: `forecast_archive/`, `observations/`, `data/` stores listed in SPEC §1.3, `data/local_out/{stage1,stage2,stage3,obs_integrity,model_runs}`, the frozen test samples (F9.4) with `sha256sum -c` against lists taken on the laptop; keep the laptop copy until the server copy has verified twice; (3) `FFWX_CONTACT` in the server user's `~/.profile`, `loginctl enable-linger`; (4) install without `--enable`, `status`, one observation and one forecast run by hand, `build_source_tables.py --verify`; (5) parallel period and its length (to decide); (6) separate approval to enable the timers, to retire the GitHub collection, to decide the Mystic overlap, and to choose the **backup destination (deferred by decision)**; ERA5 bulk collection stays deferred until the server is operational (TODO 24).
+**Migration readiness (server).** Ready: the same `install_collector.py install <commit> --data-root <server data folder>`, unit templates with no laptop path, pinned versions, units already time-zone explicit (UTC). Steps and open items: (1) approve the code commit to pin (this one or a later one); (2) copy, never rebuild: `forecast_archive/`, `observations/`, `data/` stores listed in SPEC §1.3, `data/local_out/{stage1,stage2,stage3,obs_integrity,model_runs}`, the frozen test samples (F9.4) with `sha256sum -c` against lists taken on the laptop; keep the laptop copy until the server copy has verified twice; (3) `FFWX_CONTACT` in the server user's `~/.profile`, `loginctl enable-linger`; (4) install without `--enable`, `status`, one observation and one forecast run by hand, `build_source_tables.py --verify`; (5) parallel period and its length (to decide); (6) separate approval to enable the timers, to retire the GitHub collection, to decide the Mystic overlap, and to choose the **backup destination (deferred by decision)**; ERA5 bulk collection stays deferred until the server is operational (TODO 24). [Update 2026-12-18: step (2) is done by the full-repository migration F0–F6 (copied, checksum-verified twice, laptop copy kept; DECISIONS 2026-12-18); linger is enabled on the server; `FFWX_CONTACT` is not yet in the server user's `~/.profile`; steps (1) and (3)-(6) remain open; F8 preparation in progress.]
 
 ### K2. Two corrections before the server candidate (Fabian, 2026-12-14; code commit `3951847`; local, not enabled, nothing pushed)
 
@@ -1901,16 +1926,16 @@ Units are as delivered by the provider; Altura's Open-Meteo request asks for km/
 | Variable | Open-Meteo GFS / ICON / ECMWF (operational, as collected) | BARRA-C2 (4.4 km) | ERA5 (0.25°) | NOAA GFS 0.25° direct | ACCESS-C APS4 (1.5 km) | ECMWF open data |
 |---|---|---|---|---|---|---|
 | 10 m wind | instant, km/h | `uas`/`vas` m/s, instant HH:00 (local, E3) | `10u`/`10v` m/s instant | UGRD/VGRD 10 m, forecast steps only (not in `anl`) | 10 m u/v and hourly averages | 10u/10v |
-| Gust | GFS, ICON: "maximum of the preceding hour"; **ECMWF: "maximum of the preceding 3 hours"** (ecmwf-api page) | `wsgs`: max of 3-second wind "within each timestep" (NCI parameter page); period of the hourly value not stated, local files have no `cell_methods` (E3) | `10fg` max over the hour ending at the stamp (CKB general rule, **summary**); `i10fg` instantaneous | GUST surface, instant at the step; averaging not stated | "10m wind gust"; definition not stated | `10fg` (IFS only) |
+| Gust | GFS, ICON: "maximum of the preceding hour"; **ECMWF: "maximum of the preceding 3 hours"** (ecmwf-api page) | `wsgs`: max of 3-second wind "within each timestep" (NCI parameter page); period of the hourly value not stated, local files have no `cell_methods` (E3) | `10fg` maximum 3-second gust "since the last postprocessing" (ECMWF parameter database, VERIFIED N11.4); the ERA5 post-processing period (hour ending at the stamp?) UNKNOWN; `i10fg` instantaneous | GUST surface, instant at the step; averaging not stated | "10m wind gust" (0-2-22), instantaneous at the step; definition UNKNOWN (sample, N11.3) | `10fg` (IFS only) |
 | 2 m T / dew point | instant, °C | `tas` K instant; `hurs` % (dew point derived, L3) | `2t`, `2d` K | TMP/DPT 2 m (steps only) | screen T, screen dew point | 2t, 2d |
-| Cloud base | **not offered** for GFS or ECMWF; ICON lists "Convective Cloud Base" (not in Altura's request) | no cloud-base variable in the local 20; provider lists `MLLCL` as a "proxy for convective cloud base" (**summary**, unverified) | `cbh` m, forecast parameter (ARCO README; CKB table **summary**) | "cloud ceiling HGT"; PRES at low/mid/high/convective cloud bottom (f003 inventory) | none listed | **none** (no `cbh`) |
-| Shortwave | W/m², preceding-hour mean | `rsds` W/m², hour mean stamped HH:30 (E3) | `ssrd` J/m², accumulated over the hour ending at the stamp (E3) | DSWRF, average from the 6-hourly reset (0-N h; L3 method) | "average downwards shortwave radiation at the surface" | ssrd |
+| Cloud base | **not offered** for GFS or ECMWF; ICON lists "Convective Cloud Base" (not in Altura's request) | no cloud-base variable in the local 20; hourly `MLLCL` on AWS: "Lifting Condensation Level Height AGL for Mixed-Layer Parcel", m (file attributes, VERIFIED N11.4; mixed-layer depth UNKNOWN) | `cbh` m above the surface, base of the lowest cloud layer at the stamp, fog excluded, missing without cloud (parameter database and ARCO chunk, VERIFIED N11.4; analysis or forecast origin UNKNOWN) | "cloud ceiling HGT"; PRES at low/mid/high/convective cloud bottom (f003 inventory) | none (not in the sample, N11.3) | **none** (no `cbh`) |
+| Shortwave | W/m², preceding-hour mean | `rsds` W/m², hour mean stamped HH:30 (E3) | `ssrd` J/m², accumulated over the hour ending at the stamp (E3) | DSWRF, average from the 6-hourly reset (0-N h; L3 method) | downward shortwave, 1-hour mean (sample, N11.3) | ssrd |
 | Sunshine duration | offered (GFS, ICON, ECMWF); not requested | not found | not in the pages read | not offered | not listed | not listed |
-| Boundary-layer height | **GFS only** (ICON absent; ECMWF 0.25° absent, "only available for IFS HRES") | `zmla` m, instant HH:00 (E3) | `blh` m | HPBL m (L6) | "planetary boundary layer height" | **none** |
+| Boundary-layer height | **GFS only** (ICON absent; ECMWF 0.25° absent, "only available for IFS HRES") | `zmla` m, instant HH:00 (E3) | `blh` m | HPBL m (L6) | PBL height (0-3-18), m (sample, N11.3) | **none** |
 | Precipitation | mm, preceding-hour sum | `pr` kg m⁻² s⁻¹ hour mean HH:30 | `tp` m, hour ending (E3) | APCP accumulation from the reset | accumulated precipitation | tp |
-| CAPE | J/kg instant (all three; parcel definitions not stated) | `CAPE`, no `cell_methods` | `cape` | surface and 180-0 hPa CAPE | **not listed** | **mucape only** (most-unstable) |
+| CAPE | J/kg instant (all three; parcel definitions not stated) | `CAPE`, no `cell_methods` | `cape` | surface and 180-0 hPa CAPE | **none** (not in the sample, N11.3) | **mucape only** (most-unstable) |
 | CIN / lifted index | GFS only | `CIN` positive magnitude, masked (L4g) | `cin` (provider capability, M3) | CIN, LFTX, 4LFTX | not listed | **none** |
-| 900 / 800 hPa wind | GFS, ICON yes; **ECMWF no** (levels 1000, 925, 850, 700 ...) | provider has both (levels 1000-10 hPa incl. 900, 800; NCI ob53 page); **local files 850 and 700 only** | both (37 levels) | both, in `anl` and forecasts | pressure-level u, v, T, dew point, RH, height listed; **levels not stated** | **none** (1000, 925, 850, 700 ...) |
+| 900 / 800 hPa wind | GFS, ICON yes; **ECMWF no** (levels 1000, 925, 850, 700 ...) | provider has both (levels 1000-10 hPa incl. 900, 800; NCI ob53 page; hourly `ua`/`va`/`ta` 900 and 800 VERIFIED on AWS, N11.4); **local files 850 and 700 only** | both (37 levels) | both, in `anl` and forecasts | u at 33 levels 10-985 hPa **incl. 900 and 800** (full product sample, N11.3); free NetCDF sample 200-850 only | **none** (1000, 925, 850, 700 ...) |
 | Pressure-level grid | GFS pressure levels 0.25° vs surface 0.11° (~13 km); ICON: Australia gets ICON Global 13 km only (INFERRED from the coverage text) | 0.04° | 0.25° | 0.25° | ~1.5 km; pressure levels interpolated from hybrid height (guide) | 0.25° and, from 2026-10-20, 0.1° |
 | MSLP / surface pressure | both offered | `psl` instant | `msl`, `sp` | PRMSL (in `anl`), PRES surface | both | msl, sp |
 | Heat fluxes | GFS: names appear only in a flattened availability table (**unresolved**) | none local | provider capability (M3) | SHTFL/LHTFL, 0-3 h average | sensible and latent, averaged | not listed |
@@ -1943,7 +1968,7 @@ INFERRED, ACCESS-C: the 06Z run (complete 08:25 UTC, 19:25 AEDT on D−1) covers
 | Open-Meteo, paid | Standard 1M, Professional 5M, Enterprise 50M+ calls/month; **prices not shown** (UNKNOWN) | commercial licence; 99.9 % uptime **target** | Single Runs and historical APIs: Professional or higher | Stripe subscription |
 | NOAA GFS / GDAS | 0 | "open to the public and can be used as desired"; attribution requested; no implied endorsement | NOMADS limit not on the pages read | none (AWS anonymous) |
 | ECMWF open data | 0 for the open subset; Service Agreements for tailored delivery or archive (charges on the pricing page, not read) | CC BY 4.0 plus ECMWF Terms of Use; "may be redistributed and used commercially, subject to appropriate attribution"; exact wording UNKNOWN | 500-2000 simultaneous connections | none |
-| ERA5 (CDS) | 0 | CC BY (CDS pages); DOI per dataset | queue limits not found (UNKNOWN); KNOWN: one queued request per account (CLAUDE.md) | CDS account and licence acceptance |
+| ERA5 (CDS) | 0 | CC BY (CDS pages); DOI per dataset | queue limits not found (UNKNOWN); KNOWN: one queued request per account (SPEC.md §2.3, `fetch_era5.py`; the former CLAUDE.md carried the same statement) | CDS account and licence acceptance |
 | ARCO-ERA5 (Google) | 0 to read anonymously; egress terms not stated (UNKNOWN) | Copernicus licence; "This is not an official Google product" | — | none |
 | BARRA2 | 0 | CC BY 4.0 (AWS registry and NCI); cite Su et al. (2025), https://doi.org/10.1071/ES25032 ; "has not been fully evaluated" | — | AWS `bom-opendata-climate/BARRA2/` anonymous; NCI project ob53 needs registration |
 | BOM ACCESS-C | establishment 1,335 (once), annual registration 1,282, IDBY0023 surface 6,019 or IDBY0003 3D 16,047 (FY 2026/27, GST incl.; "annual" inferred from the table heading); single-domain Vic/Tas codes (IDY25400/IDY25420) not priced in the catalogue (UNKNOWN). INFERRED first year 8,636 (surface) or 18,664 (3D) | **UNKNOWN** for Registered User data; the copyright page's default for content without stated terms is personal or internal use, "You must not ... use it for any commercial purpose" | real-time only | Registered User |
@@ -1965,7 +1990,7 @@ INFERRED, ACCESS-C: the 06Z run (complete 08:25 UTC, 19:25 AEDT on D−1) covers
 
 ### N6. Conflicts and records: resolved, updated, still open
 1. **M8.6 (unsourced ERA5 claim): RESOLVED.** WeatherBench2's 13-level ERA5 subset lacks 900 and 800 hPa (levels 50-1000 without them). ERA5 itself (37 levels) and Google ARCO-ERA5 `full_37` include both. ECMWF open data and Open-Meteo ECMWF also lack them.
-2. **M8.1 (Stage 2 matrix short of the specification): PARTLY RESOLVED** by N2-N3 (classes where approved, sourcing, units, time and height references, sources, cloud base and sunshine rows). Open: Fabian's decision on the proposed classes (D1); the unverified (summary) cells; no validated cloud-base method or reference (Test 7). [2026-12-16: D1 and D4 decided (N10); still open: the (summary) cells and Test 7.]
+2. **M8.1 (Stage 2 matrix short of the specification): PARTLY RESOLVED** by N2-N3 (classes where approved, sourcing, units, time and height references, sources, cloud base and sunshine rows). Open: Fabian's decision on the proposed classes (D1); the unverified (summary) cells; no validated cloud-base method or reference (Test 7). [2026-12-16: D1 and D4 decided (N10); still open: the (summary) cells and Test 7.] [2026-12-16 (later): the (summary) cells are resolved or recorded as UNKNOWN, and the Test 7 method is specified (N11); Test 7 is not run.]
 3. **M8.3 GFS latency:** unchanged; Open-Meteo documents no per-model delay, and its metadata `last_run_availability_time` is what `model_runs/log.csv` records as `available_utc` (VERIFIED local: column `available_utc`; source `wait_for_models.py`, `meta.json`). It is provider-reported availability, not Altura receipt.
 4. **M8.2 GFS role, M8.4, M8.5:** not resolvable by documentation; unchanged. M8.2 needs Fabian's decision (D3). [2026-12-16: M8.2 resolved by D3 (N10): GFS is a complementary historical reference; the 2026-12-06 wording is superseded and kept as history.]
 5. [RESOLVED 2026-12-16 by Test 6a, N9: the 0.25° analysis file does not exist on NOMADS; the NCO inventory is outdated.] **New, GDAS 0.25° analysis file:** DECISIONS 2026-12-06 finding (c) reported "GDAS has no 0.25 degree analysis file". The NCO GDAS inventory (updated 2024-02-06) lists `gdas.tCCz.pgrb2.0p25.anl` and `.fFFF` (000-009), and NOMADS offers a "GDAS 0.25" grib filter. **OPEN**: the documentation says the file exists; the earlier investigation reported it absent on the server. A directory listing would settle it (Test 6a).
@@ -1999,7 +2024,7 @@ INFERRED, ACCESS-C: the 06Z run (complete 08:25 UTC, 19:25 AEDT on D−1) covers
 | 9 ACCESS-C suitability | Are its fields and pressure levels adequate for the rules? | guide v2.0 | the free BOM sample files (ftp.bom.gov.au/register/sample/access) | the required fields, 850/900/800 hPa and the Mystic cell present | approval (a sample download, no cost); skill test needs a paid subscription (D2, spending approval) |
 | Skill and learning impact | Does any source improve unseen, time-gated forecasts or refits? | none (refit on hold) | receipts (Test 3), then the time-gated benchmark method | criteria fixed before the test (TODO 26, 30 practice) | server, receipts, approval; refit work on hold (TODO 15) |
 
-Can be done now with approval and no download: 6a, 8 [both DONE 2026-12-16, N9; 6b not recommended]. Need a small download: 4, 6b, 9. Need the server and collection activation: 2, 3 and the skill tests. Need a decision first: 7 (D4), 5. [2026-12-16: D4 decided (N10); Test 7 now needs a validation method using existing pilot flight data, then approval. Test 5 still needs an objective. 6b is not planned (D3).]
+Can be done now with approval and no download: 6a, 8 [both DONE 2026-12-16, N9; 6b not recommended]. Need a small download: 4, 6b, 9. Need the server and collection activation: 2, 3 and the skill tests. Need a decision first: 7 (D4), 5. [2026-12-16: D4 decided (N10); Test 7 now needs a validation method using existing pilot flight data, then approval. Test 5 still needs an objective. 6b is not planned (D3).] [2026-12-16 (later): Test 4 (single levels) and Test 9 done; Test 7 method specified, not run (N11).]
 
 ### N8. Status of TODO 25 after this record
 - **Done (documentation):** the Stage 2 matrix to the specification, except for the decisions in N7; source confirmation of the M3-M4 provider facts (N3-N4); primary/backup costs and licences (N5), with prices for Open-Meteo paid plans and ACCESS-C licence terms UNKNOWN; GDAS and alternative-provider desk facts (N4, N6).
@@ -2081,3 +2106,320 @@ D2 is recorded in N9. These decisions resolve N7 D1, D3 and D4.
   - Test 5, satellite radiation (deferred until an objective is set).
 - **Not planned:** Test 6b and further GDAS work (D3).
 - **Last:** final provider validation.
+
+[Update 2026-12-16 (later): Tests 4 and 9 done, the Test 7 method specified and the "(summary)" cells resolved; remaining work in N11.5.]
+
+### N11. Pre-server research: Tests 7, 4 and 9 and the "(summary)" matrix cells (2026-12-16; read-only analysis of local data and about 100 MB of free samples; nothing implemented; no code, configuration, methodology or safety change)
+
+Labels as in N1. Access date for every source below: 2026-12-16. All downloads went to the session scratch folder outside the project. They were deleted after this record was written, together with a temporary Python environment that held the Zarr chunk decoder (`numcodecs`; Altura's `.venv` was not changed). The record keeps the file names, sizes and request details needed to repeat each check. Flight data was read locally and is reported only as counts; no pilot identifier, track or name was written or sent anywhere.
+
+**Downloads (total about 100 MB):**
+- ARCO-ERA5: 18 single-level chunks (34 MB) and store metadata (0.13 MB).
+- ACCESS-C samples: 63 MB in total:
+  - five NetCDF files, 38 MB;
+  - the surface GRIB2 file, 19.7 MB;
+  - the first 5.8 MB of the pressure-level GRIB2 file, read with byte ranges.
+- BARRA2 bucket listings and the first 256 KB of one file.
+- One IEM station list and one Wyoming sounding page (under 0.3 MB).
+- IEM rate-limited the METAR data requests and returned no rows ("Too many requests"); they were not retried further.
+
+#### N11.1 Test 7: cloud-base validation with existing flight data (method only; NOT run)
+
+**What the existing flight data contains (VERIFIED local, `data/igc_flights.sqlite` and the raw files):**
+- Mystic: 481 IGC flights from 2 pilots on 234 days (2017-04-23 to 2026-02-16).
+  - Fixes are recorded every second (median interval 1 s); only 2 flights are flagged low-rate.
+  - The parser found 2,951 climbs (`igc_thermal`, kind `climb`) on 195 days; 154 days have 5 or more climbs.
+  - Those 154 days by season: summer (Dec-Feb) 84, autumn (Mar-May) 51, spring (Sep-Nov) 17, winter (Jun-Aug) 2.
+  - Only 23 days have flights from both pilots.
+- XContest records (4,734 flights) have no tracks or altitudes, so they cannot help.
+- **Altitude:**
+  - The parser uses GPS altitude, falling back to pressure altitude (`igc.py` `_alt`).
+  - Altitude reference in the file headers: 277 files declare GPS altitude relative to the geoid (`HFALG:GEO`), 4 give another GPS label, and 200 declare none.
+  - 396 files also carry pressure altitude. Per flight, the median difference between GPS and pressure altitude has quartiles 0, 47 and 99 m.
+- **Climb tops:** on days with 5 or more climbs, the spread between the highest and third-highest climb top has quartiles 81, 131 and 236 m. Tops cluster tightly on many days.
+- **Parser defects (recorded in `design/pilot_logbook_architecture.md` 10.4; parser not to be modified; impact assessment not authorised, TODO 5):**
+  - 2D (`V`) fixes can create false climbs. Mystic files hold 226 such fixes out of about 1.49 million (28 files), so the effect on climb tops is INFERRED to be small.
+  - "Peak clipping on sparse tracks" barely applies, because tracks are 1 s.
+
+**What the flight data can and cannot establish (INFERRED, from the facts above and basic meteorology):**
+- **It can give a lower bound.** Under visual flight rules pilots climb in clear air, so the highest climb tops of a day are a lower bound on that day's cloud base. Rare cloud-edge climbs are the exception.
+  - A formula cloud base clearly below that bound is wrong on that day.
+  - This one-sided check is defensible without any cloud observation.
+- **It does not measure cloud base.** A climb top equals cloud base only when cumulus formed and the climb was stopped by the cloud. Other reasons pilots stop climbing:
+  - an inversion or the top of the boundary layer on blue days, where the condensation level is above the thermals;
+  - the thermal weakening;
+  - leaving early to glide on (XC tactics, racing, time of day);
+  - airspace or regulatory limits: the airspace lower limit above Bright and the cloud clearance required of paragliders in Class G were not checked here (UNKNOWN; they could cap tops systematically);
+  - comfort, cold or oxygen;
+  - the pilots' skill and habits.
+- **Telling a cloud-capped top from other stops (PROPOSED, unvalidated indicators):**
+  1. Tops of several climbs, from both pilots where possible, cluster within about 150 m in the same 1-2 h. A cloud base is a nearly flat lid.
+  2. The climb rate in the last part of the climb has not decayed: lift persisting up to the stop points to cloud, while a decay to 0 points to an inversion.
+  3. Independent evidence that cumulus was present (below).
+- **Measurement errors:**
+  - GPS vertical error is roughly tens of metres (KNOWN order of magnitude).
+  - Geoid and ellipsoid references are mixed or undeclared (200 files).
+  - Pressure altitude is relative to a standard atmosphere, so it needs QNH and temperature corrections. Use GPS altitude.
+  - The parser's thermal segmentation (climb threshold 0.3 m/s; despiking) affects where a "top" is read.
+- **Selection bias:**
+  - Only flyable days were flown, by 2 pilots, mostly in summer (2 winter days).
+  - Better days are over-represented, and the days are not independent (same pilots and seasons).
+  - Results describe the flown-day population only.
+- **Confounding on the forecast side:**
+  - `rules.py` computes cloud base as the 11:00-16:00 mean of 125 m/°C × (T − Td), using T and Td at the Mystic launch point. It is placed above the 797 m launch (`creo.py`: + launch height).
+  - Thermals are fed by valley-floor air about 477 m lower, so the launch-level spread is not necessarily the convective parcel's. This could bias the formula independently of the 125 m/°C factor.
+  - Forecast error in T and Td adds to formula error. Using analysis-like inputs (BARRA-C2) separates the formula from forecast skill.
+
+**Free independent observations:**
+- **Ceilometer reports, Wangaratta (BOM 94889) and Mount Hotham Airport (94905).**
+  - VERIFIED local: the BOM feed collected since 2026-11-26 carries cloud text at these two stations ("Partly cloudy", "Mostly cloudy" …), in 402 and 533 rows. The other four stations have none.
+  - Altura stores only the text (`collect_bom.py` `cloud`), not a base height. Whether the feed carries a base height is UNKNOWN (not checked; it would need a live request).
+  - No flight overlaps this period yet.
+- **Airport weather reports (METARs) archived by IEM, free.**
+  - VERIFIED from the IEM station list: Wangaratta YWGT (70 km NW, 153 m) archived 2003-02-20 to 2022-11-13; Albury YMAY (77 km, 163 m) 1990 to 2022-11-14.
+  - Mount Hotham YHOT is not in the archive.
+  - Whether the archived YWGT reports carry cloud layers with base heights is UNKNOWN: the data request was rate-limited and not retried.
+  - Overlap with flights: 40 of the 154 qualifying days fall before 2022-11-13.
+  - A plains ceilometer 70 km away indicates whether cumulus formed regionally and its approximate base. It does not give the base over the ranges.
+- **Radiosondes, University of Wyoming archive, free.**
+  - VERIFIED: the Wagga Wagga (94910) 00 UTC sounding of 2025-01-15 is available with computed condensation-level indices (`LCLP`, `LCLT`, `LCLZ`).
+  - It is 183 km away. It suits checking the 125 m/°C factor against a physically computed condensation level, not Mystic's base.
+- **Models (not independent observations):**
+  - ERA5 `cbh` and BARRA-C2 `MLLCL` (N11.4) can be compared, but they cannot validate.
+  - Satellite cloud products were not researched; satellite work stays deferred (Test 5).
+
+**Simplest reliable method (PROPOSED; Fabian approves before anything runs; no download for stage A):**
+- **Stage A, lower-bound check:**
+  - Days: the 154 Mystic days with 5 or more climbs.
+  - Observed ceiling: the second-highest climb top between 11:00 and 16:00 (GPS altitude, ASL). The second-highest is robust to one bad fix.
+  - Formula value: 797 m + the 11:00-16:00 mean of 125 m/°C × (T − Td) from the local BARRA-C2 files at the Mystic box (no download; 2008 to 2026-07 covers all 154 days).
+  - Count the days where the formula is more than 150 m below the observed ceiling. The 150 m covers the GPS-versus-pressure spread (interquartile range up to about 100 m) plus GPS error.
+  - Report that share with a day-block bootstrap 95 % interval.
+  - Proposed acceptance, fixed before running: the formula passes the lower-bound check if the upper 95 % limit of the violation share is ≤ 15 %. Justification: a formula that regularly places cloud base below demonstrated clear-air climbs would wrongly penalise XC and acro scores through the cloud-base and height rules.
+- **Stage B, two-sided, informative only:**
+  - Days with stage A data plus independent cumulus evidence (YWGT METAR cloud with a base between 11:00 and 16:00) and the clustering indicator.
+  - Report the formula value minus the observed ceiling, and the formula value minus the METAR base (converted to ASL), as medians with intervals.
+  - n ≤ 40 days, so no pass/fail is proposed. Needs a free METAR download (small; rate-limited service; a few requests).
+- **Optional:** compare the 125 m/°C factor with sounding condensation levels at Wagga Wagga on the same days (free, small).
+- **Dependencies:**
+  - Fabian's approval.
+  - The method reads `igc_thermal` from the unmodified parser. Either accept the small 2D-fix share (above), or derive climb tops in the test from raw `A` fixes (read-only, temporary code); Fabian decides.
+  - The parser impact assessment (TODO 5) is not a prerequisite for stage A, but its outcome would apply.
+- **Not server-dependent.** Effort (estimate): stage A is a local half-day analysis.
+- **Worth doing:** yes. Cloud base is essential (D1) and stage A costs nothing beyond local computation.
+
+#### N11.2 Test 4: ARCO-ERA5 against official (CDS) ERA5
+
+**Source:** Google ARCO-ERA5 analysis-ready store `gs://gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3`, read anonymously over HTTPS (https://storage.googleapis.com/gcp-public-data-arco-era5/ar/full_37-1h-0p25deg-chunk-1.zarr-v3/). README: https://github.com/google-research/arco-era5.
+
+**Official comparison data (reused, unchanged):**
+- `data/raw/era5/era5_single_2008_01.nc`: final ERA5, `expver` 0001.
+- `data/raw/era5_recent/era5r_single_2026_11.nc`: ERA5T, `expver` 0005.
+- Both CDS NetCDF, decoded by cfgrib/ecCodes 2.48 to float32, on a 0.25° grid, 20-50° S, 110-160° E.
+
+**Store facts (VERIFIED, `.zmetadata` and README):**
+- Global regular 0.25° grid (721 × 1440; latitude 90 to −90; longitude 0 to 359.75); hourly, time = hours since 1900-01-01.
+- float32, Blosc-LZ4 compressed, 277 variables.
+- 37 pressure levels from 1 to 1000 hPa, **including 900 and 800 hPa**.
+- **No `expver` or other per-hour ERA5/ERA5T flag.** Only store attributes say which hours are final: on 2026-12-16 `valid_time_stop` = 2026-08-31 (final ERA5), `valid_time_stop_era5t` = 2026-12-10 (ERA5T), `last_updated` = 2026-12-16 02:44 UTC.
+- README: final ERA5 is updated monthly (around the 9th) with a 3-month delay; ERA5T arrives about a week behind. The raw data come from CDS (`weather-dl`).
+- Licence: Copernicus (N5).
+- Chunks are one hour × whole globe × (all 37 levels for pressure-level variables). Measured compressed sizes:
+  - single-level: 1.2-2.3 MB per variable-hour;
+  - `temperature`: 71.8 MB per hour; `u_component_of_wind`: 85.0 MB per hour.
+
+**Comparison (VERIFIED; 34 fields, 24,321 grid points each; grids matched point for point):**
+- 2008-01-15 00 and 06 UTC, `msl` and `tcwv` (final ERA5): every point within 0.078 Pa (`msl`; packing step 0.25 Pa) and 0.00056 kg/m² (`tcwv`; step 0.00195). Means 0.038 Pa and 0.00028 kg/m².
+- 2026-11-20 03 UTC, 13 variables (ERA5T in both copies):
+  - **bit-identical:** `u10`, `v10`, `cape`, `tcc`, `lcc`, `mcc`, `hcc`, `ssrd`, `tp`;
+  - **uniform offsets:** `t2m` +0.000122 K (1/16 of the 0.00195 K packing step), `d2m` +0.000244 K, `sp` +0.047 Pa (step 1 Pa);
+  - `blh`: at most 3 × 10⁻⁵ m.
+- Accumulations (`ssrd`, `tp`) match the same valid hour; one hour earlier or later gives large differences. So both define them as the accumulation over the hour ending at the stamp.
+- No missing values in either copy over the area. Global missing values: none, except `cbh`, which is missing where there is no cloud (13.7 % of the globe at that hour; N11.4).
+
+**Interpretation:**
+- INFERRED: every difference is a decoding or representation difference: under half a packing step, and constant offsets point to different decoding arithmetic. No difference in the weather data was found.
+- Limits of the check:
+  - Pressure levels were not compared (no official pressure-level ERA5 exists locally).
+  - A final-versus-ERA5T comparison of the same hour was impossible: November 2026 is ERA5T in both copies, and final data is expected around February 2027 (CDS) or March 2027 (ARCO).
+  - The sample is 3 hours on 2 days.
+
+**Efficiency for Altura (INFERRED from the measured chunk sizes):**
+- Any ARCO read downloads the global field. The 13 single-level variables, hourly for one year, would transfer about 13 × 8,760 × 1.8 MB ≈ 200 GB to keep a few GB of regional data.
+- u, v and t, hourly for one year: about 3 × 8,760 × 80 MB ≈ 2.1 TB.
+- CDS does the cutting at the server (the local November ERA5T file: 268 MB for 25 days of 13 variables), but it has a queue and allows one active request per account (SPEC.md §2.3, `fetch_era5.py`; the former CLAUDE.md carried the same statement).
+- ARCO's strengths:
+  - no account, queue or stated request limits (limits UNKNOWN);
+  - any single hour can be read immediately;
+  - ERA5T about 6 days behind (VERIFIED from the attributes);
+  - the GCS region is us-central1.
+- Whether the `raw/` or `co/` stores would read more efficiently was not checked (UNKNOWN).
+
+**Data handling requirement if ever used (PROPOSED):**
+- Record `last_updated`, `valid_time_stop` and `valid_time_stop_era5t` with every read.
+- Treat hours after `valid_time_stop` as preliminary and re-read them after the final update.
+- The store overwrites preliminary hours in place and carries no per-hour flag.
+
+**Recommendation:**
+- ARCO-ERA5 is a faithful alternative delivery for single levels (VERIFIED on the sample). It is inefficient for Altura's small-area time series.
+- It is worth keeping as a **backup or gap-filling route** for specific hours, and as an option on the server only if CDS proves unworkable (TODO 24).
+- Further investigation is not justified now.
+- The remaining open check, 900/800 hPa equivalence, needs about 160-250 MB from ARCO (u, v and t for one hour) plus a small CDS pressure-level request (the deferred D6 sample). Fabian's approval is needed; it is not recommended before the server decision.
+
+#### N11.3 Test 9: BOM ACCESS-C (APS4) free sample files
+
+**Source:**
+- Directory: ftp://ftp.bom.gov.au/register/sample/access/ (anonymous). The `netcdf4/ACCESS-VT` and `grib2/ACCESS-VT` files are dated 2025-03-05.
+- The samples are product `IDY25400` (an identical-sized `IDY25420` set exists, not examined). They come from one run, **2025-02-06 18 UTC**, steps +000 and +024.
+- Examined: NetCDF `group1-3.slv` and `pop-flds.850/700` at +024, the complete surface GRIB2 `all-flds.slv` at +024 (68 messages), and the head of `all-flds.all-lvls.pressure` at +024.
+- The older `C2` sample tree (2017, APS2) was not used.
+
+**Facts (VERIFIED from the files):**
+- **Grid and coverage:**
+  - 964 × 890 points at 0.0135° (about 1.5 km), 46.0-33.0° S, 139.0-151.0° E. This covers Mystic.
+  - `source` "ACCESS-VT v4.0.0", title "ACCESS VicTas Model Forecast".
+- **Surface fields (68 messages; GRIB2 codes read from the message headers):**
+  - Screen level (1.5 m): T, dew point, RH, specific humidity; 1-hour max, min and mean T.
+  - 10 m wind: instantaneous and 1-hour mean.
+  - **10 m gust** (0-2-22), instantaneous at the step. No averaging period is encoded, and the definition is UNKNOWN.
+  - MSLP; surface pressure; surface temperature; orography.
+  - Total, low, mid and high cloud; fog fraction; visibility.
+  - Precipitation, accumulated over 1,470 minutes at +024: the accumulation start is not plain, UNKNOWN.
+  - Precipitable water; evaporation.
+  - Radiation, as 1-hour means: shortwave down, net and direct/diffuse; longwave down, net and outgoing.
+  - **Boundary-layer height** (0-3-18).
+  - **Sensible and latent heat flux:** instantaneous and 1-hour mean.
+  - Hourly maxima of radar reflectivity and updraft helicity.
+  - Soil moisture and temperature at 4 depths.
+  - Three fields with BOM-local codes could not be decoded.
+- **Not present:** CAPE, CIN, lifted index, cloud base or condensation level, and sunshine duration.
+- **Pressure levels:**
+  - The full pressure product has u wind at 33 levels: 10, 20, 30, 50, 70, 100, 150, 175, 200-300 every 25, 350-750 every 50, 800, 825, 850, 875, 900, 925, 950, 962.5, 975 and 985 hPa. **900 and 800 hPa are therefore available.**
+  - The other variables' levels were not read (the file is 82 MB; INFERRED the same).
+  - The free "pop-flds" NetCDF sample has only 200, 300, 500, 700 and 850 hPa, with T, dew point, u, v, vertical velocity and geopotential height.
+- **Units:** SI throughout: K, m s⁻¹, Pa, kg m⁻², W m⁻², m.
+- **Licence:** the NetCDF global attribute "The Bureau of Meteorology licences this data under its Express Licence Agreement".
+
+**Free sample versus free operation:** the samples are one archived run for format evaluation. Ongoing operational data needs a Registered User subscription (about A$8,636 surface or A$18,664 3D in the first year; N5). The licence terms, including for the samples themselves, are UNKNOWN.
+
+**Comparison with existing providers (INFERRED):**
+- **Benefits:**
+  - about 1.5 km grid, against 13 km (ICON) to 25 km (ECMWF 0.25°), resolving the Ovens Valley and Mt Buffalo;
+  - 900/800 hPa winds (absent from ECMWF);
+  - boundary-layer height (absent from ICON and ECMWF 0.25°);
+  - heat fluxes, a 2026-12-03 candidate input;
+  - 1-hour mean radiation.
+- **Limitations:**
+  - no CAPE (an essential safety input) and no cloud-base field;
+  - range only +36 h (+42 h at 18Z), so days 2-6 are not covered;
+  - paid; licence unknown; a single provider (BOM);
+  - one file per field group per step;
+  - gust definition unknown;
+  - skill at Mystic unverified.
+
+**Recommendation:**
+- Under D2 (free providers), ACCESS-C is **not justified now**.
+- Keep it as a candidate for the deferred commercial provider selection. There, its 1.5 km grid, boundary-layer height, heat fluxes and 900/800 hPa winds are its case, and the missing CAPE is a gap other providers would fill.
+- A skill test needs a subscription (spending approval).
+
+#### N11.4 Matrix cells formerly marked "(summary)" (N3)
+- **ERA5 gust `10fg` (VERIFIED, ECMWF parameter database, https://codes.ecmwf.int/parameter-database/api/v1/param/49/):**
+  - "Maximum 3 second wind at 10 m height as defined by WMO … The 3 s gust is computed every time step and the maximum is kept since the last postprocessing."
+  - The page adds that convection effects are included from 2008-10-01 (stated for the parameter; whether this applies to ERA5's fixed model cycle is UNKNOWN).
+  - **The length of ERA5's post-processing period** (that is, whether the hourly value is the maximum of the hour ending at the stamp) is **UNKNOWN**: the ERA5 data documentation page returned an empty response and was not retried.
+- **ERA5 `cbh` (VERIFIED, https://codes.ecmwf.int/parameter-database/api/v1/param/228023/):**
+  - Height above the surface of the base of the lowest cloud layer, at the stamp (instantaneous). It is found by searching upward from the second-lowest model level for the first level with cloud fraction above 1 % and condensate above 10⁻⁶ kg/kg; fog (cloud in the lowest layer) is not counted.
+  - Units m. Missing where there is no cloud (VERIFIED, ARCO chunk).
+  - Whether ERA5 takes it from the analysis or the short forecasts is UNKNOWN.
+- **BARRA-C2 `MLLCL` (VERIFIED, AWS file `.../BARRA-C2/v1/1hr/MLLCL/v20250212/MLLCL_..._202601-202601.nc`, attributes):**
+  - "Lifting Condensation Level Height AGL for Mixed-Layer Parcel", m, hourly, packed with a scale factor and offset.
+  - The mixed-layer depth used is UNKNOWN.
+  - The AWS copy holds 1979-01 to 2026-01 (565 monthly files, about 1.3-1.4 GB each). It is not in the local 20 variables.
+- **Also verified on AWS (BARRA-C2, hourly):**
+  - `ua`, `va`, `ta` and `zg` at 900 and 800 hPa, and `hfss`/`hfls` (heat fluxes).
+  - These are absent from the local files (850 and 700 hPa only; no fluxes).
+- **ACCESS-C cells:** updated from the samples (N11.3).
+
+#### N11.5 Status
+- **Done:** Test 7 method (specified, not run); Test 4 for single levels; Test 9 (samples and documentation); the "(summary)" cells (resolved, or recorded as UNKNOWN).
+- **Remaining TODO 25 work:**
+  - **Needs the dedicated server:** Test 2 (run identity), Test 3 (actual availability), operational skill and learning/refit impact.
+  - **Not server-dependent, each needs approval:**
+    - Test 7 stage A (local, no download), then stage B (small free METAR download);
+    - the ARCO pressure-level check (about 160-250 MB, not recommended now);
+    - Test 5 (deferred).
+  - **Last:** final provider validation.
+- **Decisions for Fabian:**
+  1. approve Test 7 stage A and its acceptance criterion (or amend it);
+  2. how stage A obtains climb tops: the existing `igc_thermal` or tops derived from raw fixes;
+  3. whether to run the ARCO pressure-level check (recommendation: not now);
+  4. ACCESS-C stays parked until commercial selection (no action).
+
+## O. TODO 24: recent ERA5 downloader recovery (IMPLEMENTED and TESTED 2026-12-22; APPLIED to the server repository after Fabian's approval, see O7; real CDS recovery tests partly done, reboot test ARMED; installed, NOT enabled for bulk work; NOT committed; NO bulk download)
+
+Approved by Fabian 2026-12-22 (instruction "ERA5 download recovery"; DECISIONS 2026-12-22). Scope: the recent downloader (`scripts/fetch_era5_recent.py`, 2022-01 onwards, previously approved variables and area) only. The original downloader (`fetch_era5.py`, `era5.service`), BARRA, BOM and historical forecast downloaders are unchanged. Reuses the D2 findings and the E2/E3 gaps; the earlier chat assessment was not recoverable, so the gaps below were re-derived from the code.
+
+### O1. Why it is staged, not in the repository
+The seven-day parallel validation (T0 2026-12-22T05:05:08Z; criterion A5) allows only `data/local_out/**`, `data/source_tables.sqlite` and approved record edits to differ from the pre-window inventory. Changing `scripts/`, `tests/`, `deploy/` or creating `data/raw/era5_recent` files or an environment would invalidate it. So everything is in `/home/fabian/altura/era5_recovery_staging/` (outside the repository), tested there, and applied after the window by `apply_after_window.sh` (checksum-guarded; not run). Only DECISIONS.md and TODO.md were edited in the repository (named in the DECISIONS entry).
+
+### O2. What changed (D2 recovery limitations, one by one)
+- **Duplicate requests after a failed status query (D2):** a failed `get_remote`, connection error, 5xx, 429, 408 or unknown error no longer leads to `submit`. It waits (30 s doubling to 30 min) and asks again; after 20 tries it exits 75 with the job id kept. A job is replaced only on 404/410, a `failed`/dead status, a CDS processing failure, a changed request, or a rejected result (at most 2 replacements, then it stops).
+- **Job id cleared before verification (D2):** the id now stays in `jobs.json` until the verified file is stored and recorded. `jobs.json` records a fingerprint of the request, so a job for a smaller (older) request is never taken for the current one; it is deleted on CDS (best effort) and dropped. Writes are atomic and fsynced; an unreadable `jobs.json` stops the run (it never reads as "no jobs"). Old plain-id files are still read.
+- **Interrupted downloads (D2):** inside one process the CDS client resumes a dropped connection by byte range and checks the size against CDS's own file size (library behaviour, not changed). After a restart the file is fetched again from byte 0 from the retained job, with NO new request. Byte-level resume across restarts is not provided: the CDS client deletes its target when a new download starts (read from its source; not tested live).
+- **Verification before acceptance (E3):** zip CRC test; opens; variables; levels; grid and area; every hourly step; every hour of every variable now decodes (a truncated or damaged compressed block fails) and is not all missing (was 3 steps). Then SHA-256 (a local copy of `pgforecast.integrity.sha256_file`, equivalence tested, O7), fsync, rename, directory fsync (a local copy of `archivestore.fsync_dir`), and an atomic, fsynced manifest with two new columns `sha256`, `sha256_basis` (`computed_at_download` or `established_later`, the latter not proving the original download, as in `integrity.py`).
+- **Completed files preserved:** a finished file is never overwritten or discarded. A grown partial month or refreshed preliminary month keeps the old file as `superseded/<name>.<sha12>.<UTC>.nc` (hard link); a file that fails a later check goes to `quarantine/` with a reason file. This also addresses E3 item 3 (preliminary overwritten by final) for new downloads only; existing files are unchanged.
+- **Restart reconciliation (every start):** removes partials (`.part`, `.unzip`, `.tmp`, `.download`); a recorded file whose size differs from the manifest is quarantined and fetched again; a file renamed but not yet recorded (crash between the two) is verified and adopted without downloading again; a bad unrecorded file is quarantined; a stored job for a file no longer wanted is forgotten. The start-up check is SIZE only (it says so); `--verify-all` recomputes every SHA-256, and `--record-missing` records one for the existing file that has none.
+- **Missing library = fatal, not a bad result:** a missing xarray/netCDF4 stops the run with the job kept (found in testing: it had submitted two requests).
+- **One collector at a time:** own exclusive lock, plus a SHARED lock on the original collector's lock file `data/raw/era5/.lock` (opened read-only, never written or created), so `fetch_era5.py` cannot start while this runs and this refuses to start while it runs. One CDS request at a time and the 5-minute queue-full wait are unchanged.
+- **Exit codes:** 0 finished; 1 another ERA5 collector running; 2 fatal or repeated failures; 3 some months failed; 75 interrupted by temporary failures (safe to restart).
+- **Not changed:** request contents, area, variables, 7-day lag (the uncommitted 6 to 7 edit is kept and now has a test), the zip merge (the CDS zip is still merged and deleted: E2 "originals not preserved" for zip answers stays open).
+- **Reuse decision:** `integrity.Dataset.publish` was not used: it never overwrites or re-records a path, which does not fit a growing partial month or a preliminary refresh (its own docstring leaves revisions to source-specific work). Local copies of the shared hashing and directory-sync functions are used instead (O7: importing `pgforecast` would pull the whole forecasting library into the ERA5 environment). Registering the finished files with `Dataset.register_existing` remains a separate step (TODO 46 pattern).
+
+### O3. Service (`deploy/altura-era5-recent.service`; user unit; NOT installed, NOT enabled)
+`Restart=on-failure`, `RestartSec=600`, `RestartPreventExitStatus=2 3`, `StartLimitBurst=8` per 24 h, `Nice=10`, `WantedBy=default.target` (the server user manager starts at boot: linger is on). So it restarts after exit 1, 75, a crash or a SIGKILL, not after 2 or 3, and at most 8 times a day. It runs from the repository working tree with an ERA5 environment at `data/era5_venv` (does not exist yet). No `Conflicts=era5.service`: the lock does the job without stopping a protected service.
+
+### O4. Verification evidence (2026-12-22; Claude Code; reported, not independently verified)
+Evidence files are in the staging folder `evidence/`.
+- **Server, Python 3.14.4, standard library only: 67 tests, 58 run and passed, 9 skipped** (they need xarray/netCDF4, absent on the server): temporary failures never resubmit (status errors, 503/429/502, timeouts, download errors, a 100-failure outage ending as exit 75 with the job kept); 404 and dead jobs resubmit once, a repeatedly failing job stops; fatal answers and disk-full stop without retry; a changed request drops the old job; kill tests (a real child process, SIGKILL at: after the request was submitted, mid-download, after rename before manifest, after manifest before the id was cleared): each restart finishes with ONE CDS request in total, the already finished file byte-identical with unchanged inode and mtime, no partial files left; the two adoption cases download nothing again; SHA-256 finds a changed byte of the same size, a truncated and a missing file; quarantine, adoption, superseded; locks (second collector, original collector, original lock file not modified or created).
+- **Laptop scratch copy with xarray 2026.9.0, netCDF4 1.7.5, numpy 2.5.5: the same 67 tests, all passed** (includes real netCDF: good file; missing hour; missing variable; truncated file; damaged compressed data in 6 of 6 trials; zip with a bad CRC rejected before merging; day-count-free adoption). NOT run on the server.
+- **Real systemd on the server** (`tests/systemd_restart_check.sh`, transient user units with the unit's policy, RestartSec 2 s instead of 600): exit codes 75, 1 then 0 gives 3 starts; a SIGKILL then 0 gives 2 starts; exit 2 gives 1 start (not restarted); exit 3 gives 1 start; no failed or leftover units afterwards. `systemd-analyze --user verify` on the real unit: only "command not executable" (the environment does not exist yet).
+- The five tests that failed against the 7-day lag are corrected (they assumed 6); `test_fetch_era5_recent.py` passes.
+- No live CDS request, no network access, the original downloader not run, no ERA5 file touched, repository tree unchanged by testing (checked with a before/after file-time search outside `data/local_out` and `source_tables.sqlite`).
+
+### O5. Real server recovery test (PREPARED, NOT RUN; needs Fabian's separate approval)
+`tests/real_recovery_driver.py <scratch folder>` makes ONE tiny real CDS request (2 single-level variables, 1 day, 9 x 9 grid points around Mystic, a month at least 30 days old; a few KB; one request at a time) using the real downloader code in its own folder. Prerequisites, each Fabian's decision: the validation window closed and the code applied; the ERA5 environment created from `requirements-era5.txt`; `~/.cdsapirc` supplied by Fabian (not handled by Claude Code) with the ERA5 licence accepted; approval of up to 3 tiny live requests and of one server reboot.
+1. R1 run to completion: expect one submit, a verified file, SHA-256 in the manifest, id cleared.
+2. R2 `kill -9` as soon as `jobs.json` holds an id, then run again: expect "re-attached to CDS job <same id>", no second request, completion.
+3. R3 reboot: install a temporary user unit running the driver (`Restart=on-failure`, `WantedBy=default.target`), enable it, reboot cleanly (or cut power, Fabian's choice) as soon as `jobs.json` holds an id; after boot confirm that it started by itself, re-attached to the same id and finished; collect `journalctl --user --list-boots` and the journal across both boots; then disable and delete the temporary unit. If the result arrives before the reboot, repeat with another month.
+Pass = exactly one CDS request per test, the same job id before and after, a verified file with a matching SHA-256, no partial file.
+
+### O6. Remaining blockers before bulk downloads are activated (as of the staging report; O7 records what has since been resolved)
+1. The seven-day window must end (2026-12-28, builds by about 22:00Z) or Fabian must name A5 exceptions; then `apply_after_window.sh`.
+2. The server has no ERA5 environment (no cdsapi, xarray, netCDF4 or numpy; system Python 3.14.4, pip and venv available): installing it needs approval; the 9 netCDF-level tests have not yet run on the server.
+3. No CDS key on the server (`~/.cdsapirc` absent, no CDS variable set): Fabian to supply; licence acceptance unconfirmed.
+4. The real recovery test including a reboot (O5) is not done: the 2026-12-22 gate (restart after reboot, completed files kept, interrupted downloads recovered) is therefore NOT fully verified.
+5. Behaviours that depend on the real CDS and are inferred from the client's source, not tested live: 404/410 for an expired job or result, `Remote.delete()`, the "queued requests" message, and the client's size check.
+6. Fabian's approval for the bulk download and the unit installation (TODO 24 deferral stands); estimated size about 42 GB (0.71 GB per full month x 59) against about 1.4 TB free, check passes (the script stops if the estimate exceeds half the free disk).
+7. Not done by design: backups; any change to the original downloader; BARRA, BOM DWO and Single Runs partial-file handling (the 2026-12-22 gate lists them; they are separate).
+8. Daily shutdown: a CDS job keeps running on CDS while the server is off; after power-on the service starts by itself and re-attaches. A download interrupted by a shutdown restarts from byte 0 (up to about 1 GB per file).
+
+### O7. Real implementation and recovery results (2026-12-22, after Fabian's approval; Claude Code; reported, not independently verified)
+- **Applied** to the server repository after the checksums of the two existing files were verified; each repository file is byte-identical to its staged copy. The A5 exceptions are named in DECISIONS 2026-12-22. Nothing committed, staged or pushed.
+- **Correction found by the first server run with the new environment:** the downloader imported two helpers from `pgforecast`, whose import chain needs PyYAML and the forecasting library; the ERA5 requirements do not include it. The downloader now carries local copies of `fsync_dir` and `sha256_file` (about 20 lines), and `tests/test_era5_recovery.py` checks that they give the same answers as the shared functions. This corrects the earlier statements in O2 that the shared functions are imported.
+- **Environment:** `data/era5_venv` (git-ignored) created from `requirements-era5.txt`: cdsapi 0.7.7, ecmwf-datastores-client 0.6.0, netCDF4 1.7.6, numpy 2.5.5, xarray 2026.12.0, Python 3.14.4.
+- **Credentials:** the existing `~/.cdsapirc` was copied from the laptop to the server over the authorised SSH link (server copy mode 600, byte-identical, contents never displayed or logged). CDS authentication succeeded. **Licence:** the ERA5 collections (single and pressure levels) both require the CC-BY licence; the account's accepted licences include `cc-by` (revision 1), `terms-of-use-cds` and `data-protection-privacy-statement`. Whether revision 1 is the current revision is confirmed only by the real requests below being accepted.
+- **Tests on the server with the ERA5 environment:** 69 tests, 68 passed and 1 skipped (the helper-equivalence test needs PyYAML, absent from that environment; it passed under the system Python). The 9 tests that were skipped earlier (real netCDF, zip CRC, damaged compressed data, adoption, `Unpack`) all passed on the server. No bytecode was written into the repository.
+- **Service:** `~/.config/systemd/user/altura-era5-recent.service` installed (copied from `deploy/`), `systemd-analyze --user verify` clean, `Restart=on-failure`, `RestartSec` 10 min, `RestartPreventExitStatus=2 3`, `StartLimitBurst=8`. It is **not enabled for bulk work**: no bulk request exists, and `data/raw/era5_recent` was not touched by any test.
+- **Real recovery test (limit three tiny requests; TWO used).** Each request: 2 single-level variables (t2m, d2m), days 1..N of 2026-11, 9 x 9 points around Mystic, a few tens of KB; the driver runs the real downloader code in its own folder `/home/fabian/altura/era5_recovery_staging/evidence/real_test/` (outside the repository; logs, manifests and the checkers are there).
+  - **R1 (request 1, job `205039c0`, 1 day):** submitted 05:46:13Z, running 05:46:48Z, downloaded and verified in 57 s: 24 steps, 41,901 bytes, SHA-256 in the manifest equal to an independent `sha256sum`, job id cleared, no partial file, one submission in the log. Accepted by CDS, which also shows the licence is current.
+  - **R2 (request 2, job `7125d477`, 2 days):** the driver was killed with SIGKILL as soon as the job id was recorded (no file existed); the restart re-attached to the SAME job (`re-attached to CDS job 7125d477`), no new request. The job then stayed `accepted` (queued at CDS, never started) for at least 47 minutes; CDS announces service protection measures, and the queue time is outside our control. That is a wait at Copernicus, not a failure of the downloader.
+  - **R3 (reboot test; no third request used):** because CDS allows one queued request at a time, the still-queued R2 job was reused for the reboot test, which also tests that an existing job is reused across a reboot. The foreground driver was stopped (SIGTERM, a second interruption of the same job, again with no new request) and the real installed unit was started under a temporary drop-in (`altura-era5-recent.service.d/reboot-test.conf`: the driver with `--days 2 --hold-boot` in place of the bulk downloader), then enabled with `enable --now` so that it starts at boot. It re-attached to the same job and holds without downloading until the next boot (the hold ends by itself when the boot id changes; this stands in for a download waiting in the CDS queue when the server is shut down). **Status at the time of writing: ARMED, awaiting Fabian's normal overnight shutdown (about 21:10 AEDT, 10:10Z) and the 07:00 AEDT power-on.** `real_test/verify_after_reboot.sh` (read-only) then checks: a different boot; the unit started by systemd in the new boot; the same job id re-attached; still exactly two CDS job ids in all logs; the R2 file verified, its SHA-256 equal to an independent `sha256sum`, the job id cleared, no partial files; the R1 file unchanged (inode, mtime, size, SHA-256 recorded before the reboot); no failed units; the collection timers active. `real_test/cleanup_reboot_test.sh` then disables the unit and removes the drop-in.
+- **Open until the reboot result is recorded:** the 2026-12-22 gate item "restarts automatically after a reboot" and the acceptance criteria "service starts after reboot" and "existing CDS jobs reused after reboot". The temporary drop-in and the enabled link must be removed afterwards; until then the installed unit would run the tiny driver, not the bulk downloader, at every boot (harmless: nothing is left to do after the first completion).
+- **Still not done, by design:** bulk download (awaits Fabian's final approval, TODO 24), backups, the original downloader, BARRA, BOM DWO and Single Runs partial-file handling, registering the finished files with the integrity records.
+
+### O8. Reboot test result and start of the bulk download (2026-12-23; Claude Code's reports, not independently verified)
+
+- **Reboot test PASSED** (the server's normal daily cycle). The recovery happened at the first boot after the shutdown (boot id `1a6e2d7c`, power-on 2026-12-22 20:00:44Z = 07:00 AEDT): the unit started by itself, re-attached to job `7125d477` (status successful), downloaded, verified and stored the file by 20:00:52 and exited 0 (`journalctl --user -b -1 -u altura-era5-recent.service`). A second boot followed at 21:24:58Z (`f3d75821`, cause not investigated); the unit found nothing to do. `real_test/verify_after_reboot.sh`, run in the second boot, printed PASS for every check: different boot; started by systemd in the new boot; enabled; re-attached to the SAME CDS job `7125d477` (third attach); exactly two job ids in all logs (no extra request); the R2 file stored and verified (48 steps, 49,488 bytes); manifest SHA-256 equal to an independent `sha256sum`; job id cleared; no partial files; R1's file unchanged (inode, mtime, size, SHA-256); no failed user units; collection timers active. Two of the three approved tiny CDS requests were used. The 2026-12-22 gate is met.
+- **Cleanup:** `cleanup_reboot_test.sh` disabled the unit and removed the drop-in; the unit's command is `scripts/fetch_era5_recent.py` again.
+- **Bulk start:** `systemctl --user enable --now altura-era5-recent.service` (Fabian's authorisation 2026-12-23). The first start printed `120 files to download; estimated 42.4 GB; free disk 1449.9 GB` and submitted the December 2026 single-level request (CDS job `ad2bafc9`). The stored legacy job `64e555c2` (November pressure levels, submitted 2026-12-02) stays in `jobs.json` without a fingerprint; the downloader re-attaches to it when that month's turn comes, and submits one new request only if CDS reports it gone.
+- **Not started:** the original `fetch_era5.py` / `era5.service` (stays inactive; Fabian's decision needed), NOAA GFS bulk collection, any extension of BARRA-C2, BOM DWO, Single Runs or Open-Meteo history. A5 exceptions: DECISIONS 2026-12-23.

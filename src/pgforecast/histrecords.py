@@ -116,6 +116,12 @@ DATASETS = {
         ("historical_days.txt", RECORD, "selected historical days"), ("*.log", RECORD, "collection or conversion log; collection finished"),
         ("tools/*", RECORD, "as-run tool originals (tracked corrected copies in scripts/gfs_reference/, README lists these checksums)"),
         ("*.part", STATE, "interrupted write (collector temporary file)")], identity=id_gfs, collector="gfs"),
+    "gfs_bulk": dict(root="data/raw/gfs_bulk", sources=["gfs_reference"], walk=True, exclude_dirs={"work": "cycles in progress (global GRIB2 subsets, removed after the cycle's exact verification); not data"}, rules=[
+        ("netcdf/gfs.????????/*.regional.nc", BASELINE, "lossless NetCDF conversion (convert_cycle.py via collect_gfs_bulk.py), every value compared exactly with the GRIB2 messages by verify_cycle.py before publication; the GRIB2 subsets were then removed"),
+        ("records/*.tmp/*", STATE, "records of a cycle being published (temporary folder)"),
+        ("records/*", RECORD, "per-cycle records: collector manifest lines (with the SHA-256 of every GRIB2 subset), provider index files, conversion and verification results"),
+        ("*.log", STATE, "collector progress log"), ("failures.jsonl", STATE, "collector failure record"), (".lock", STATE, "collector lock file"),
+        ("*.part", STATE, "interrupted write (collector temporary file)")], identity=id_gfs),
     "openmeteo_hist_prev": dict(root="data", sources=["openmeteo_hist", "openmeteo_prev"], walk=False, paths=["forecast.sqlite"], rules=[
         ("forecast.sqlite", SNAPSHOT, "Open-Meteo Historical Forecast and Previous Runs rows (fc table; originals not preserved, design E2); fetch_forecasts.py may add "
                                       "rows later, so the file is recorded as a snapshot, not a fixed baseline")], identity=lambda r: {"store": "sqlite"}),
@@ -143,6 +149,8 @@ LIMITATIONS = {
     "barra_c2": ["originals not preserved: box slice, float32, global attributes dropped (design E2)", "product version unknown (URL 'latest/')",
                  "no retrieval record (file modification time only)", "wsgs, CAPE, ua850 interval unknown (timeprov)"],
     "gfs_reference": ["only collection-time checksums and today's comparison; Last-Modified is not first publication", "scientific comparison against BARRA-C2 and observations not run"],
+    "gfs_bulk": ["the GRIB2 subsets were removed after the exact verification (design B1): the NetCDF, the per-cycle records and the SHA-256 of each removed subset remain",
+                 "baseline established on the file as stored; it does not prove the original download", "Last-Modified is not first publication", "scientific comparison against BARRA-C2 and observations not run for this collection"],
     "openmeteo_hist_prev": ["originals not preserved; all-null hours skipped; INSERT OR REPLACE overwrites", "issue time impossible (design A3)", "snapshot, not a fixed baseline"],
     "openmeteo_single": ["hourly block only (coordinates, elevation, units dropped)", "no retrieval time"],
     "bom_dwo": ["the month being collected is overwritten on re-download", "column periods unknown (timeprov)", "no retrieval time"],

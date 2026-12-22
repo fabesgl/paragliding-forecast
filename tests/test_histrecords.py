@@ -41,6 +41,10 @@ def build(base):
     g = b / "data/raw/gfs_reference"; g.mkdir(parents=True); F.write_cycle(g, "20260101", "00"); F.write_netcdf(g, "20260101", "00")
     (g / "venv/lib").mkdir(parents=True); (g / "venv/lib/x.py").write_text("pass\n"); (g / "tools").mkdir(); (g / "tools/fetch.py").write_text("# as run\n")
     (g / "run_A.log").write_text("ok\n"); (g / "historical_days.txt").write_text("20260101\n")
+    k = b / "data/raw/gfs_bulk"; (k / "netcdf/gfs.20260101").mkdir(parents=True)                              # the bulk collection (collect_gfs_bulk.py): NetCDF + per-cycle records, work folder not data
+    (k / "netcdf/gfs.20260101/gfs.t00z.regional.nc").write_bytes((g / "netcdf/gfs.20260101/gfs.t00z.regional.nc").read_bytes())
+    (k / "records/20260101_00").mkdir(parents=True); (k / "records/20260101_00/verify.json").write_text('{"cycle": "20260101/00", "failures": 0}\n')
+    (k / "work/20260102_00").mkdir(parents=True); (k / "work/20260102_00/x.sub.grb2").write_text("in progress"); (k / "progress.log").write_text("ok\n"); (k / ".lock").write_text("")
     c = sqlite3.connect(b / "data/forecast.sqlite")
     c.execute("CREATE TABLE fc (source TEXT, lead_days INTEGER, point_key TEXT, model TEXT, time_utc TEXT, v REAL, PRIMARY KEY (source, lead_days, point_key, model, time_utc))")
     c.executemany("INSERT INTO fc VALUES (?,?,?,?,?,?)", [("hist", 0, "p", "gfs", f"2026-01-01T{h:02d}:00", h) for h in range(24)])
@@ -108,7 +112,7 @@ class RegisterAndVerify(Base):
         before = snapshot_tree(self.base)
         res = self.reg_all()
         self.assertEqual({k: v["result"] for k, v in res.items()}, {k: "RECORDED" for k in H.DATASETS})
-        want = {"era5_original": "VERIFIED", "era5_recent": "VERIFIED", "barra_c2": "VERIFIED", "gfs_reference": "VERIFIED", "openmeteo_hist_prev": "SNAPSHOT_UNCHANGED",
+        want = {"era5_original": "VERIFIED", "era5_recent": "VERIFIED", "barra_c2": "VERIFIED", "gfs_reference": "VERIFIED", "gfs_bulk": "VERIFIED", "openmeteo_hist_prev": "SNAPSHOT_UNCHANGED",
                 "openmeteo_single": "VERIFIED", "bom_dwo": "VERIFIED", "mystic_raw": "VERIFIED", "mystic_live": "NOT_BASELINED", "observations_live": "NOT_BASELINED",
                 "derived_indexes": "NOT_BASELINED"}
         self.assertEqual({ds: self.ver(ds)["result"] for ds in H.DATASETS}, want)

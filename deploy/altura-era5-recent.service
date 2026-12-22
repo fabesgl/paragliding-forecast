@@ -1,0 +1,24 @@
+# Altura: recent ERA5 download (2022-01 to now; TODO 24; design/data_foundation.md O). Installed and ENABLED on the server 2026-12-23.
+# Install: cp deploy/altura-era5-recent.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now altura-era5-recent.service
+# The server's user manager starts at boot (linger is on), so `enable` is what makes it start after a reboot (verified 2026-12-23).
+[Unit]
+Description=Altura: recent ERA5 download (re-attaches to its CDS job, keeps finished files, verifies before accepting)
+# at most 8 starts a day: a hot restart loop cannot hammer the Copernicus service
+StartLimitIntervalSec=86400
+StartLimitBurst=8
+
+[Service]
+Type=simple
+WorkingDirectory=/home/fabian/altura/forecast
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/home/fabian/altura/forecast/data/era5_venv/bin/python scripts/fetch_era5_recent.py
+Restart=on-failure
+RestartSec=600
+# 2 = fatal (key, licence, bad request, disk full) or repeated failures; 3 = some months failed twice: a person looks first. Not restarted.
+# 1 (another ERA5 collector running) and 75 (temporary network or CDS trouble, job ids kept) ARE restarted, after RestartSec.
+RestartPreventExitStatus=2 3
+TimeoutStopSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target

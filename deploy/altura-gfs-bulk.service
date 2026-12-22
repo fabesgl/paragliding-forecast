@@ -1,0 +1,24 @@
+# Altura: NOAA GFS bulk historical collection (2022-01-01 to the latest complete UTC day, newest first; TODO 25; design/data_foundation.md B; DECISIONS 2026-12-23).
+# Install: cp deploy/altura-gfs-bulk.service ~/.config/systemd/user/ && systemctl --user daemon-reload && systemctl --user enable --now altura-gfs-bulk.service
+# The server's user manager starts at boot (linger is on), so `enable` is what makes it resume after the nightly shutdown. Finished cycles are skipped on every start.
+[Unit]
+Description=Altura: NOAA GFS bulk historical collection (fetch, convert, verify per cycle; resumes where it stopped)
+# at most 8 starts a day: a hot restart loop cannot hammer the provider
+StartLimitIntervalSec=86400
+StartLimitBurst=8
+
+[Service]
+Type=simple
+WorkingDirectory=/home/fabian/altura/forecast
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+ExecStart=/usr/bin/python3 -I scripts/gfs_reference/collect_gfs_bulk.py --cycles-parallel 20
+Restart=on-failure
+RestartSec=600
+# 2 = fatal (low disk, tools missing); 3 = some cycles failed after retries: a person looks first. Not restarted.
+# 1 (another collector running) and 75 (network or provider trouble) ARE restarted, after RestartSec.
+RestartPreventExitStatus=2 3
+TimeoutStopSec=60
+Nice=10
+
+[Install]
+WantedBy=default.target

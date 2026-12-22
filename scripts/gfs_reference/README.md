@@ -1,7 +1,7 @@
 # NOAA GFS reference tools (version-controlled 2026-12-12, historical integrity Stage 5, TODO 45)
 
 These are the tools that collected, converted and verified the NOAA GFS reference collection in `data/raw/gfs_reference/` (2026-12-09: 19 historical + 17 recent days,
-144 cycles, 1,152 GRIB2 subsets with their provider indexes, 144 regional NetCDF files). **No new collection, conversion or scientific comparison is authorised**;
+144 cycles, 1,152 GRIB2 subsets with their provider indexes, 144 regional NetCDF files). **No further collection into this folder, conversion here or scientific comparison is authorised** (since 2026-12-23 the bulk collection runs separately through `collect_gfs_bulk.py` into `data/raw/gfs_bulk/`, which uses these tools unchanged; DECISIONS 2026-12-23);
 the scientific comparison against BARRA-C2 and observations was done separately (M4 Batch C REPORT_v2 §3; closed out 2026-12-16, `design/data_foundation.md` L). Data, logs, manifests and the tools' virtual environment stay
 outside Git (`data/` is ignored). Design record: `design/data_foundation.md` H1.
 
