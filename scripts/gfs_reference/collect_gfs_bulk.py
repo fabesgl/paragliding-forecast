@@ -242,6 +242,8 @@ def main():
         day, c = key
         if stop.is_set():
             return None
+        if key in done or is_done(root, day, c):        # finished meanwhile (a stale entry in the queue): never run a cycle twice
+            done.add(key); return None
         free = shutil.disk_usage(root).free / 1e9
         if free < a.min_free_gb:
             say(root, f"FATAL: free disk {free:.0f} GB is below {a.min_free_gb:.0f} GB; stopping (exit 2)")
@@ -307,13 +309,13 @@ def main():
                 for key in list(new):
                     if n_all >= a.cycles_parallel + NEW_EXTRA_SLOTS:
                         break
-                    if key not in running:
+                    if key not in running and key not in done:
                         running[key] = (ex.submit(job, key), True); n_all += 1; submitted += 1
                     new.remove(key)
                 for key in list(back):
                     if n_back >= a.cycles_parallel or n_all >= a.cycles_parallel + NEW_EXTRA_SLOTS:
                         break
-                    if key not in running:
+                    if key not in running and key not in done:
                         running[key] = (ex.submit(job, key), False); n_back += 1; n_all += 1; submitted += 1
                     back.remove(key)
                 if a.limit_cycles and submitted > a.limit_cycles:
