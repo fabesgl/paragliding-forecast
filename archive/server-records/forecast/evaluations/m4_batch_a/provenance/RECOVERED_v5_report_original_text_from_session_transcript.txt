@@ -1,0 +1,79 @@
+# rules-v5 candidate test: v3 vs live v4 vs candidate (hybrid XC rules)
+
+Run 2026-12-01 08:48, once. Candidate file `sites/bright/rules_v5.yaml` (version tag rules-v5). Nothing goes live. All three sets are scored with the real rules code (`score_day`) on exactly the inputs and days of the rules-v4 forecast test (`scripts/rules_build.py forecast`: Receta day labels 2024-2026, complete months, tandems and Bright Open days out, same gap filling, same models, same time gate). Each model is scored over the flying window, then the models are averaged and rounded, as the dashboard does. Rank correlation = Spearman, XC % against best distance; 95% range from 2000 resamples of whole ISO weeks.
+
+**Caveat (leak L3): the v5 changes were chosen after the 2024-2026 results were seen, so a win on these years is weaker evidence than it looks. The NE-side 0.85 comes from a pilot survey answer (a design assumption); the cloud base line and the rain limit are Fabian's rules, not fitted.**
+
+## MAIN (information only): short-lead archive, 2024-2026, not time-gated
+
+Days: 510. Rank correlation with best distance: v3 0.716, v4 0.762, v5 0.737.
+
+| comparison | days | first | second | difference | 95% range |
+|---|---|---|---|---|---|
+| v5 minus v4 | 510 | 0.737 | 0.762 | -0.025 | -0.048 to -0.004 |
+| v5 minus v3 | 510 | 0.737 | 0.716 | +0.020 | -0.010 to +0.051 |
+| v4 minus v3 (reproduces the rules-v4 test) | 510 | 0.762 | 0.716 | +0.045 | +0.007 to +0.085 |
+
+## Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)
+
+Days with forecasts 237, after the gate 237.
+
+Days: 138. Rank correlation with best distance: v3 0.728, v4 0.676, v5 0.677.
+
+| comparison | days | first | second | difference | 95% range |
+|---|---|---|---|---|---|
+| v5 minus v4 | 138 | 0.677 | 0.676 | +0.001 | -0.029 to +0.027 |
+| v5 minus v3 | 138 | 0.677 | 0.728 | -0.051 | -0.105 to +0.000 |
+| v4 minus v3 (reproduces the rules-v4 test) | 138 | 0.676 | 0.728 | -0.052 | -0.101 to -0.004 |
+
+## Time-gated, Single Runs, lead 2 days (information only)
+
+Days with forecasts 237, after the gate 237.
+
+Days: 138. Rank correlation with best distance: v3 0.694, v4 0.630, v5 0.640.
+
+| comparison | days | first | second | difference | 95% range |
+|---|---|---|---|---|---|
+| v5 minus v4 | 138 | 0.640 | 0.630 | +0.010 | -0.012 to +0.034 |
+| v5 minus v3 | 138 | 0.640 | 0.694 | -0.054 | -0.099 to -0.009 |
+| v4 minus v3 (reproduces the rules-v4 test) | 138 | 0.630 | 0.694 | -0.064 | -0.111 to -0.012 |
+
+## Days with a best flight of 20 km or more pulled under 65% by each new rule (v5 only)
+
+Per day: the rule's factor averaged over the models, x100. *also v4 total >= 65* = of those days, how many v4 scored 65% or more overall (so the new rule alone turned them from Good to not Good). For comparison the last column is how many of the same days v4's own rule pulled under 65% (direction and cloud base do not exist in v4).
+
+**MAIN (information only): short-lead archive, 2024-2026, not time-gated**: 157 such days; v4 total under 65%: 28; v5 total under 65%: 53.
+
+| new rule | days under 65% | also v4 total >= 65% | v4's own rule under 65% |
+|---|---|---|---|
+| direction (NE side 0.85 and wrong-sector hours) | 27 | 25 | n/a |
+| cloud base | 0 | 0 | n/a |
+| rain (zero at 1.0 mm) | 3 | 0 | 2 |
+
+**Time-gated day-ahead, Single Runs, lead 1 day (THE DECIDING TEST)**: 32 such days; v4 total under 65%: 11; v5 total under 65%: 13.
+
+| new rule | days under 65% | also v4 total >= 65% | v4's own rule under 65% |
+|---|---|---|---|
+| direction (NE side 0.85 and wrong-sector hours) | 3 | 2 | n/a |
+| cloud base | 0 | 0 | n/a |
+| rain (zero at 1.0 mm) | 1 | 0 | 0 |
+
+**Time-gated, Single Runs, lead 2 days (information only)**: 32 such days; v4 total under 65%: 12; v5 total under 65%: 14.
+
+| new rule | days under 65% | also v4 total >= 65% | v4's own rule under 65% |
+|---|---|---|---|
+| direction (NE side 0.85 and wrong-sector hours) | 2 | 1 | n/a |
+| cloud base | 0 | 0 | n/a |
+| rain (zero at 1.0 mm) | 1 | 0 | 1 |
+
+## Decision rule (DECISIONS.md, 2026-12-01)
+
+rules-v5 replaces rules-v4 as the live XC rules only if, on the time-gated day-ahead forecasts (Single Runs, lead 1 day, the same days as the rules-v4 forecast test), its rank correlation with best distance is higher than v4's AND the whole 95% range of the difference (resampled by ISO week) is above zero. Every other result is information only.
+
+**FAIL**: lead 1, v5 0.677 vs v4 0.676, difference +0.001, 95% range -0.029 to +0.027.
+
+DECISION: FAIL
+
+real	0m8.549s
+user	0m10.422s
+sys	0m0.085s
